@@ -13,7 +13,7 @@
   canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: pointer; }
   #rotate { display: none; position: fixed; inset: 0; background: #050507; color: #e8b46a;
     font: 16px 'Galmuri11', monospace; place-items: center; text-align: center; line-height: 1.8; }
-  @media (orientation: portrait) { #rotate { display: grid; } canvas { visibility: hidden; } }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } canvas { visibility: hidden; } }
 </style>
 </head>
 <body>

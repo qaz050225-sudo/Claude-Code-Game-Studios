@@ -23,8 +23,10 @@ export function createScreen(canvas, getScaleSetting) {
     screen.scale = wanted;
     canvas.width = W * wanted;
     canvas.height = H * wanted;
-    canvas.style.width = `${(W * wanted) / dpr}px`;
-    canvas.style.height = `${(H * wanted) / dpr}px`;
+    // Shown at the whole-number size when it fits; shrunk to fit a smaller window.
+    const css = Math.min(wanted / dpr, window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = `${W * css}px`;
+    canvas.style.height = `${H * css}px`;
     ctx.imageSmoothingEnabled = false;
   };
 
