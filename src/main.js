@@ -1,0 +1,55 @@
+// Boot: load the pixel fonts, parse the scenario, set up the screen and scenes, run the loop.
+// URL options for testing and review: ?scene=lobby|settings|story|dialogue&stage=0-2&at=40
+import scenarioMd from '../assets/story/scenario.md';
+import { createScreen } from './engine/screen.js';
+import { createDirector } from './engine/scenes.js';
+import { loadSave, writeSave } from './engine/save.js';
+import { parseScenario } from './story/parser.js';
+import { titleScene } from './scenes/title.js';
+import { lobbyScene } from './scenes/lobby.js';
+import { settingsScene } from './scenes/settings.js';
+import { storyScene } from './scenes/story.js';
+import { dialogueScene } from './scenes/dialogue.js';
+
+async function boot() {
+  const save = loadSave();
+  const game = {
+    save,
+    stages: parseScenario(scenarioMd),
+    persist: () => writeSave(save),
+    screen: null,
+  };
+  game.screen = createScreen(document.getElementById('game'), () => save.settings.scale);
+
+  try {
+    await Promise.race([
+      Promise.all(['12px Galmuri11', 'bold 12px Galmuri11', '10px Galmuri9'].map((f) => document.fonts.load(f, '카멜롯'))),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
+  } catch { /* draw with the fallback font */ }
+
+  const director = createDirector(game.screen);
+  director.add('title', titleScene());
+  director.add('lobby', lobbyScene(game));
+  director.add('settings', settingsScene(game));
+  director.add('story', storyScene(game));
+  director.add('dialogue', dialogueScene(game));
+
+  const q = new URLSearchParams(location.search);
+  const start = q.get('scene') || 'title';
+  director.go(start, { stageId: q.get('stage') || '0-1', at: Number(q.get('at') || 0) }, true);
+
+  window.__camelot = { director, game };
+
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    director.update(dt);
+    director.draw();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+boot();
