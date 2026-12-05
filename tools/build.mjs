@@ -1,4 +1,4 @@
-// Builds the game into dist/: one bundled script, the page, and the pixel fonts.
+// Builds the game into dist/: one bundled script, the page, the pixel fonts and the portraits.
 // `node tools/build.mjs` builds once; `--serve` rebuilds on change and serves dist/.
 import * as esbuild from 'esbuild';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
@@ -12,6 +12,7 @@ cpSync('src/index.html', `${out}/index.html`);
 for (const f of ['Galmuri11.woff2', 'Galmuri11-Bold.woff2', 'Galmuri9.woff2', 'OFL.md']) {
   cpSync(`assets/fonts/${f}`, `${out}/fonts/${f}`);
 }
+cpSync('assets/portraits', `${out}/portraits`, { recursive: true });
 
 const options = {
   entryPoints: ['src/main.js'],

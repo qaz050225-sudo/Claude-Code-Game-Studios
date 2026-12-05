@@ -1,15 +1,16 @@
-// Lobby: the chosen character's silhouette under a street lamp, and the main menu.
-// Clicking the silhouette cycles through the 10 characters to pick the lobby character.
+// Lobby: the chosen character under a street lamp (their bust, or a silhouette for the
+// originals without art yet), and the main menu. Clicking the character cycles the 10.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
+import { drawPortrait, PORTRAITS } from '../art/portraits.js';
 import { Button, panel, text, wrap } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { CHARACTERS } from '../data/characters.js';
 
 /** Menu entries; `ready` marks what this build already has (build order steps). */
 const MENU = [
-  { id: 'story', label: '스토리', sub: '0막 · 카멜롯', ready: true },
+  { id: 'story', label: '스토리', sub: '0막 ~ 1막', ready: true },
   { id: 'gacha', label: '캐릭터 뽑기', sub: '7단계 예정', step: 7 },
   { id: 'cards', label: '카드', sub: '5단계 예정', step: 5 },
   { id: 'deck', label: '덱', sub: '5단계 예정', step: 5 },
@@ -47,7 +48,9 @@ export function lobbyScene(game) {
       const bob = Math.round(Math.sin(t * 1.5) * 1);
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.beginPath(); ctx.ellipse(150, 344, 60, 6, 0, 0, Math.PI * 2); ctx.fill();
-      drawSilhouette(ctx, c.silhouette, c.color, 150, 344 + bob, 3);
+      const p = PORTRAITS[c.id];
+      const face = p ? (p.lobby || p.battle.win) : null;
+      if (!(p && drawPortrait(ctx, c.id, face, 140, 360 + bob, { height: 300 }))) drawSilhouette(ctx, c.silhouette, c.color, 150, 344 + bob, 3);
 
       // top bar
       ctx.fillStyle = 'rgba(5,5,7,0.8)';
@@ -66,7 +69,7 @@ export function lobbyScene(game) {
       const lines = wrap(ctx, c.bio, 152, 10);
       lines.slice(0, 7).forEach((l, i) => text(ctx, l, 272, 168 + i * 12, { size: 10, color: PAL.ink, shadow: false }));
       text(ctx, `◀ ${this.charIndex + 1} / ${CHARACTERS.length} ▶`, 348, 270, { size: 10, color: PAL.inkDim, align: 'center' });
-      text(ctx, '실루엣을 눌러 대표 캐릭터 바꾸기', 150, 44, { size: 10, color: PAL.inkFaint, align: 'center' });
+      text(ctx, '캐릭터를 눌러 대표 캐릭터 바꾸기', 150, 44, { size: 10, color: PAL.inkFaint, align: 'center' });
     },
     click(p) {
       if (p.x < 250 && p.y > 40) this.cycle(1);

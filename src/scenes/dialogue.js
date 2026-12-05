@@ -1,7 +1,9 @@
 // Dialogue: plays one stage of the scenario as a pixel visual novel.
-// Background, silhouettes with expression tags, typewriter text, BGM/SE captions,
-// CG panels, directions (blackout, shake, red flash, silence, name banners),
-// a battle stop (the card battle itself is build step 4), log, auto and skip.
+// Background, character busts whose expression follows the scenario's tags (or the
+// cue list for untagged lines), the protagonist's face beside the text box, silhouettes
+// for the supporting cast without art, typewriter text, BGM/SE captions, CG panels,
+// directions (blackout, shake, red flash, silence, name banners), the jump into the card
+// battle and back, log, auto and skip.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
@@ -10,11 +12,16 @@ import { W, H } from '../engine/screen.js';
 import { option } from '../engine/save.js';
 import { parseDirection, parseCg, parseBackground } from '../story/directions.js';
 import { castFor, OFFSTAGE } from '../story/cast.js';
+import { cueFor } from '../story/expression-cues.js';
+import { drawPortrait, expressionFor, PORTRAIT_BY_NAME, FADING_TAGS } from '../art/portraits.js';
+import { ENCOUNTERS } from '../data/encounters.js';
 
 const FOOT_Y = 384;
 const BOX = { x: 16, y: 262, w: 608, h: 90 };
 const LAYOUT = { 1: [320], 2: [228, 412], 3: [168, 320, 472] };
 const FIRST_CLEAR_REWARD = 100; // 잔향석, provisional
+const BUST = { bottom: 300, height: 268 };   // stage busts, their lower edge hidden by the text box
+const SIDE = { x: 74, bottom: 352, height: 150, textX: 136 }; // protagonist's face beside the box
 
 /** Darkens a #rrggbb colour by a factor. */
 function shade(hex, f) {
@@ -46,6 +53,7 @@ export function dialogueScene(game) {
         bgm: null, captions: [], cg: null, banner: null, wait: 0, endAfter: false,
         black: 0, blackTarget: 0, shake: 0, shakeAmp: 0, flash: 0, battle: null, ended: false,
         auto: false, skip: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
+        heroFace: 'neutral', side: false,
       });
       // Fast-forward (used by ?at= for testing): replay state without stopping.
       while (this.i < Math.min(at, this.stage.commands.length)) this.apply(this.stage.commands[this.i++], true);
@@ -62,12 +70,19 @@ export function dialogueScene(game) {
       ];
       this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: 400 + k * 58, y: 6, w: 54, h: 20, label, size: 10, onClick, selected }));
       if (this.battle) {
-        this.buttons.push(new Button({ x: 220, y: 236, w: 200, h: 30, label: '▶ 전투 승리로 넘기기', size: 12, accent: PAL.blood,
-          onClick: () => { this.battle = null; this.buildHud(); this.next(); } }));
+        this.buttons.push(new Button({ x: 235, y: 236, w: 170, h: 30, label: '⚔ 전투 시작', size: 12, accent: PAL.blood,
+          onClick: () => this.startBattle() }));
       }
       if (this.ended) {
         this.buttons.push(new Button({ x: 245, y: 222, w: 150, h: 30, label: '스토리로 ▶', size: 12, onClick: () => this.director.go('story') }));
       }
+    },
+
+    /** Leaves for the card battle; winning comes back to the command after the battle. */
+    startBattle() {
+      if (!this.battle) return;
+      if (!ENCOUNTERS[this.stage.id]) { this.battle = null; this.buildHud(); this.next(); return; }
+      this.director.go('battle', { stageId: this.stage.id, resumeAt: this.i, bg: this.bg });
     },
 
     /** Puts a speaker on stage (if drawn) and lays the stage out again. */
@@ -76,7 +91,8 @@ export function dialogueScene(game) {
       if (!info) return null;
       let c = this.cast.find((x) => x.key === info.key);
       if (!c) {
-        c = { key: info.key, info, x: 320, targetX: 320, alpha: 0, expr: null, age: 0 };
+        const pid = PORTRAIT_BY_NAME[name] || null;
+        c = { key: info.key, info, pid, face: pid ? expressionFor(pid, null) : null, fade: false, x: 320, targetX: 320, alpha: 0, expr: null, age: 0 };
         this.cast.push(c);
         if (this.cast.length > 3) {
           const k = this.cast.findIndex((x) => x.key !== this.speaker && x !== c);
@@ -137,19 +153,29 @@ export function dialogueScene(game) {
         case 'say': {
           const who = this.enterCast(c.name);
           this.speaker = who ? who.key : null;
-          if (who) { who.expr = c.expr; who.age = 0; }
+          const cue = cueFor(this.stage.id, c.name, c.text);
+          if (who) {
+            who.expr = c.expr; who.age = 0;
+            if (who.pid) { who.face = expressionFor(who.pid, cue || c.expr, who.face); who.fade = FADING_TAGS.has(c.expr); }
+          }
+          this.side = c.name === '주인공';
+          if (this.side) this.heroFace = expressionFor('protagonist', cue || c.expr, this.heroFace);
           this.log.push({ name: c.name, expr: c.expr, text: c.text });
           if (silent) return false;
           const info = castFor(c.name);
           this.line = { kind: 'say', name: c.name, expr: c.expr, text: c.text, shown: 0, color: info ? info.color : (OFFSTAGE.has(c.name) ? PAL.amber : PAL.ink) };
           return true;
         }
-        case 'narration':
+        case 'narration': {
           this.speaker = null;
+          const cue = cueFor(this.stage.id, '', c.text);
+          this.side = !!cue;
+          if (cue) this.heroFace = cue;
           this.log.push({ name: '', text: c.text });
           if (silent) return false;
           this.line = { kind: 'narration', text: c.text, shown: 0 };
           return true;
+        }
         default:
           return false;
       }
@@ -185,7 +211,8 @@ export function dialogueScene(game) {
     /** The player's "continue" (click, space, enter). */
     advance() {
       if (this.showLog) { this.showLog = false; this.buildHud(); return; }
-      if (this.ended || this.battle) return;
+      if (this.battle) { this.startBattle(); return; }
+      if (this.ended) return;
       if (this.cg) { this.cg = null; this.next(); return; }
       if (this.wait > 0) return;
       if (!this.lineDone()) { this.line.shown = this.line.text.length; return; }
@@ -238,9 +265,11 @@ export function dialogueScene(game) {
         const m = speaking ? exprMotion(c.expr, c.age) : { x: 0, y: 0 };
         ctx.save();
         ctx.globalAlpha = c.alpha;
-        drawSilhouette(ctx, c.info.silhouette, speaking ? c.info.color : shade(c.info.color, 0.45), c.x + m.x, FOOT_Y + m.y + (speaking ? 0 : 4), 3);
+        const bust = c.pid && drawPortrait(ctx, c.pid, c.face, c.x + m.x, BUST.bottom + m.y + (speaking ? 0 : 6),
+          { height: BUST.height, dim: !speaking && !!this.speaker, fade: c.fade });
+        if (!bust) drawSilhouette(ctx, c.info.silhouette, speaking ? c.info.color : shade(c.info.color, 0.45), c.x + m.x, FOOT_Y + m.y + (speaking ? 0 : 4), 3);
         ctx.restore();
-        if (speaking && c.expr && this.line) {
+        if (speaking && c.expr && this.line && !c.pid) {
           const label = c.expr;
           const w = measure(ctx, label, 10) + 12;
           panel(ctx, c.x - w / 2 + 30, 78, w, 18, { border: c.info.color });
@@ -289,16 +318,19 @@ export function dialogueScene(game) {
     drawBox(ctx, t) {
       const l = this.line;
       panel(ctx, BOX.x, BOX.y, BOX.w, BOX.h, { fill: 'rgba(12,11,16,0.94)', alpha: 1 });
+      const side = this.side && drawPortrait(ctx, 'protagonist', this.heroFace, SIDE.x, SIDE.bottom, { height: SIDE.height, alpha: l.kind === 'say' ? 1 : 0.85 });
+      const tx = side ? SIDE.textX : BOX.x + 20;
       if (l.kind === 'say') {
         const label = l.expr ? `${l.name}  · ${l.expr}` : l.name;
         const w = Math.max(70, measure(ctx, label, 12, true) + 24);
-        panel(ctx, BOX.x + 10, BOX.y - 18, w, 22, { border: l.color });
-        text(ctx, l.name, BOX.x + 22, BOX.y - 12, { size: 12, bold: true, color: l.color });
-        if (l.expr) text(ctx, `· ${l.expr}`, BOX.x + 26 + measure(ctx, l.name, 12, true), BOX.y - 12, { size: 12, color: PAL.inkDim });
+        const nx = side ? SIDE.textX - 12 : BOX.x + 10;
+        panel(ctx, nx, BOX.y - 18, w, 22, { border: l.color });
+        text(ctx, l.name, nx + 12, BOX.y - 12, { size: 12, bold: true, color: l.color });
+        if (l.expr) text(ctx, `· ${l.expr}`, nx + 16 + measure(ctx, l.name, 12, true), BOX.y - 12, { size: 12, color: PAL.inkDim });
       }
       const shown = l.kind === 'say' ? `「${l.text.slice(0, Math.floor(l.shown))}${l.shown >= l.text.length ? '」' : ''}` : l.text.slice(0, Math.floor(l.shown));
       const color = l.kind === 'say' ? PAL.ink : '#cfc4b0';
-      wrap(ctx, shown, BOX.w - 40, 12).slice(0, 4).forEach((ln, k) => text(ctx, ln, BOX.x + 20, BOX.y + 14 + k * 18, { color }));
+      wrap(ctx, shown, BOX.x + BOX.w - 20 - tx, 12).slice(0, 4).forEach((ln, k) => text(ctx, ln, tx, BOX.y + 14 + k * 18, { color }));
       if (this.lineDone() && Math.floor(t * 2.5) % 2 === 0) text(ctx, '▼', BOX.x + BOX.w - 18, BOX.y + BOX.h - 18, { size: 10, color: PAL.amber });
       if (this.auto || this.skip) text(ctx, this.skip ? '스킵 중' : '자동', BOX.x + BOX.w - 30, BOX.y + BOX.h - 18, { size: 10, color: PAL.inkFaint, align: 'right' });
     },
@@ -336,7 +368,7 @@ export function dialogueScene(game) {
       text(ctx, '전투 돌입', W / 2, 106, { size: 24, bold: true, color: PAL.bloodHi, align: 'center' });
       const parts = this.battle.text.split('·').map((s) => s.trim());
       parts.forEach((p, k) => text(ctx, p, W / 2, 146 + k * 18, { color: k === 0 ? PAL.ink : PAL.inkDim, align: 'center' }));
-      text(ctx, '카드 전투는 4단계에서 만들어요', W / 2, 212, { size: 10, color: PAL.inkFaint, align: 'center' });
+      if (ENCOUNTERS[this.stage.id]) text(ctx, `${ENCOUNTERS[this.stage.id].title}`, W / 2, 212, { size: 10, color: PAL.amber, align: 'center' });
     },
 
     drawEnd(ctx) {

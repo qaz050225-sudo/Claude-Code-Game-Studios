@@ -40,6 +40,10 @@ export const BATTLE_RULES = {
   soulMax: 100,
   soulPerCard: 8,        // 카드 1장 사용 시 혼향 충전
   soulPerHit: 5,         // 피격 시 혼향 충전
+  killSanity: 5,         // 적을 쓰러뜨리면 정신력 회복
+  weakMult: 0.75,        // 약화: 주는 피해 배율
+  vulnerableMult: 1.25,  // 취약: 받는 피해 배율
+  fearFailPerStack: 0.15,
 };
 
 /** Equipment slots in display order. */

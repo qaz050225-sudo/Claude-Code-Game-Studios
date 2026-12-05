@@ -1,5 +1,5 @@
 // Boot: load the pixel fonts, parse the scenario, set up the screen and scenes, run the loop.
-// URL options for testing and review: ?scene=lobby|settings|story|dialogue&stage=0-2&at=40
+// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle&stage=0-2&at=40
 import scenarioMd from '../assets/story/scenario.md';
 import { createScreen } from './engine/screen.js';
 import { createDirector } from './engine/scenes.js';
@@ -10,6 +10,8 @@ import { lobbyScene } from './scenes/lobby.js';
 import { settingsScene } from './scenes/settings.js';
 import { storyScene } from './scenes/story.js';
 import { dialogueScene } from './scenes/dialogue.js';
+import { battleScene } from './scenes/battle.js';
+import { preloadPortraits } from './art/portraits.js';
 
 async function boot() {
   const save = loadSave();
@@ -19,6 +21,7 @@ async function boot() {
     persist: () => writeSave(save),
     screen: null,
   };
+  preloadPortraits();
   game.screen = createScreen(document.getElementById('game'), () => save.settings.scale);
 
   try {
@@ -34,10 +37,12 @@ async function boot() {
   director.add('settings', settingsScene(game));
   director.add('story', storyScene(game));
   director.add('dialogue', dialogueScene(game));
+  director.add('battle', battleScene(game));
 
   const q = new URLSearchParams(location.search);
   const start = q.get('scene') || 'title';
-  director.go(start, { stageId: q.get('stage') || '0-1', at: Number(q.get('at') || 0) }, true);
+  const stageId = q.get('stage') || (start === 'battle' ? '0-2' : '0-1');
+  director.go(start, { stageId, at: Number(q.get('at') || 0), resumeAt: Number(q.get('at') || 0), heroId: q.get('hero') || undefined }, true);
 
   window.__camelot = { director, game };
 

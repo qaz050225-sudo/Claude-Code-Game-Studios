@@ -61,7 +61,7 @@ export const CHARACTERS = [
       { id: 'lan_pillar', name: '기둥', cost: 2, type: 'defense', effects: [self('guard', 10), self('strength', 1)] },
       { id: 'lan_break', name: '무너뜨리기', cost: 3, type: 'attack', effects: [dmg(18), st('vulnerable', 2)] },
     ],
-    soul: { name: '부서지지 않는 기둥', desc: '맞을수록 단단해진다. 피격 시 혼향 충전 2배.',
+    soul: { name: '부서지지 않는 기둥', desc: '맞을수록 단단해진다. 피격 시 혼향 충전 2배.', hitMult: 2,
       ultimate: { id: 'lan_ult', name: '일격', cost: 0, type: 'attack', effects: [dmg(40)] } },
   },
   {
