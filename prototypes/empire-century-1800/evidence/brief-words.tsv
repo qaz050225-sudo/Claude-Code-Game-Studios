@@ -1,0 +1,9 @@
+세계지도	전 세계 1,695개 프로빈스를 한 장의 지도로 그리고 좌우로 끝없이 이어짐	evidence/world.png
+1800년에서 시작	1800년 1월 1일 국경과 국가로 시작	evidence/start.png
+프로빈스	국가 안을 연필선으로 나눈 프로빈스, 확대하면 이름이 보임	evidence/zoom-names.png
+모바일 전용	가로 화면 고정 비율 UI, 드래그·핀치·탭 터치 조작, 세로로 들면 돌려 달라는 안내	evidence/portrait.png
+촘촘하게	유럽은 프로빈스가 특히 촘촘하고 다른 대륙도 고르게 나뉨	evidence/zoom-names.png
+가로 화면	가로 휴대폰(844×390) 기준으로 배치	evidence/front.png
+사진과 같은 색감과 질감	빛바랜 양피지 바다, 파스텔 수채화 국가색, 진한 번짐, 잉크 국경, 종이 결과 비네팅, 지도 위 큰 한글 국가명	evidence/front.png
+1800년대 느낌	이각모·케피·철모 시대별 장난감 병정, 판화풍 사건 창 장식, 세리프 한글, 1800년대 문체	evidence/figures.png
+references/ 의 첨부 스크린샷	색감·질감·상단 자원 바·오른쪽 알림 목록 배치만 참고하고 이름·아트·UI는 따라 하지 않음	evidence/front.png

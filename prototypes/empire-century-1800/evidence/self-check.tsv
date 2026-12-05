@@ -1,0 +1,228 @@
+time	2026-12-05 05:37:38
+keep	lines	0	pinned	0
+checklist	L1	unlisted	-	Look: 빛바랜 양피지 지도. 바다는 회청색 종이에 물결 판화 무늬, 육지는 국가마다 파스텔 수채화 색으로 칠하고 가장자리는 진하게 번지게, 국경은 짙은 잉크선, 프로빈스 경계는 가는 연필선. 국가 이름은 영토를 따라 큼직한 한글 세리프체로 지도 위에 직접 씀. UI는 어두운 가죽색 패널에 놋쇠 테두리, 상단에 날짜와 자원 바, 오른쪽에 사건 알림 목록. 군대는 국가색 깃발을 꽂은 장난감 병정 말. 시그니처: 지도 전체에 종이 결과 비네팅. every figure drawn, no emoji, no plain circles.	
+checklist	L2	unlisted	-	References: references/ 의 첨부 스크린샷 (색감, 질감, 지도 위 한글 국가명, 상단 자원 바와 오른쪽 알림 목록의 배치). 그 게임의 이름·아트·UI는 따라 하지 않고 분위기만 참고.	
+checklist	L3	unlisted	-	View: 2D · Camera: 위에서 내려다보는 평면 지도, 드래그 이동과 핀치 줌, 줌을 당기면 프로빈스 이름이 보임	
+checklist	F1	unlisted	-	전 세계 촘촘한 프로빈스 지도 (약 500~800개), 1800년 국경에 맞춘 국가 배치, 드래그·핀치·탭 터치 조작	
+checklist	F2	unlisted	-	일·월·연도 실시간 흐름, 일시정지와 속도 1~5, 자동 저장	
+checklist	F3	unlisted	-	프로빈스 세금 + 무역 + 전쟁 배상금 수입	
+checklist	F4	unlisted	-	징병제/모병제 (의회 있는 나라는 투표), 인구 비례 병력, 전시 동원, 유지비 5단계(사기·보급), 평시 주둔지 설정	
+checklist	F5	unlisted	-	전쟁: 선전포고, 전선 배치, 전투(병력·사기·보급·기술), 점령, 강화 조약	
+checklist	F6	unlisted	-	AI 국가: 호전형·내정형·안정형·외교형 성향, 난이도에 따라 구성 변화, 현실 난이도는 역사 따라가기	
+checklist	F7	unlisted	-	난이도 쉬움·보통·어려움·현실 (쉬울수록 플레이어 혜택) *(inferred (strong): "복잡"은 오타로 봄)*	
+checklist	F8	unlisted	-	역사 사건 + 가상 사건, 선택지 1~4개, 지도자 문체, AI도 선택하고 그 결과에 플레이어가 휘말림	
+checklist	F9	unlisted	-	날짜에 따라 완료되는 테크 트리, 시대보다 이른 기술은 아주 오래 걸림	
+checklist	F10	unlisted	-	외교: 관계 수치, 동맹, 무역 협정 (thin stand-in)	
+checklist	F11	unlisted	-	1920년 점수 결과 화면 + 계속 플레이	
+checklist	S1	unlisted	-	1800년 시작 세계지도와 프로빈스 운영 · in the slice	
+checklist	S2	unlisted	-	일·월·연도가 흐르는 실시간 (턴 없음) · in the slice	
+checklist	S3	unlisted	-	1920년 종합 점수 승리 + 이후 계속 플레이 · in the slice	
+checklist	S4	unlisted	-	프로빈스 세금 · in the slice	
+checklist	S5	unlisted	-	전쟁 조약과 무역 수입 · thin stand-in *(guessed)*	
+checklist	S6	unlisted	-	징병제/모병제와 의회 투표 · in the slice	
+checklist	S7	unlisted	-	군 유지비 5단계 (사기·보급) · in the slice	
+checklist	S8	unlisted	-	평시 주둔지 설정 · in the slice	
+checklist	S9	unlisted	-	전선 전쟁 · in the slice	
+checklist	S10	unlisted	-	AI 성향 (호전형, 내정형, 안정형, 외교형) · in the slice	
+checklist	S11	unlisted	-	난이도 (쉬움, 보통, 어려움, 현실) · in the slice	
+checklist	S12	unlisted	-	역사·가상 사건 선택지와 휘말림 · in the slice	
+checklist	S13	unlisted	-	테크 트리 · in the slice	
+checklist	S14	unlisted	-	외교 · thin stand-in *(guessed)*	
+checklist	M1	unlisted	-	나라 선택 화면에서 1800년의 강대국 몇 곳이 추천으로 뜨고, 아무 나라나 골라도 된다.	
+checklist	M2	unlisted	-	난이도를 고르면 1800년 1월 1일 일시정지 상태의 지도가 열리고, 수도가 반짝이며 "폐하, 국고와 군대를 살펴보시지요" 같은 첫 안내가 뜬다.	
+checklist	M3	unlisted	-	재생을 누르면 날짜가 흐르고 세금이 쌓인다.	
+checklist	M4	unlisted	-	군대를 탭해서 국경 프로빈스로 주둔지를 옮기고, 유지비 단계를 바꾸면 사기와 보급 수치가 바로 변한다.	
+checklist	M5	unlisted	-	30~50초쯤 첫 역사 사건이 1800년대 문체로 떠서 선택하면, 그 결과가 국고나 다른 나라와의 관계에 바로 나타난다.	
+checklist	M6	unlisted	-	그 직후 오른쪽 알림에 다른 나라의 선택 소식이 올라오며 세계가 나 없이도 움직이고 있다는 걸 느낀다.	
+checklist	C1	unlisted	-	처음 몇 년은 평화롭게 내정을 다지지만, 역사 사건(나폴레옹 전쟁 등)이나 호전형 AI 때문에 1800년대 초반에 첫 전쟁이 터진다.	
+checklist	C2	unlisted	-	전선을 지키지 못하면 프로빈스를 빼앗기고 강화 조약으로 영토와 배상금을 잃는다.	
+checklist	C3	unlisted	-	영토를 모두 잃으면 게임 오버.	
+checklist	C4	unlisted	-	시간이 지날수록 기술 격차, 동맹 전쟁, 혁명 사건이 겹치며 복잡해진다.	
+checklist	C5	unlisted	-	난이도는 AI 성향 구성과 플레이어 혜택만 바꾼다.	
+conflict	외교	thin stand-in	F6	ai 국가: 호전형·내정형·안정형·외교형 성향, 난이도에 따라 구성 변화, 현실 난이도는 역사 따라가기
+browser	HeadlessChrome/158.0.0.0
+scene	play	0	title
+scene	play	1	play
+digits	log	bold 10px "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", AppleMyungjo, Batang, "Times New Roman", serif	tabular	0
+measure	step-time	play	0.098	19.000	462
+lane	play	stop	7.7	1753
+uncaught	play	0
+text	play	canvas	477,442,558,515	95.7	5.06	inside	프
+text	play	canvas	618,378,703,465	95.7	5.17	inside	랑
+text	play	canvas	756,327,837,402	95.7	5.51	inside	스
+text	play	canvas	1052,385,1114,440	83.5	3.81	inside	오
+text	play	canvas	1146,372,1211,427	83.5	3.89	inside	스
+text	play	canvas	1244,361,1305,414	83.5	3.95	outside	트
+text	play	canvas	1340,342,1397,409	83.5	-	outside	리
+text	play	canvas	1434,329,1501,396	83.5	-	outside	아
+text	play	canvas	1044,192,1097,238	76.1	3.15	inside	프
+text	play	canvas	1143,186,1196,232	76.1	3.07	inside	로
+text	play	canvas	1241,175,1292,232	76.1	3.22	outside	이
+text	play	canvas	1337,169,1392,224	76.1	-	outside	센
+text	play	canvas	1471,674,1612,810	162.0	-	outside	오
+text	play	canvas	1615,772,1758,909	162.0	-	outside	스
+text	play	canvas	1756,867,1911,1021	162.0	-	outside	만
+text	play	canvas	2035,1058,2188,1212	162.0	-	outside	제
+text	play	canvas	2185,1164,2337,1317	162.0	-	outside	국
+text	play	canvas	1398,-202,1476,-127	85.9	-	outside	스
+text	play	canvas	1505,-280,1588,-196	85.9	-	outside	웨
+text	play	canvas	1621,-357,1700,-277	85.9	-	outside	덴
+text	play	canvas	814,432,834,449	27.0	2.92	inside	스
+text	play	canvas	851,426,870,446	27.0	2.90	inside	위
+text	play	canvas	889,422,909,439	27.0	3.13	inside	스
+text	play	canvas	927,323,953,347	27.0	3.64	inside	바
+text	play	canvas	957,336,981,360	27.0	3.61	inside	이
+text	play	canvas	987,350,1011,373	27.0	3.46	inside	에
+text	play	canvas	1017,363,1041,387	27.0	3.57	inside	른
+text	play	canvas	954,265,983,294	36.8	3.42	inside	작
+text	play	canvas	1039,259,1066,287	36.8	3.30	inside	센
+text	play	canvas	844,186,868,210	29.5	3.56	inside	하
+text	play	canvas	886,194,908,213	29.5	3.63	inside	노
+text	play	canvas	928,198,949,222	29.5	3.58	inside	버
+text	play	canvas	882,364,898,380	24.5	3.08	inside	뷔
+text	play	canvas	892,366,908,379	24.5	3.21	inside	르
+text	play	canvas	902,364,918,380	24.5	3.39	inside	템
+text	play	canvas	912,364,928,380	24.5	3.44	inside	베
+text	play	canvas	922,366,938,379	24.5	3.30	inside	르
+text	play	canvas	932,366,948,379	24.5	2.61	inside	크
+text	play	canvas	838,372,856,389	24.5	3.15	inside	바
+text	play	canvas	891,372,907,389	24.5	1.56	inside	덴
+text	play	canvas	849,271,869,294	29.5	2.69	inside	헤
+text	play	canvas	918,271,937,292	29.5	2.74	inside	센
+text	play	canvas	807,503,831,526	24.5	2.76	inside	사
+text	play	canvas	823,495,844,515	24.5	3.23	inside	르
+text	play	canvas	837,483,860,506	24.5	3.22	inside	데
+text	play	canvas	852,472,876,496	24.5	2.44	inside	냐
+text	play	canvas	869,481,892,504	27.0	3.46	inside	치
+text	play	canvas	903,489,928,514	27.0	3.52	inside	살
+text	play	canvas	936,498,958,522	27.0	3.49	inside	피
+text	play	canvas	971,507,995,531	27.0	3.49	inside	나
+text	play	canvas	936,555,952,569	24.5	3.12	inside	토
+text	play	canvas	953,555,970,569	24.5	3.37	inside	스
+text	play	canvas	971,555,989,571	24.5	3.37	inside	카
+text	play	canvas	988,555,1006,571	24.5	3.13	inside	나
+text	play	canvas	995,601,1017,623	24.5	3.77	inside	교
+text	play	canvas	1021,583,1045,607	24.5	3.60	inside	황
+text	play	canvas	1046,567,1069,590	24.5	3.51	inside	령
+text	play	canvas	1061,605,1105,649	44.2	3.33	inside	나
+text	play	canvas	1117,643,1158,684	44.2	3.37	inside	폴
+text	play	canvas	1171,681,1211,721	44.2	3.28	inside	리
+text	play	canvas	489,920,585,1015	110.5	-	outside	알
+text	play	canvas	733,843,826,939	110.5	-	outside	제
+text	play	canvas	836,861,877,902	44.2	-	outside	튀
+text	play	canvas	893,900,932,940	44.2	-	outside	니
+text	play	canvas	950,938,989,976	44.2	-	outside	스
+text	play	canvas	528,267,565,283	24.5	6.23	inside	5.7만
+text	play	canvas	393,67,429,84	24.5	6.09	inside	5.7만
+text	play	canvas	393,690,429,707	24.5	5.58	inside	4.8만
+text	play	canvas	426,741,463,758	24.5	-	outside	4.8만
+text	play	canvas	198,754,234,770	24.5	-	outside	3.5만
+text	play	canvas	1160,398,1196,414	24.5	5.24	inside	5.9만
+text	play	canvas	956,479,993,495	24.5	5.30	inside	5.9만
+text	play	canvas	990,436,1027,452	24.5	5.16	inside	5.9만
+text	play	canvas	1274,300,1311,317	24.5	5.22	outside	5.9만
+text	play	canvas	1206,394,1243,410	24.5	5.08	inside	5.9만
+text	play	canvas	927,432,963,448	24.5	7.33	inside	5.9만
+text	play	canvas	1045,233,1082,249	24.5	6.43	inside	4.9만
+text	play	canvas	1105,211,1141,228	24.5	6.04	inside	4.9만
+text	play	canvas	1198,245,1235,262	24.5	5.95	inside	4.9만
+text	play	canvas	1223,-39,1260,-22	24.5	-	outside	3.3만
+text	play	canvas	986,106,1023,122	24.5	6.34	inside	2.7만
+text	play	canvas	727,250,764,266	24.5	6.40	inside	4.7만
+text	play	canvas	816,449,853,465	24.5	6.51	inside	2.5만
+text	play	canvas	973,398,1010,414	24.5	6.36	inside	3.7만
+text	play	canvas	1049,284,1086,300	24.5	6.44	inside	2.2만
+text	play	canvas	914,233,951,249	24.5	6.58	inside	1.0만
+text	play	canvas	893,381,936,397	24.5	6.54	inside	10.0천
+text	play	canvas	855,390,891,406	24.5	6.12	inside	1.1만
+text	play	canvas	876,292,913,308	24.5	5.78	inside	1.7만
+text	play	canvas	825,517,862,533	24.5	6.25	inside	2.6만
+text	play	canvas	884,495,921,512	24.5	5.68	inside	3.5만
+text	play	canvas	952,572,987,588	24.5	6.00	inside	4.9천
+text	play	canvas	1007,627,1042,643	24.5	5.63	inside	5.5천
+text	play	canvas	1092,665,1129,681	24.5	6.10	inside	5.0만
+text	play	canvas	621,368,658,385	24.5	10.05	inside	5.6만
+text	play	canvas	634,525,671,541	24.5	9.95	inside	5.6만
+text	play	canvas	766,521,802,537	24.5	10.05	inside	5.6만
+text	play	canvas	825,313,862,330	24.5	10.05	inside	5.6만
+text	play	canvas	537,487,573,503	24.5	10.09	inside	5.6만
+text	play	canvas	579,390,616,406	24.5	9.91	inside	5.6만
+text	play	canvas	503,580,540,597	24.5	10.65	inside	5.6만
+text	play	canvas	782,275,819,291	24.5	10.20	inside	5.6만
+text	play	html	61,11,124,36	15.0	12.86	inside	프랑스
+text	play	html	157,18,163,26	15.0	12.86	inside	G
+text	play	html	180,12,211,35	15.0	12.86	inside	407
+text	play	html	216,15,274,33	15.0	7.83	inside	+16.9/월
+text	play	html	328,12,369,35	15.0	12.86	inside	45만
+text	play	html	374,15,411,33	15.0	9.64	inside	/45만
+text	play	html	465,12,521,35	15.0	12.86	inside	32.9M
+text	play	html	575,12,595,35	15.0	12.86	inside	60
+text	play	html	649,12,670,35	15.0	12.86	inside	60
+text	play	html	724,12,754,35	15.0	12.86	inside	7위
+text	play	html	1087,5,1225,29	15.0	12.86	inside	1800년 2월 1일
+text	play	html	28,108,61,126	15.0	12.86	inside	정부
+text	play	html	28,185,61,203	15.0	12.86	inside	군사
+text	play	html	28,262,61,280	15.0	12.86	inside	외교
+text	play	html	28,339,61,357	15.0	12.86	inside	기술
+text	play	html	28,416,61,434	15.0	12.86	inside	전황
+text	play	html	28,493,61,511	15.0	12.86	inside	순위
+text	play	html	28,569,61,587	15.0	12.86	inside	메뉴
+text	play	html	964,83,1003,106	15.0	12.78	inside	소식
+text	play	html	931,123,1260,185	15.0	8.22	inside	1800년 2월 1일 · 청: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군기
+text	play	html	931,201,1260,264	15.0	8.22	inside	1800년 2월 1일 · 러시아: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 
+text	play	html	931,280,1260,342	15.0	8.22	inside	1800년 2월 1일 · 영국: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군
+text	play	html	931,358,1255,398	15.0	12.78	inside	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+text	play	html	338,87,377,110	15.0	10.29	inside	안내
+text	play	html	338,87,937,140	15.0	12.77	inside	수도의 군단(깃발 든 병정)을 탭해 보세요. 그다음 국경 프로빈스를 탭하면 그곳을 주둔지로 삼습니다.
+text	play	html	682,120,750,138	15.0	10.29	inside	건너뛰기
+text	play	html	553,241,726,275	15.0	12.70	inside	동맹의 부름
+text	play	html	551,285,729,303	15.0	5.36	inside	1800년 2월 1일 · 프랑스
+text	play	html	255,321,1022,376	15.0	12.70	inside	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+text	play	html	272,407,631,430	18.0	12.70	inside	약속은 지키는 것이로다. 함께 싸우리라!
+text	play	html	272,439,467,457	15.0	6.84	inside	토스카나과 전쟁 · 위상 +5
+text	play	html	272,493,517,515	18.0	12.70	inside	이 싸움에는 끼지 않으리라.
+text	play	html	272,524,459,542	15.0	6.84	inside	동맹이 깨진다 · 위상 −10
+screen	play	drawn
+shot	play	prototypes/empire-century-1800/evidence/play.png
+responds	changed	64
+overlap	play	프	5.6만
+overlap	play	랑	5.6만
+overlap	play	스	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	스	5.9만
+overlap	play	스	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+overlap	play	프	4.9만
+overlap	play	프	1800년 2월 1일 · 러시아: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 
+overlap	play	로	1800년 2월 1일 · 러시아: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 
+overlap	play	바	1800년 2월 1일 · 영국: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군
+overlap	play	바	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	이	1800년 2월 1일 · 영국: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군
+overlap	play	이	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	에	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+overlap	play	에	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	른	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+overlap	play	작	1800년 2월 1일 · 영국: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군
+overlap	play	센	1800년 2월 1일 · 영국: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군
+overlap	play	버	1800년 2월 1일 · 러시아: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 
+overlap	play	뷔	르
+overlap	play	뷔	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	르	템
+overlap	play	르	덴
+overlap	play	르	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	템	베
+overlap	play	템	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	베	르
+overlap	play	베	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	르	크
+overlap	play	르	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+overlap	play	크	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+overlap	play	크	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	덴	10.0천
+overlap	play	살	3.5만
+overlap	play	폴	5.0만
+overlap	play	5.9만	1800년 1월 1일 · 프랑스의 통치가 시작되었습니다.
+overlap	play	4.9만	1800년 2월 1일 · 러시아: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 
+overlap	play	2.2만	1800년 2월 1일 · 영국: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 군
+overlap	play	1.0만	1800년 2월 1일 · 러시아: 「새로운 세기의 여명」 — "칼을 녹슬게 두지 않으리라. 전군을 사열하고 
+overlap	play	5.6만	동맹국 치살피나가 토스카나와 전쟁에 들어갔습니다. 동맹의 약속을 지켜 함께 싸우자고 합니다.
+overlap	play	안내	수도의 군단(깃발 든 병정)을 탭해 보세요. 그다음 국경 프로빈스를 탭하면 그곳을 주둔지로 삼습니다.
+overlap	play	수도의 군단(깃발 든 병정)을 탭해 보세요. 그다음 국경 프로빈스를 탭하면 그곳을 주둔지로 삼습니다.	건너뛰기

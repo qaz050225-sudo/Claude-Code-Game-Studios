@@ -1,0 +1,456 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: 휴대폰 화면에서 촘촘한 세계지도와 프로빈스 운영, 전선 전쟁을 끊김 없이 실시간으로 즐길 수 있을까? -->
+<!-- Date: 2026-12-05 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>제국의 세기 1800</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2a2016; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { font-variant-numeric: tabular-nums; font-family: 'Noto Serif KR','Noto Serif CJK KR','Nanum Myeongjo','AppleMyungjo','Batang',serif; color: #2b1d10; }
+  canvas#game { display: block; position: absolute; left: 0; top: 0; }
+  #ui { position: absolute; left: 0; top: 0; height: 440px; transform-origin: 0 0; pointer-events: none; font-size: 12px; }
+  #ui > * { pointer-events: auto; }
+  #ui.titlemode #top, #ui.titlemode #time, #ui.titlemode #side, #ui.titlemode #news, #ui.titlemode #sel, #ui.titlemode #big, #ui.titlemode #toast { display: none; }
+  .hidden { display: none !important; }
+  button { font-family: inherit; color: inherit; cursor: pointer; }
+  svg { display: block; }
+  .flag { display: inline-block; vertical-align: middle; flex: none; }
+  .pos { color: #3f6e2a; } .neg { color: #a8352a; }
+  /* 상단 바 */
+  .bar { position: absolute; background: linear-gradient(#4a3624, #2f2115); color: #f2e6c8; border: 1px solid #b8924a; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+  #top { left: 0; top: 0; right: 158px; height: 30px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-width: 0 1px 1px 0; border-radius: 0 0 8px 0; overflow: hidden; }
+  #who { display: flex; align-items: center; gap: 5px; font-weight: bold; font-size: 13px; margin-right: 6px; white-space: nowrap; }
+  .chip { display: flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 4px; white-space: nowrap; }
+  .chip:active { background: rgba(255,230,170,.15); }
+  .chip svg { width: 18px; height: 18px; }
+  .chip b { font-size: 12.5px; } .chip i { font-style: normal; font-size: 10px; opacity: .85; }
+  .chip i.pos { color: #b6dc8a; } .chip i.neg { color: #ff9c86; }
+  #time { right: 0; top: 0; width: 152px; height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-width: 0 0 1px 1px; border-radius: 0 0 0 10px; }
+  #t-date { font-weight: bold; font-size: 13px; white-space: nowrap; }
+  #t-speed { display: flex; gap: 3px; margin-top: 3px; }
+  #t-speed i { width: 14px; height: 9px; border: 1px solid #c9a65a; border-radius: 2px; background: rgba(0,0,0,.3); display: block; padding: 2px 0; }
+  #t-speed i.on { background: #d9a83a; }
+  .tbtn { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #c9a65a; background: #6b2a1e; padding: 6px; flex: none; }
+  .tbtn.blink { animation: blink 1s infinite; }
+  @keyframes blink { 50% { box-shadow: 0 0 0 4px rgba(242,207,99,.7); } }
+  /* 왼쪽 메뉴 */
+  #side { position: absolute; left: 4px; top: 36px; display: flex; flex-direction: column; gap: 3px; }
+  #side button { width: 46px; height: 44px; border: 1px solid #b8924a; border-radius: 7px; background: linear-gradient(#4a3624, #2f2115); color: #f2e6c8; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+  #side button svg { width: 24px; height: 24px; }
+  #side button span { font-size: 10px; margin-top: 1px; }
+  /* 소식 */
+  #news { position: absolute; right: 4px; top: 46px; width: 214px; background: rgba(239,226,194,.88); border: 1px solid #8a6e4a; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,.3); }
+  #news-h { display: flex; align-items: center; gap: 4px; padding: 3px 6px; font-weight: bold; border-bottom: 1px solid rgba(138,110,74,.5); }
+  #news-h svg { width: 16px; height: 16px; }
+  #news-l { max-height: 66px; overflow: hidden; }
+  #news.open #news-l { max-height: 300px; overflow-y: auto; }
+  .nw { padding: 3px 6px; font-size: 10.5px; line-height: 1.3; border-bottom: 1px dotted rgba(138,110,74,.4); }
+  .nw.war { color: #8a2a1e; } .nw.good { color: #3a5e20; } .nw.bad { color: #8a4a1e; } .nw.world { color: #3b3a6a; }
+  /* 패널 */
+  .panel { position: absolute; background: #efe2c2 radial-gradient(circle at 30% 20%, rgba(255,250,230,.6), rgba(0,0,0,0) 60%); border: 2px solid #7a5a30; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.5), inset 0 0 18px rgba(120,80,30,.25); }
+  .x { margin-left: auto; border: 1px solid #7a5a30; background: #d9c39a; border-radius: 4px; padding: 3px 8px; font-size: 11px; }
+  #sel { left: 50%; transform: translateX(-50%); bottom: 6px; width: 380px; padding: 6px 8px; }
+  .sel-h { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  .sel-b { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px 10px; margin: 5px 0; }
+  .kv { display: flex; justify-content: space-between; font-size: 11.5px; border-bottom: 1px dotted rgba(122,90,48,.5); }
+  .kv span { opacity: .75; } .kv.wide { grid-column: span 3; } .kv.warnc b { color: #a8352a; }
+  .sel-a, .dact { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+  .sel-a button, .dact button, .pbox button, .tstart button { border: 1px solid #7a5a30; background: linear-gradient(#f6ecd2, #d9c39a); border-radius: 5px; padding: 6px 10px; font-size: 12px; font-weight: bold; min-height: 32px; }
+  button:disabled { opacity: .45; }
+  button.on { background: linear-gradient(#e9c86a, #c99a3a) !important; }
+  button.danger { background: linear-gradient(#e8a08a, #b8503c) !important; color: #fff6e8; }
+  .hint, .note { font-size: 10.5px; opacity: .8; margin: 4px 0 0; line-height: 1.35; }
+  #big { left: 56px; top: 36px; bottom: 6px; width: min(640px, calc(100% - 290px)); min-width: 440px; display: flex; flex-direction: column; }
+  .big-h { display: flex; align-items: center; padding: 6px 10px; border-bottom: 2px solid #7a5a30; font-size: 15px; background: rgba(122,90,48,.12); }
+  .big-b { overflow-y: auto; padding: 6px 10px 10px; flex: 1; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  section { margin-bottom: 8px; }
+  h4 { margin: 6px 0 4px; font-size: 13px; border-bottom: 1px solid rgba(122,90,48,.5); }
+  h4 em { font-size: 10px; font-weight: normal; opacity: .7; margin-left: 6px; font-style: normal; }
+  .row { display: flex; justify-content: space-between; padding: 2px 0; font-size: 12px; border-bottom: 1px dotted rgba(122,90,48,.35); }
+  .row.tot { font-weight: bold; border-bottom: 2px solid rgba(122,90,48,.5); }
+  .laws, .lvls { display: flex; gap: 5px; }
+  .law, .lvl { flex: 1; border: 1px solid #7a5a30; background: linear-gradient(#f6ecd2, #e3d1a8); border-radius: 6px; padding: 5px; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+  .law span, .lvl span { font-size: 10px; }
+  .lvl { text-align: center; align-items: center; }
+  .arow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; padding: 2px 0; border-bottom: 1px dotted rgba(122,90,48,.35); }
+  .arow span { width: 56px; }
+  .lnk { flex: 1; text-align: left; background: none; border: none; text-decoration: underline; font-size: 12px; padding: 4px 0; }
+  .sm { border: 1px solid #7a5a30; background: #e3d1a8; border-radius: 4px; padding: 3px 8px; font-size: 11px; }
+  .split { display: flex; gap: 8px; height: 100%; }
+  .nlist { width: 180px; flex: none; max-height: 340px; overflow-y: auto; border-right: 1px solid rgba(122,90,48,.4); }
+  .nrow { display: flex; align-items: center; gap: 5px; width: 100%; border: none; background: none; padding: 4px 2px; text-align: left; font-size: 12px; border-bottom: 1px dotted rgba(122,90,48,.3); }
+  .nrow b { flex: 1; } .nrow i { font-style: normal; font-size: 10px; opacity: .7; width: 26px; }
+  .ndetail { flex: 1; }
+  .dh { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+  .dh b { font-size: 15px; display: block; } .dh span { font-size: 10.5px; opacity: .75; }
+  .tcur { padding: 4px; border: 1px solid rgba(122,90,48,.5); border-radius: 5px; margin-bottom: 4px; font-size: 11.5px; }
+  .pbar { height: 7px; background: rgba(0,0,0,.15); border-radius: 4px; margin: 3px 0; overflow: hidden; } .pbar i { display: block; height: 100%; background: #6f8a3a; }
+  .tgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
+  h5 { margin: 2px 0; font-size: 12px; text-align: center; }
+  .tcard { width: 100%; text-align: left; border: 1px solid #7a5a30; border-radius: 5px; padding: 4px 5px; margin-bottom: 4px; background: #f6ecd2; display: flex; flex-direction: column; }
+  .tcard b { font-size: 11.5px; } .tcard span { font-size: 10px; } .tcard small { font-size: 9px; opacity: .7; line-height: 1.25; }
+  .tcard.done { background: #c9d9a8; } .tcard.on { background: #f2d47a; } .tcard.lock { opacity: .5; }
+  .tcard.early span { color: #a8352a; }
+  .war h4 { display: flex; }
+  .wsides { display: flex; align-items: center; gap: 10px; font-size: 11.5px; } .wsides > div { flex: 1; } .wsides > div:last-child { text-align: right; }
+  .wscore { height: 10px; margin: 6px 0 2px; border-radius: 5px; background: linear-gradient(90deg, #b8503c, #e3d1a8 50%, #6f8a3a); position: relative; }
+  .wscore i { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; background: #2b1d10; }
+  .rrow { display: grid; grid-template-columns: 24px 26px 1fr 60px; align-items: center; gap: 4px; padding: 3px 0; border-bottom: 1px dotted rgba(122,90,48,.35); font-size: 12px; }
+  .rrow small { grid-column: 3 / 5; font-size: 9.5px; opacity: .7; } .rrow.me { background: rgba(217,168,58,.3); }
+  /* 안내 */
+  #toast { position: absolute; left: 50%; transform: translateX(-50%); top: 44px; max-width: 420px; padding: 7px 10px; background: rgba(47,33,21,.94); color: #f4e8c8; border: 1px solid #c9a65a; border-radius: 6px; font-size: 12px; line-height: 1.45; box-shadow: 0 3px 8px rgba(0,0,0,.5); }
+  #ui.evopen #toast, #ui.bigopen #toast { display: none; }
+  #toast b { color: #f2cf63; margin-right: 4px; }
+  #toast button { margin-left: 8px; border: 1px solid #c9a65a; background: none; color: #f2cf63; border-radius: 4px; font-size: 10.5px; padding: 2px 6px; }
+  /* 사건 창 */
+  #event { position: absolute; inset: 0; background: rgba(30,20,10,.55); display: flex; align-items: center; justify-content: center; }
+  .ev { width: 470px; max-height: 420px; overflow-y: auto; background: #efe2c2; border: 3px double #7a5a30; border-radius: 6px; padding: 8px 16px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.6), inset 0 0 30px rgba(120,80,30,.3); }
+  .ev-orn { display: flex; justify-content: center; } .ev-orn canvas { width: 400px; height: 47px; }
+  .ev h3 { margin: 2px 0; text-align: center; font-size: 19px; letter-spacing: 1px; }
+  .ev-date { text-align: center; font-size: 10.5px; opacity: .7; margin-bottom: 6px; }
+  .ev p { font-size: 12.5px; line-height: 1.6; margin: 0 0 8px; text-indent: 1em; }
+  .opts { display: flex; flex-direction: column; gap: 5px; }
+  .opt { text-align: left; border: 1px solid #7a5a30; background: linear-gradient(#f8efd8, #e3d1a8); border-radius: 5px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
+  .opt b { font-size: 12.5px; } .opt span { font-size: 10.5px; opacity: .78; }
+  .opt:active { background: #e9c86a; }
+  /* 제목·일시정지·결과 */
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #overlay.pause, #overlay.over, #overlay.results { background: rgba(30,20,10,.55); }
+  .tbox { width: calc(100% - 24px); max-width: 900px; height: 424px; background: rgba(239,226,194,.95); border: 3px double #7a5a30; border-radius: 8px; padding: 4px 12px; box-sizing: border-box; display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(0,0,0,.6); }
+  .ttl { text-align: center; position: relative; height: 82px; flex: none; }
+  .ttl canvas { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 520px; height: 70px; opacity: .55; }
+  .ttl h1 { position: relative; margin: 10px 0 0; font-size: 32px; letter-spacing: 4px; text-shadow: 0 1px 0 #fff6e0; }
+  .ttl p { position: relative; margin: 2px 0; font-size: 11px; opacity: .8; }
+  .tcols { display: flex; gap: 12px; flex: 1; min-height: 0; }
+  .tcols > div { flex: 1; overflow-y: auto; touch-action: pan-y; }
+  .tcols > div:last-child { flex: .8; }
+  .ngrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .ngrid.small { grid-template-columns: repeat(5, 1fr); }
+  .ncard { border: 1px solid #7a5a30; background: #f6ecd2; border-radius: 5px; padding: 4px; display: flex; align-items: center; gap: 4px; font-size: 11.5px; }
+  .ngrid.small .ncard { font-size: 10.5px; padding: 3px; }
+  .ngrid.small .flag { width: 20px; height: 13px; }
+  .dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .dbtn { border: 1px solid #7a5a30; background: #f6ecd2; border-radius: 5px; padding: 5px; text-align: left; display: flex; flex-direction: column; }
+  .dbtn b { font-size: 13px; } .dbtn span { font-size: 9.5px; opacity: .78; line-height: 1.3; }
+  .tstart { display: flex; gap: 6px; margin: 8px 0 4px; }
+  .tstart .big { flex: 1; font-size: 16px !important; padding: 10px !important; background: linear-gradient(#a8402c, #6b2a1e) !important; color: #fff2d0; border-color: #3b1a10 !important; }
+  .pbox { background: #efe2c2; border: 3px double #7a5a30; border-radius: 8px; padding: 12px 24px; min-width: 260px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.6); max-height: 400px; overflow-y: auto; }
+  .pbox.wide { min-width: 420px; }
+  .pbox h2 { margin: 0 0 4px; text-align: center; } .pbox h3 { margin: 0 0 6px; text-align: center; font-size: 15px; }
+  .pbox p { text-align: center; }
+  #rotate { display: none; position: absolute; inset: 0; background: #2f2115; color: #e8dcc0; flex-direction: column; align-items: center; justify-content: center; }
+  #rotate svg { width: 96px; height: 96px; }
+  @media (orientation: portrait) and (max-width: 700px) { #rotate { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui" class="titlemode"></div>
+<script src="config.js"></script>
+<script src="data/nations.js"></script>
+<script src="data/map.js"></script>
+<script src="data/techs.js"></script>
+<script src="data/events.js"></script>
+<script>
+'use strict';
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed_1 is CONFIG.speed_1.value
+const STEP = 1 / 60;            // simulation step in seconds; time flows per second, never per frame
+const UI_H = 440;               // logical height of the whole screen; width follows the phone's aspect
+let W = 900, H = UI_H;          // logical size (W changes with the screen)
+const VIEW = { W, H };          // the map reads this
+const PIXEL = false;
+const FONT = "'Noto Serif KR','Noto Serif CJK KR','Nanum Myeongjo','AppleMyungjo','Batang',serif";
+const TITLE = '제국의 세기 1800';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const CHEAP = params.get('render') === 'cheap';
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = []; // window.game.events
+</script>
+<script src="js/sim.js"></script>
+<script src="js/map.js"></script>
+<script src="js/ui.js"></script>
+<script>
+'use strict';
+// ---- Screen: canvas fills the window; the DOM UI is scaled to a 440-high logical screen ----
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let SCALE = 1;
+function fit() {
+  const iw = innerWidth, ih = innerHeight;
+  SCALE = ih / UI_H; W = Math.round(iw / SCALE); H = UI_H; VIEW.W = W; VIEW.H = H;
+  const r = SCALE * (devicePixelRatio || 1);
+  canvas.width = Math.round(iw * (devicePixelRatio || 1)); canvas.height = Math.round(ih * (devicePixelRatio || 1));
+  canvas.style.width = iw + 'px'; canvas.style.height = ih + 'px';
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  const ui = document.getElementById('ui'); ui.style.width = W + 'px'; ui.style.transform = `scale(${SCALE})`;
+  if (MD) clampCam();
+}
+addEventListener('resize', fit);
+function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
+function text(s, x, y, size, c, align = 'center') {
+  ctx.fillStyle = c; ctx.font = `${size}px ${FONT}`; ctx.textAlign = align;
+  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+
+// ---- Input: keys ------------------------------------------------------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code);
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('pointerdown', () => startAudio());
+addEventListener('blur', () => { down.clear(); pts.clear(); });
+
+// ---- Input: touch and mouse on the map (drag pans, pinch zooms, tap selects or orders) ----
+const pts = new Map(); let drag = null, pinch = null;
+function lp(e) { return [e.clientX / SCALE, e.clientY / SCALE]; }
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, lp(e));
+  if (pts.size === 1) { const [x, y] = lp(e); drag = { x, y, sx: x, sy: y, moved: false }; pinch = null; }
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.z }; drag = null; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, lp(e));
+  if (pinch && pts.size >= 2) {
+    const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch.z * d / pinch.d / cam.z);
+  } else if (drag) {
+    const [x, y] = lp(e);
+    if (Math.hypot(x - drag.sx, y - drag.sy) > 7) drag.moved = true;
+    if (drag.moved) { cam.x -= (x - drag.x) / cam.z; cam.y -= (y - drag.y) / cam.z; cam.tx = null; clampCam(); }
+    drag.x = x; drag.y = y;
+  }
+});
+function endPointer(e) {
+  if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+  if (drag && !drag.moved && pts.size === 0) tap(drag.sx, drag.sy);
+  if (pts.size === 0) { drag = null; pinch = null; }
+  else if (pts.size === 1) { const [x, y] = [...pts.values()][0]; drag = { x, y, sx: x, sy: y, moved: true }; pinch = null; }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = lp(e); zoomAt(x, y, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+function zoomAt(sx, sy, f) {
+  const [mx, my] = toMap(sx, sy); cam.tx = null;
+  cam.z *= f; clampCam();
+  const [nx, ny] = toMap(sx, sy); cam.x += mx - nx; cam.y += my - ny; clampCam();
+}
+function tap(sx, sy) {
+  if (scene === 'title') { // 제목 화면: 지도를 탭해 나라 고르기
+    const p = provAtScreen(sx, sy); const o = p >= 0 ? G.prov.owner[p] : -1;
+    if (o >= 0 && G.nations[o].alive) { UI_STATE.pickNat = G.nations[o].id; sfx('click'); renderTitle(); }
+    return;
+  }
+  if (scene !== 'play' || UI_STATE.eventOpen) return;
+  let best = null, bd = 1e9;
+  for (const h of HITS) { const d = Math.hypot(h.x - sx, h.y - sy); if (d < h.r && d < bd + (h.mine ? 6 : 0)) { best = h; bd = d; } }
+  const selA = UI_STATE.sel === 'army' && G.armies.find(a => a.id === UI_STATE.army && a.nat === G.player);
+  const p = provAtScreen(sx, sy);
+  if (best && !(selA && best.id === selA.id && false)) {
+    if (!(selA && !best.mine)) { selectArmy(best.id); sfx('click'); tutorialStep(1); return; }
+  }
+  if (selA && p >= 0) { // 선택한 군단에 이동 명령
+    if (orderMove(selA, p)) { selA.mode = 'hold'; sfx('march'); tutorialStep(2); events.push({ type: 'order', army: selA.id, to: p }); }
+    else { toast('그곳으로 가는 길이 없습니다.'); sfx('lose'); }
+    renderSel(); return;
+  }
+  selectProv(p); if (p >= 0) sfx('click');
+}
+
+// ---- Audio: started on first input, mute on M --------------------------------------------
+let audio = null, muted = false;
+function startAudio() {
+  if (!audio) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !window.GAME_AUDIO) return;
+    const ac = window.GAME_AUDIO || new AC();
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted));
+function tone(freq, dur, type = 'square', vol = 0.3, at = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + at, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur + 0.02);
+}
+function sfx(k) { // 1800년대 느낌: 나팔과 북
+  if (!audio || muted) return;
+  if (k === 'click') tone(660, 0.05, 'triangle', 0.12);
+  else if (k === 'coin') { tone(988, 0.08, 'triangle', 0.15); tone(1319, 0.12, 'triangle', 0.12, 0.06); }
+  else if (k === 'march') { tone(110, 0.08, 'square', 0.12); tone(110, 0.08, 'square', 0.1, 0.12); }
+  else if (k === 'war') { [392, 392, 523].forEach((f, i) => tone(f, 0.18, 'sawtooth', 0.12, i * 0.16)); tone(70, 0.4, 'square', 0.15, 0.4); }
+  else if (k === 'peace') [523, 659, 784].forEach((f, i) => tone(f, 0.3, 'sine', 0.13, i * 0.12));
+  else if (k === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, i * 0.09));
+  else if (k === 'lose') { tone(220, 0.25, 'sawtooth', 0.12); tone(165, 0.35, 'sawtooth', 0.1, 0.18); }
+  else if (k === 'tech') [784, 988].forEach((f, i) => tone(f, 0.14, 'sine', 0.12, i * 0.1));
+  else if (k === 'event') { tone(392, 0.25, 'triangle', 0.12); tone(523, 0.4, 'triangle', 0.12, 0.2); }
+}
+
+// ---- Scenes -------------------------------------------------------------------------------
+let scene, state;
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  state = { t: 0, score: 0, gained: '', speed: 2, paused: true, dayAcc: 0, days: 0 };
+}
+function setMode() { document.getElementById('ui').classList.toggle('titlemode', scene === 'title' || scene === 'figures'); }
+function startGame(cont) {
+  reset();
+  if (!(cont && loadGame())) newGame(UI_STATE.pickNat, UI_STATE.pickDiff);
+  dirtyAll(); hideOverlay(); closePanel(); UI_STATE.sel = null; UI_STATE.prov = -1; UI_STATE.army = 0; renderSel();
+  scene = 'play'; setMode();
+  const n = G.nations[G.player]; focusProv(n.capital, 2.6);
+  let tutDone = false; try { tutDone = !!localStorage.getItem('empire1800-tut'); } catch (e) {}
+  UI_STATE.tut = tutDone ? 5 : 0; if (!tutDone) showTut();
+  updateHUD(true); events.push({ type: 'start', nation: n.id, diff: G.diff });
+}
+function toTitle() {
+  scene = 'title'; closePanel(); UI_STATE.sel = null; renderSel();
+  $('#event').classList.add('hidden'); UI_STATE.eventOpen = false; $('#ui').classList.remove('evopen');
+  reset(); newGame(UI_STATE.pickNat, 'normal'); dirtyAll(); setMode(); renderTitle();
+}
+function togglePause() { state.paused = !state.paused; if (!state.paused) tutorialStep(1); }
+function panKeys(dt) {
+  const v = 420 / cam.z * dt;
+  if (down.has('ArrowLeft')) { cam.x -= v; cam.tx = null; } if (down.has('ArrowRight')) { cam.x += v; cam.tx = null; }
+  if (down.has('ArrowUp')) { cam.y -= v; cam.tx = null; } if (down.has('ArrowDown')) { cam.y += v; cam.tx = null; }
+  if (pressed('Equal') || pressed('NumpadAdd')) zoomAt(W / 2, H / 2, 1.3);
+  if (pressed('Minus') || pressed('NumpadSubtract')) zoomAt(W / 2, H / 2, 1 / 1.3);
+  clampCam();
+}
+const scenes = {
+  figures: { // 모든 병정과 표식을 나란히 (윤곽 검사용)
+    update(dt) { state.t += dt; },
+    draw() {
+      ctx.fillStyle = '#e9dcb8'; ctx.fillRect(0, 0, W, H);
+      const nats = ['FRA', 'GBR', 'RUS', 'KOR'].map(id => G.nations[idx(id)]);
+      text('제국의 세기 1800 — 병정과 표식', W / 2, 26, 20, '#2b1d10');
+      const eraName = ['1800년대 전열 보병', '강선총 시대 보병', '근대 보병'];
+      nats.forEach((n, r) => {
+        const y = 90 + r * 70;
+        text(n.name, 60, y - 10, 13, '#2b1d10');
+        for (let e = 0; e < 3; e++) {
+          ['stand', 'march', 'retreat'].forEach((pose, k) => drawSoldier(ctx, 140 + e * 170 + k * 44, y, 1.6, n, pose, e));
+          if (r === 0) text(eraName[e], 184 + e * 170, 528, 12, '#2b1d10');
+        }
+      });
+      const y = 380, x0 = W - 330;
+      drawFort(ctx, x0, y, 12, true); text('수도 (요새)', x0, y + 26, 11, '#2b1d10');
+      drawBattle(ctx, x0 + 80, y, 14); text('전투', x0 + 80, y + 26, 11, '#2b1d10');
+      drawSiege(ctx, x0 + 160, y, 0.6, '#7f9fe0', false); text('포위', x0 + 160, y + 26, 11, '#2b1d10');
+      drawSiege(ctx, x0 + 240, y, 0.4, '#e07a72', true); text('편입', x0 + 240, y + 26, 11, '#2b1d10');
+      nats.forEach((n, k) => { drawFlag(ctx, 40 + k * 60, y - 10, 30, 19, n.flag, 0, false); text(n.name, 55 + k * 60, y + 22, 10, '#2b1d10'); });
+    },
+  },
+  title: {
+    update(dt) {
+      state.t += dt; panKeys(dt); camUpdate(dt);
+      if (cam.tx === null && !drag && !pinch) { cam.x += 6 * dt; clampCam(); }
+      if (pressed('Enter')) startGame(false);
+    },
+    draw() { drawMap(ctx); },
+  },
+  play: {
+    update(dt) {
+      if (G.over) { scene = 'over'; setMode(); renderOver(); sfx('lose'); events.push({ type: 'over' }); return; }
+      if (G.showResults && !G.continued) { scene = 'results'; renderResults(); events.push({ type: 'results', rank: playerRank() }); return; }
+      if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; renderPause(); return; }
+      if (!UI_STATE.eventOpen) {
+        if (pressed('Space')) togglePause();
+        for (let k = 1; k <= 5; k++) if (pressed('Digit' + k)) { state.speed = k; state.paused = false; tutorialStep(1); }
+      } else {
+        for (let k = 1; k <= 4; k++) if (pressed('Digit' + k)) { const b = document.querySelectorAll('#event .opt')[k - 1]; if (b) b.click(); }
+      }
+      state.t += dt;
+      if (!state.paused && !UI_STATE.eventOpen) {
+        state.dayAcc += dt * tune['speed_' + state.speed];
+        let n = 0;
+        while (state.dayAcc >= 1 && n < 4) { dailyTick(); state.dayAcc -= 1; state.days++; n++; if (G.pending.length || G.over || G.showResults) break; }
+        if (state.dayAcc > 4) state.dayAcc = 4; // 느린 기기: 밀린 날은 버린다
+      }
+      showNextEvent();
+      panKeys(dt); camUpdate(dt);
+      const me = G.nations[G.player]; state.score = Math.round(me.score); state.gained = `${dateStr()} · ${playerRank()}위`;
+      updateHUD(); updateToast();
+    },
+    draw() { drawMap(ctx); },
+  },
+  pause: {
+    update() { if (pressed('KeyP') || pressed('Escape')) { scene = 'play'; hideOverlay(); } },
+    draw() { drawMap(ctx); },
+  },
+  over: {
+    update() { if (pressed('KeyR') || pressed('Enter')) toTitle(); },
+    draw() { drawMap(ctx); },
+  },
+  results: {
+    update() { if (pressed('Enter')) { G.continued = true; G.showResults = false; scene = 'play'; hideOverlay(); } },
+    draw() { drawMap(ctx); },
+  },
+};
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); toast(muted ? '소리를 껐습니다.' : '소리를 켰습니다.', 1500); }
+  scenes[scene].update(STEP); hit.clear();
+}
+let last, acc = 0, ALPHA = 1;
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now;
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { scenes[scene].draw(); }
+function frame() { tick(); requestAnimationFrame(frame); }
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; },
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+};
+
+// ---- Boot ------------------------------------------------------------------------------
+reset();
+initStatic(); fit(); initMap(); buildUI();
+if (params.get('nation')) UI_STATE.pickNat = params.get('nation');
+newGame(UI_STATE.pickNat, 'normal');
+cam.x = MD.px[G.nations[G.player].capital]; cam.y = MD.py[G.nations[G.player].capital]; cam.z = 1.2; clampCam();
+scene = params.get('scene') || 'title';
+if (scene === 'play') startGame(false);
+else if (scene === 'title') renderTitle();
+setMode();
+last = clock.now();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>
