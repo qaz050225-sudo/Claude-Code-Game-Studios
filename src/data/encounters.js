@@ -21,19 +21,28 @@ const self = (s, v) => st(s, v, 'self');
  */
 export const DIFFICULTY = {
   0: { hp: 1.15, dmg: 1.1 },
-  1: { hp: 2.0, dmg: 1.8 },
-  2: { hp: 2.6, dmg: 2.2 },
+  1: { hp: 2.0, dmg: 1.8, ramp: 0.05 },
+  2: { hp: 2.6, dmg: 2.2, ramp: 0.05 },
 };
 
 /** An enemy with its act's difficulty applied. Tutorials (noDeath) stay as written. */
-export function scaledEnemy(def, stageId, enc) {
-  const act = Number(String(stageId).split('-')[0]) || 0;
-  const d = enc && enc.noDeath ? { hp: 1, dmg: 1 } : DIFFICULTY[act] || DIFFICULTY[2];
-  return {
-    ...def,
-    hp: Math.round(def.hp * d.hp),
-    pattern: def.pattern.map((a) => (a.dmg ? { ...a, dmg: Math.round(a.dmg * d.dmg) } : a)),
-  };
+export function scaledEnemy(def, stageId, enc, flat = false) {
+  const [act, num] = String(stageId).split('-').map(Number);
+  const base = enc && enc.noDeath ? { hp: 1, dmg: 1 } : DIFFICULTY[act || 0] || DIFFICULTY[2];
+  // within an act the stages climb as the shared level does (a boss is tuned on its own)
+  const r = def.phase2 || flat ? 1 : 1 + (base.ramp || 0) * Math.max(0, (num || 1) - 1);
+  const d = { hp: base.hp * r, dmg: base.dmg * r };
+  const pat = (list) => list.map((a) => (a.dmg ? { ...a, dmg: Math.round(a.dmg * d.dmg) } : a));
+  const out = { ...def, hp: Math.round(def.hp * d.hp), pattern: pat(def.pattern) };
+  if (def.phase2) {
+    out.phase2 = {
+      ...def.phase2,
+      hp: Math.round(def.phase2.hp * d.hp),
+      pattern: pat(def.phase2.pattern),
+      summon: (def.phase2.summon || []).map((id) => ({ id, ...scaledEnemy(ENEMIES[id], stageId, enc, true) })),
+    };
+  }
+  return out;
 }
 
 export const ENEMIES = {
@@ -163,91 +172,78 @@ export const ENEMIES = {
       { name: '내려베기', dmg: 13, status: { s: 'bleed', v: 2, target: 'hero' } },
     ],
   },
-  // 1-2 · the first descent: Fomor in the Avalon gate tunnel
-  slime: {
-    name: '갱도 슬라임', title: '아발론의 포모르', hp: 26, color: '#5f8a6a',
-    silhouette: { height: 46, build: 1.7, hair: 'bald', coat: 'cloak', acc: 'none' },
+  // ---- Act 1 · the Fomor of Avalon (five kinds) and the gatekeeper ----
+  // 질척이: a blob that melts what it touches (erosion)
+  mud: {
+    name: '질척이', title: '아발론의 포모르', hp: 26, color: '#5f8a6a',
+    silhouette: { shape: 'slime', height: 30 },
     pattern: [
       { name: '스며들기', dmg: 4, status: { s: 'erosion', v: 1, target: 'hero' } },
       { name: '부풀기', guard: 8 },
       { name: '덮치기', dmg: 8, san: 4 },
     ],
   },
+  // 벽타기: drops from the ceiling, many legs (bleed)
   crawler: {
-    name: '천장 벌레', title: '아발론의 포모르', hp: 18, color: '#6a6a4a',
-    silhouette: { height: 40, build: 1.5, hair: 'spiky', coat: 'rags', acc: 'none' },
+    name: '벽타기', title: '아발론의 포모르', hp: 18, color: '#8a8a5a',
+    silhouette: { shape: 'crawler', height: 30 },
     pattern: [
       { name: '떨어지기', dmg: 6, san: 4 },
-      { name: '다리 긁는 소리', san: 8 },
       { name: '물기', dmg: 3, hits: 2, status: { s: 'bleed', v: 1, target: 'hero' } },
+      { name: '다리 긁는 소리', san: 8 },
     ],
   },
-  // 1-3 · the Caerleon vanguard camp
-  vanChief: {
-    name: '선도대 조장', title: '카얼리온 선도대 조장', hp: 44, ...pick('선도대 조장'),
+  // 울음꾼: a hanging thing whose scream scrapes the mind (sanity, vulnerable)
+  screamer: {
+    name: '울음꾼', title: '아발론의 포모르', hp: 20, color: '#8a7aa0',
+    silhouette: { shape: 'screamer', height: 56 },
     pattern: [
-      { name: '채찍', dmg: 5, status: { s: 'bleed', v: 2, target: 'hero' } },
-      { name: '앞으로 가라', san: 10, status: { s: 'strength', v: 1, target: 'self' } },
-      { name: '방패 들기', guard: 10 },
-      { name: '내리치기', dmg: 11 },
+      { name: '비명', san: 12, status: { s: 'vulnerable', v: 1, target: 'hero' } },
+      { name: '할퀴기', dmg: 5 },
+      { name: '날갯짓', guard: 5, status: { s: 'weak', v: 1, target: 'hero' } },
     ],
   },
-  vanA: {
-    name: '선도대원', title: '카얼리온 선도대', hp: 22, color: '#9a5636',
-    silhouette: { height: 88, build: 1.1, hair: 'cap', coat: 'armor', acc: 'sword' },
+  // 껍질쟁이: an armoured dome that shuts and waits (guard, stun)
+  shell: {
+    name: '껍질쟁이', title: '아발론의 포모르', hp: 34, color: '#7a8a6a',
+    silhouette: { shape: 'shell', height: 44 },
     pattern: [
-      { name: '찌르기', dmg: 6 },
-      { name: '어깨로 밀기', dmg: 3, status: { s: 'stun', v: 1, target: 'hero' } },
-      { name: '버티기', guard: 6 },
+      { name: '껍질 닫기', guard: 12 },
+      { name: '집게', dmg: 7 },
+      { name: '박치기', dmg: 5, status: { s: 'stun', v: 1, target: 'hero' } },
     ],
   },
-  vanB: {
-    name: '선도대 석궁수', title: '카얼리온 선도대', hp: 16, color: '#8a4c30',
-    silhouette: { height: 84, build: 0.95, hair: 'hood', coat: 'vest', acc: 'none' },
+  // 사람을 닮은 포모르: long arms, a borrowed voice (fear, bleed, erosion)
+  mimic: {
+    name: '사람 닮은 것', title: '아발론의 포모르', hp: 30, color: '#9ab0a0',
+    silhouette: { height: 92, build: 0.85, hair: 'bald', coat: 'rags', acc: 'claws' },
     pattern: [
-      { name: '석궁', dmg: 7 },
-      { name: '조준', status: { s: 'vulnerable', v: 1, target: 'hero' }, san: 4 },
+      { name: '목소리 흉내', san: 14 },
+      { name: '긴 팔 할퀴기', dmg: 4, hits: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '침식의 손', dmg: 6, status: { s: 'erosion', v: 2, target: 'hero' } },
     ],
   },
-  // 1-4 · Rowena's tampered prototype and the ceiling turrets
-  proto: {
-    name: '폭주한 3호', title: '카이어웬트 시제품', hp: 70, color: '#6fa8d6',
-    silhouette: { height: 96, build: 1.5, hair: 'bald', coat: 'armor', acc: 'none' },
+  // 루키우스 티베리우스: the third gate's keeper. Phase two has less HP, its three blows
+  // grow stronger, a fourth heavy blow joins them, and two Fomor answer its call.
+  lucius: {
+    name: '루키우스 티베리우스', title: '제3관문의 문지기', hp: 115, color: '#c8b07a',
+    silhouette: { shape: 'boss', height: 140, hw: 48 },
     pattern: [
-      { name: '여섯 다리 짓밟기', dmg: 9 },
-      { name: '증기 분사', dmg: 4, status: { s: 'weak', v: 1, target: 'hero' } },
-      { name: '장갑 닫기', guard: 12 },
-      { name: '과열', status: { s: 'strength', v: 2, target: 'self' }, san: 6 },
-      { name: '들이받기', dmg: 13, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '철퇴 내려치기', dmg: 12 },
+      { name: '어깨 들이받기', dmg: 7, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '휩쓸기', dmg: 5, hits: 2 },
     ],
-  },
-  turret: {
-    name: '천장 포탑', title: '카이어웬트 정비창', hp: 14, color: '#7a8a9a',
-    silhouette: { height: 44, build: 1.1, hair: 'cap', coat: 'armor', acc: 'none' },
-    pattern: [
-      { name: '연사', dmg: 2, hits: 2 },
-      { name: '재장전', guard: 4 },
-    ],
-  },
-  // 1-5 · masked arsonists in the Kasar tower archive
-  maskA: {
-    name: '가면 쓴 하수인', title: '???', hp: 34, color: '#b8b0c0',
-    silhouette: { height: 86, build: 1.0, hair: 'hood', coat: 'longcoat', acc: 'shortsword' },
-    pattern: [
-      { name: '단검', dmg: 5, status: { s: 'bleed', v: 2, target: 'hero' } },
-      { name: '향수 뿌리기', san: 10 },
-      { name: '그림자로', guard: 8 },
-      { name: '목 노리기', dmg: 12 },
-    ],
-  },
-  maskB: {
-    name: '방화범', title: '???', hp: 22, color: '#a89aa8',
-    silhouette: { height: 82, build: 0.95, hair: 'hood', coat: 'rags', acc: 'bag' },
-    pattern: [
-      { name: '기름병', dmg: 3, status: { s: 'burn', v: 3, target: 'hero' } },
-      { name: '불씨 던지기', dmg: 6 },
-      { name: '숨기', guard: 6 },
-    ],
+    phase2: {
+      hp: 75, color: '#8ad0a0',
+      silhouette: { shape: 'boss', height: 140, hw: 48, broken: true },
+      summon: ['mimic', 'shell'],
+      pattern: [
+        { name: '갈라진 철퇴', dmg: 16, status: { s: 'erosion', v: 1, target: 'hero' } },
+        { name: '침식된 돌진', dmg: 10, status: { s: 'stun', v: 1, target: 'hero' } },
+        { name: '피의 휩쓸기', dmg: 7, hits: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
+        { name: '관문의 심판', dmg: 26, san: 15 },
+      ],
+    },
   },
 };
 
@@ -352,20 +348,54 @@ export const ENCOUNTERS = {
   },
   '1-2': {
     title: '갱도의 포모르', hero: 'protagonist',
-    enemies: ['slime', 'crawler', 'slime'], scrolls: STARTER_SCROLLS, seed: 12,
+    enemies: ['mud', 'crawler', 'mud'], scrolls: STARTER_SCROLLS, seed: 102,
   },
   '1-3': {
-    title: '카얼리온 선도대', hero: 'protagonist',
-    enemies: ['vanA', 'vanChief', 'vanB'], scrolls: STARTER_SCROLLS, seed: 13,
+    title: '벽타기 무리', hero: 'protagonist',
+    enemies: ['crawler', 'crawler', 'mud'], scrolls: STARTER_SCROLLS, seed: 103,
+    reinforce: [{ turn: 3, enemy: 'crawler' }],
   },
   '1-4': {
-    title: '폭주한 시제품', hero: 'protagonist', companions: ['카이어웬트 정비공'],
-    enemies: ['turret', 'proto', 'turret'], scrolls: STARTER_SCROLLS, seed: 14,
+    title: '관문의 껍질쟁이', hero: 'protagonist',
+    enemies: ['mud', 'shell'], scrolls: STARTER_SCROLLS, seed: 104,
   },
   '1-5': {
-    title: '가면 쓴 하수인', hero: 'protagonist', companions: ['카사르 서기관'],
-    enemies: ['maskB', 'maskA'], scrolls: STARTER_SCROLLS, seed: 15,
-    reinforce: [{ turn: 3, enemy: 'maskA' }],
+    title: '동굴의 울음꾼', hero: 'protagonist',
+    enemies: ['screamer', 'mud', 'screamer'], scrolls: STARTER_SCROLLS, seed: 105,
+  },
+  '1-7': {
+    title: '사람을 닮은 포모르', hero: 'protagonist',
+    enemies: ['mimic'], scrolls: STARTER_SCROLLS, seed: 107,
+    reinforce: [{ turn: 3, enemy: 'screamer' }],
+  },
+  '1-8': {
+    title: '다리 밑의 둥지', hero: 'protagonist',
+    enemies: ['crawler', 'shell', 'screamer'], scrolls: STARTER_SCROLLS, seed: 108,
+  },
+  '1-9': {
+    title: '야영지의 포모르', hero: 'protagonist',
+    enemies: ['mimic', 'mud', 'mimic'], scrolls: STARTER_SCROLLS, seed: 109,
+  },
+  '1-10': {
+    title: '길목의 포모르', hero: 'protagonist',
+    enemies: ['shell', 'screamer', 'shell'], scrolls: STARTER_SCROLLS, seed: 110,
+  },
+  '1-12': {
+    title: '벽 너머의 포모르', hero: 'protagonist',
+    enemies: ['mimic', 'shell', 'mimic'], scrolls: STARTER_SCROLLS, seed: 112,
+  },
+  '1-13': {
+    title: '문지기의 졸개들', hero: 'protagonist',
+    enemies: ['screamer', 'mimic', 'screamer'], scrolls: STARTER_SCROLLS, seed: 113,
+    reinforce: [{ turn: 3, enemy: 'shell' }],
+  },
+  '1-14': {
+    title: '문지기의 근위대', hero: 'protagonist',
+    enemies: ['shell', 'mimic', 'shell', 'screamer'], scrolls: STARTER_SCROLLS, seed: 114,
+  },
+  '1-15': {
+    title: '문지기 루키우스 티베리우스', hero: 'protagonist',
+    enemies: ['lucius'], scrolls: STARTER_SCROLLS, seed: 115,
   },
 };
 

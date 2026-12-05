@@ -47,6 +47,7 @@ export class Mask {
  * @param {{height:number, build:number, hair:string, coat:string, acc:string}} r
  */
 function buildMask(r) {
+  if (r.shape && MONSTERS[r.shape]) return MONSTERS[r.shape](r);
   const m = new Mask(GW, GH);
   const cx = 28;
   const ground = GH - 2;
@@ -129,10 +130,101 @@ function buildMask(r) {
     case 'bag': m.rect(lh - 4, hand - 2, 6, 7); break;
     case 'papers': m.rect(rh - 1, hand - 6, 5, 7); break;
     case 'cup': m.rect(rh - 1, hand - 3, 3, 4); break;
+    // arms too long for a person, ending in hooks (the Fomor that looks like us)
+    case 'claws':
+      m.line(lh, hand - 2, lh - 4, ground - 14, 2); m.line(rh, hand - 2, rh + 4, ground - 14, 2);
+      m.line(lh - 4, ground - 14, lh - 8, ground - 10, 1); m.line(rh + 4, ground - 14, rh + 8, ground - 10, 1);
+      break;
     default: break;
   }
   return m;
 }
+
+/**
+ * Fomor and other shapes that are not people. Each returns its own mask with the feet (or the
+ * underside) on the bottom row; the boss uses a bigger grid. `height` in the recipe is the
+ * visible height used for layout and should match what is drawn.
+ */
+const MONSTERS = {
+  // 질척이: a heaving blob with drips and a few sunken eyes
+  slime(r) {
+    const m = new Mask(GW, GH); const g = GH - 2; const h = r.height || 30;
+    m.ellipse(28, g - h * 0.45, 20, h * 0.48);
+    m.rect(8, g - 6, 40, 6);
+    m.ellipse(18, g - h * 0.8, 6, 6); m.ellipse(36, g - h * 0.7, 7, 5);
+    for (const [x, d] of [[12, 5], [24, 3], [40, 6]]) m.rect(x, g, 2, Math.min(1, d));
+    for (const [x, y] of [[22, g - h * 0.5], [31, g - h * 0.45], [27, g - h * 0.65]]) m.ellipse(x, y, 1.6, 1.6, 0);
+    return m;
+  },
+  // 벽타기: a segmented crawler, many legs, feelers raised
+  crawler(r) {
+    const m = new Mask(GW, GH); const g = GH - 2; const h = r.height || 28;
+    const y = g - h * 0.55;
+    for (let k = 0; k < 5; k++) m.ellipse(10 + k * 9, y + Math.abs(k - 2), 6, 5);
+    m.ellipse(50, y - 3, 5, 5);
+    for (let k = 0; k < 6; k++) { const x = 8 + k * 7; m.line(x, y + 3, x - 3, y - 4, 1); m.line(x - 3, y - 4, x - 6, g, 1); }
+    m.line(52, y - 6, 55, y - h * 0.9, 1); m.line(49, y - 6, 47, y - h, 1);
+    return m;
+  },
+  // 울음꾼: a thin hanging thing with torn wings and a mouth that is a hole
+  screamer(r) {
+    const m = new Mask(GW, GH); const g = GH - 2; const h = r.height || 56;
+    const top = g - h; const cx = 28;
+    m.ellipse(cx, top + 8, 6, 8);
+    m.poly([[cx - 4, top + 14], [cx + 4, top + 14], [cx + 2, g - 14], [cx - 2, g - 14]]);
+    m.poly([[cx - 3, top + 16], [cx - 26, top + 6], [cx - 22, top + 22], [cx - 25, top + 30], [cx - 14, top + 26], [cx - 4, top + 30]]);
+    m.poly([[cx + 3, top + 16], [cx + 26, top + 6], [cx + 22, top + 22], [cx + 25, top + 30], [cx + 14, top + 26], [cx + 4, top + 30]]);
+    m.line(cx - 1, g - 14, cx - 3, g - 4, 1); m.line(cx + 1, g - 14, cx + 3, g - 6, 1);
+    m.ellipse(cx, top + 10, 2.5, 3.5, 0);
+    return m;
+  },
+  // 껍질쟁이: a low armoured dome with ridges and spikes, on crab legs
+  shell(r) {
+    const m = new Mask(GW, GH); const g = GH - 2; const h = r.height || 44;
+    const cy = g - h * 0.45;
+    m.ellipse(28, cy, 22, h * 0.42);
+    for (let k = -2; k <= 2; k++) m.poly([[28 + k * 8 - 3, cy - h * 0.3], [28 + k * 8 + 3, cy - h * 0.3], [28 + k * 9, cy - h * 0.55 - (2 - Math.abs(k)) * 3]]);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x = 28 + s * (8 + k * 6); m.line(x, cy + 6, x + s * 6, cy + 10, 2); m.line(x + s * 6, cy + 10, x + s * 4, g, 1); }
+    m.line(6, cy, 1, cy - 10, 2); m.line(50, cy, 55, cy - 10, 2);
+    for (let k = -2; k <= 2; k++) m.line(28 + k * 8, cy - h * 0.25, 28 + k * 9, cy + h * 0.2, 1, 0);
+    return m;
+  },
+  // 루키우스 티베리우스: a giant in plate with a crested helm and a flanged mace
+  boss(r) {
+    const W = 96; const Hh = 152; const m = new Mask(W, Hh); const g = Hh - 2; const cx = 44;
+    const top = g - (r.height || 140);
+    // helm and crest
+    m.ellipse(cx, top + 12, 10, 12); m.rect(cx - 10, top + 12, 21, 8);
+    m.poly([[cx - 2, top], [cx + 3, top], [cx + 12, top - 8], [cx + 4, top + 2]]);
+    m.rect(cx - 6, top + 11, 13, 2, 0); // visor slit
+    // shoulders, chest, skirt
+    m.ellipse(cx - 22, top + 30, 11, 9); m.ellipse(cx + 22, top + 30, 11, 9);
+    m.poly([[cx - 20, top + 26], [cx + 20, top + 26], [cx + 15, top + 74], [cx - 15, top + 74]]);
+    m.poly([[cx - 17, top + 72], [cx + 17, top + 72], [cx + 22, top + 96], [cx - 22, top + 96]]);
+    // arms
+    m.poly([[cx - 31, top + 32], [cx - 21, top + 32], [cx - 24, top + 74], [cx - 34, top + 74]]);
+    m.poly([[cx + 21, top + 32], [cx + 31, top + 32], [cx + 36, top + 70], [cx + 26, top + 72]]);
+    m.ellipse(cx - 29, top + 78, 6, 6); m.ellipse(cx + 31, top + 74, 6, 6);
+    // legs
+    m.poly([[cx - 15, top + 94], [cx - 3, top + 94], [cx - 4, g], [cx - 18, g]]);
+    m.poly([[cx + 3, top + 94], [cx + 15, top + 94], [cx + 18, g], [cx + 4, g]]);
+    m.rect(cx - 21, g - 4, 18, 4); m.rect(cx + 3, g - 4, 18, 4);
+    // the mace, resting head-down by the right foot
+    m.line(cx + 32, top + 72, cx + 40, g - 22, 3);
+    m.ellipse(cx + 41, g - 14, 8, 10);
+    for (const [dx, dy] of [[-9, -2], [9, -2], [0, -12], [-6, 6], [6, 6]]) m.ellipse(cx + 41 + dx, g - 14 + dy, 2.5, 2.5);
+    if (r.broken) {
+      // phase two: the helm split open, plates torn, things growing out of the gaps
+      m.rect(cx - 2, top - 2, 5, 18, 0);
+      m.ellipse(cx + 4, top + 8, 4, 5);
+      m.poly([[cx - 12, top + 40], [cx - 6, top + 46], [cx - 12, top + 52]], 0);
+      for (const [x0, y0, x1, y1] of [[cx - 24, top + 24, cx - 38, top + 6], [cx - 18, top + 22, cx - 22, top + 2], [cx + 24, top + 22, cx + 40, top + 8], [cx + 12, top + 50, cx + 30, top + 44], [cx - 14, top + 60, cx - 34, top + 56]]) {
+        m.line(x0, y0, x1, y1, 2); m.ellipse(x1, y1, 2, 2);
+      }
+    }
+    return m;
+  },
+};
 
 const cache = new Map();
 
@@ -194,7 +286,7 @@ function hex(h) {
  */
 export function drawSilhouette(ctx, recipe, rim, x, footY, scale = 3, opt = {}) {
   const spr = silhouetteSprite(recipe, rim);
-  const w = GW * scale; const h = GH * scale;
+  const w = spr.width * scale; const h = spr.height * scale;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (opt.lying) {

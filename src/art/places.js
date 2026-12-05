@@ -423,6 +423,52 @@ function reflow(sc, from, to) {
   };
 }
 
+/** 제3관문: a colossal stone double door with carved bands, pillars, scattered old armour and erosion mist. */
+function gate(scene, T, R, o = {}) {
+  const hz = 245;
+  const sc = reflow(scene, hz, o.front ? o.horizon : hz);
+  const wall = sc.plane('wall', { ambient: 0.05, haze: 0.2 });
+  wall.rect(0, 0, PW, hz, 'stone', (x, y) => (((x * 5 + y * 11) % 29) < 2 ? -2 : 0));
+  // the door: two leaves under a round arch, carved in bands
+  wall.ellipse(CX, 70, 150, 60, 'stone', 1);
+  wall.rect(CX - 150, 70, 300, hz - 70, 'stone', 1);
+  wall.rect(CX - 130, 60, 260, hz - 60, 'slate', -1);
+  wall.rect(CX - 2, 60, 4, hz - 60, 'slate', -4);
+  for (let y = 80; y < hz - 10; y += 26) {
+    wall.rect(CX - 124, y, 248, 3, 'slate', 1);
+    for (let x = CX - 116; x < CX + 116; x += 20) if (x < CX - 6 || x > CX + 6) wall.rect(x, y + 8, 10, 10, 'slate', 0);
+  }
+  // the crack of light down the middle: the door is about to give
+  wall.emitRect(CX - 1, 90, 2, hz - 100, '#3f7a52');
+  // pillars
+  for (const px of [CX - 200, CX + 172]) {
+    wall.rect(px, 20, 28, hz - 20, 'stone', 2);
+    wall.rect(px - 4, 14, 36, 8, 'stone', 1);
+    wall.rect(px - 4, hz - 10, 36, 10, 'stone', 1);
+  }
+  // erosion veins climbing the stone
+  for (let k = 0; k < 12; k++) {
+    let x = Math.floor(R() * PW); let y = hz - 10 - Math.floor(R() * 60);
+    for (let n = 0; n < 18; n++) { wall.emitRect(x, y, 2, 2, n % 3 ? '#3f6a4a' : '#6fbf7a'); x += Math.floor(R() * 5) - 2; y -= 3; }
+  }
+  const fl = sc.plane('floor');
+  fl.rect(0, hz, PW, H - hz, 'stone', (x, y) => ((x % 40 === 0 || (y - hz) % 18 === 0) ? -2 : 0), { floor: true, ny: -1 });
+  // old armour left lying where it fell
+  for (let k = 0; k < 9; k++) {
+    const x = Math.floor(R() * (PW - 40)) + 20; const y = hz + 8 + Math.floor(R() * (H - hz - 30));
+    fl.ellipse(x, y, 6, 4, 'metal', 0); fl.rect(x + 6, y - 1, 10, 3, 'metal', -1);
+  }
+  // low erosion mist and two braziers of green fire
+  for (const bx of [CX - 186, CX + 186]) {
+    fl.rect(bx - 8, hz - 4, 16, 10, 'metal', 0);
+    fl.emitRect(bx - 5, hz - 10, 10, 6, '#6fdc8a');
+    for (const id of ['wall', 'floor']) sc.lamp({ x: bx, y: hz - 8, r: 160, power: 0.7, color: '#5fd08a', plane: id, flicker: true, down: 1.2 });
+  }
+  sc.lamp({ x: CX, y: 150, r: 120, power: 0.4, color: '#5fd08a', plane: 'wall' });
+  if (o.front) front(scene);
+  return { dust: true };
+}
+
 /** 아발론 갱도: a dug tunnel with timber props, a rail track, glowing fungus and one hanging lamp. */
 function tunnel(scene, T, R, o = {}) {
   const hz = 240;
@@ -558,11 +604,11 @@ function front(sc) {
 
 /** Which painter a [배경] line uses, by keyword, first match wins. */
 const PLACES = [
-  ['검은 화면', 'black'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
+  ['검은 화면', 'black'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
   ['사무실 문', 'door'], ['사무실', 'office'], ['본거지', 'basement'], ['지하', 'basement'],
   ['시장', 'market'], ['공터', 'lot'], ['골목', 'alley'], ['큰길', 'street'], ['거리', 'street'],
 ];
-const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower };
+const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower, gate };
 
 /** The painter id for a background. */
 export function placeOf(bg) {

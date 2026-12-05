@@ -166,6 +166,9 @@ export function createFoley(ctx, out) {
     steps: (w, g) => { for (let k = 0; k < 4; k++) { noise(w + k * 0.45, { type: 'lowpass', f: 700, peak: 0.25 * g, len: 0.05 }); noise(w + k * 0.45, { f: 2000, q: 3, peak: 0.05 * g, len: 0.02 }); } },
     brakes: (w, g) => { noise(w, { f: 3600, f2: 2400, q: 18, peak: 0.12 * g, attack: 0.1, len: 1.0 }); RECIPES.steam(w + 0.6, g * 0.8); },
     whistle: (w, g) => { [440, 554].forEach((f) => tone(w, { f, wave: 'triangle', lp: 1500, peak: 0.06 * g, attack: 0.15, len: 1.1 })); },
+    fire: (w, g) => { noise(w, { type: 'lowpass', f: 500, peak: 0.12 * g, attack: 0.3, len: 1.6 }); for (let k = 0; k < 8; k++) noise(w + Math.random() * 1.6, { f: 2500 + Math.random() * 2500, q: 4, peak: 0.2 * g, len: 0.015 }); },
+    scream: (w, g) => { [620, 900, 1340].forEach((f, k) => tone(w, { f, f2: f * 0.7, wave: 'sawtooth', lp: 3000, peak: 0.05 * g / (k + 1), attack: 0.05, len: 0.9 })); noise(w, { f: 2400, f2: 1400, q: 2, peak: 0.2 * g, attack: 0.05, len: 0.8 }); },
+    boom: (w, g) => { RECIPES.heavy(w, g, 0.7); noise(w + 0.05, { type: 'lowpass', f: 300, f2: 80, peak: 0.4 * g, len: 0.9 }); },
     murmur: (w, g) => { for (let k = 0; k < 6; k++) noise(w + k * 0.3, { f: 450 + Math.random() * 400, q: 1.4, peak: 0.12 * g, attack: 0.2, len: 0.5 }); },
     cart: (w, g) => { noise(w, { type: 'lowpass', f: 260, peak: 0.25 * g, attack: 0.4, len: 1.6 }); for (let k = 0; k < 5; k++) RECIPES.thud(w + 0.3 + k * 0.34, 0.12 * g, 1.6); },
     hiss: (w, g) => { noise(w, { f: 4000, f2: 2500, q: 1, peak: 0.2 * g, attack: 0.01, len: 0.4 }); tone(w + 0.1, { f: 60, peak: 0.08 * g, attack: 0.2, len: 0.6 }); },
@@ -195,6 +198,7 @@ export const SE_CUES = [
   ['가로등이 켜지', ['hiss']], ['치익', ['hiss']],
   ['식어 가는 쇠', ['clock']],
   ['질척', ['debuff']],
+  ['모닥불', ['fire']], ['비명', ['scream']], ['쿵', ['boom']], ['다리 긁는', ['scrape']],
   ['웅성', ['murmur']], ['바퀴', ['cart']],
 ];
 

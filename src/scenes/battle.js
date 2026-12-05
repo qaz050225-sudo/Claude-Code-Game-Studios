@@ -158,8 +158,14 @@ export function battleScene(game) {
 
     layoutEnemies() {
       const xs = ENEMY_OFFSETS[Math.min(4, this.b.enemies.length)];
+      // a boss (wide silhouette) holds the middle; the rest stand to either side of it
+      const big = this.b.enemies.find((e) => (e.silhouette.hw || 0) > 40);
+      let side = 0;
       this.b.enemies.forEach((e, k) => {
-        e.x = Math.round(ENEMY_CX + xs[Math.min(k, xs.length - 1)] * ENEMY_GAP);
+        if (big) {
+          if (e === big) e.x = ENEMY_CX;
+          else { const n = side++; e.x = Math.round(ENEMY_CX + (n % 2 ? 1 : -1) * (1.3 + Math.floor(n / 2) * 0.9) * ENEMY_GAP); }
+        } else e.x = Math.round(ENEMY_CX + xs[Math.min(k, xs.length - 1)] * ENEMY_GAP);
         if (this.anim[e.key] == null) this.anim[e.key] = { hit: 0, act: 0, fade: 1, flash: 0, join: e.joinedLate ? 1 : 0 };
       });
     },
@@ -304,6 +310,20 @@ export function battleScene(game) {
           }
           case 'miss': if (head) this.float(head, ev.reason === 'stun' ? '기절' : '겁먹음', PAL.amberHi); break;
           case 'act': if (this.anim[ev.target]) this.anim[ev.target].act = 0.38; break;
+          case 'phase': {
+            // the boss rises again: new look, summons step in beside it
+            this.b.enemies.forEach((x) => { if (this.anim[x.key] == null) x.joinedLate = true; });
+            this.layoutEnemies();
+            const np = this.unitPos(ev.target);
+            if (np) this.fx.spawn('kill', np.x, np.y, { height: np.h });
+            this.banner = { text: `${ev.name} · 2페이즈`, t: 1.6 };
+            sfx('ult'); this.kick(0.6, 6);
+            break;
+          }
+          case 'join':
+            this.b.enemies.forEach((x) => { if (this.anim[x.key] == null) x.joinedLate = true; });
+            this.layoutEnemies();
+            break;
           case 'kill':
             if (pos) this.fx.spawn('kill', pos.x, pos.y, { height: pos.h });
             sfx('kill'); this.tip('kill');
@@ -840,7 +860,7 @@ export function battleScene(game) {
       const card = this.cardAt(p);
       if (card) { this.selectCard(card.kind, card.index); return; }
       for (const e of aliveEnemies(b)) {
-        if (Math.abs(p.x - e.x) < 32 && p.y > FLOOR_Y - e.silhouette.height * SCALE - 10 && p.y < FLOOR_Y + 40) {
+        if (Math.abs(p.x - e.x) < (e.silhouette.hw || 32) && p.y > FLOOR_Y - e.silhouette.height * SCALE - 10 && p.y < FLOOR_Y + 40) {
           this.target = e.key;
           if (this.sel) this.play(this.sel.kind, this.sel.index, e.key);
           return;

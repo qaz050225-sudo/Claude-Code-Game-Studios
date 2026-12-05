@@ -222,7 +222,26 @@ function hurtEnemy(b, e, amount, { pierce = false, direct = false } = {}) {
   return v;
 }
 
+/**
+ * A boss with `phase2` does not die at 0 HP the first time: it rises with phase two's HP,
+ * pattern and look, and calls in its summons. phase2: {hp, pattern, name?, silhouette?, color?, summon?: enemy defs}.
+ */
+function enterPhase(b, e) {
+  const p = e.phase2;
+  e.phased = true;
+  e.maxHp = p.hp; e.hp = p.hp;
+  e.pattern = p.pattern; e.step = 0;
+  e.statuses = {};
+  if (p.name) e.name = p.name;
+  if (p.silhouette) e.silhouette = p.silhouette;
+  if (p.color) e.color = p.color;
+  emit(b, { type: 'phase', target: e.key, name: e.name });
+  pickIntent(b, e);
+  for (const def of p.summon || []) addEnemy(b, def);
+}
+
 function killEnemy(b, e) {
+  if (e.phase2 && !e.phased) { enterPhase(b, e); return; }
   e.hp = 0;
   e.dead = true;
   b.kills += 1;

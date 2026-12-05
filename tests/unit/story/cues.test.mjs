@@ -28,8 +28,8 @@ test('every cue names an expression its portrait has', () => {
 });
 
 test('a cue is found by speaker and line text', () => {
-  assert.equal(cueFor('1-1', '랜슬롯', '…약해 보이는데.'), 'unimpressed');
-  assert.equal(cueFor('1-1', '가레스', '…약해 보이는데.'), null);
+  assert.equal(cueFor('1-1', '주인공', '…감사합니다.'), 'sad');
+  assert.equal(cueFor('1-1', '가레스', '…감사합니다.'), null);
 });
 
 test('scenario tags map to portrait expressions and unknown tags keep the last one', () => {

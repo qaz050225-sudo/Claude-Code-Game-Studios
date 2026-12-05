@@ -9,6 +9,8 @@ import { W, H } from '../engine/screen.js';
 const LIST_X = 24;
 const LIST_W = 232;
 const ROW_H = 34;
+/** Rows that fit between the header and the back button; the list scrolls past that. */
+const visibleRows = () => Math.max(3, Math.floor((H - 60 - 56) / ROW_H));
 /** Act subtitles shown beside the tabs. */
 const ACT_NAME = { 0: '범죄자의 도시', 1: '아발론으로' };
 
@@ -44,12 +46,25 @@ export function storyScene(game) {
       }
       this.rows = rows;
       this.selected = Math.max(0, rows.findIndex((r) => r.stage && !game.save.progress.cleared[r.stage.id]));
+      this.scroll = 0;
+      this.clampScroll();
       this.build();
     },
     layout() { if (this.rows.length) this.build(); },
+    /** Keeps the selected row inside the visible window. */
+    clampScroll() {
+      const vis = visibleRows();
+      const max = Math.max(0, this.rows.length - vis);
+      if (this.scroll == null) this.scroll = 0;
+      if (this.selected < this.scroll) this.scroll = this.selected;
+      if (this.selected >= this.scroll + vis) this.scroll = this.selected - vis + 1;
+      this.scroll = Math.max(0, Math.min(max, this.scroll));
+    },
     build() {
-      this.buttons = this.rows.map((r, i) => new Button({
-        x: LIST_X, y: 60 + i * ROW_H, w: LIST_W, h: ROW_H - 4, label: r.title, sub: r.label, align: 'left',
+      const vis = visibleRows();
+      this.scroll = Math.max(0, Math.min(Math.max(0, this.rows.length - vis), this.scroll || 0));
+      this.buttons = this.rows.map((r, i) => ({ r, i })).filter(({ i }) => i >= this.scroll && i < this.scroll + vis).map(({ r, i }) => new Button({
+        x: LIST_X, y: 60 + (i - this.scroll) * ROW_H, w: LIST_W, h: ROW_H - 4, label: r.title, sub: r.label, align: 'left',
         size: 12, disabled: !!r.locked, selected: i === this.selected,
         onClick: () => { this.selected = i; this.build(); },
       }));
@@ -97,9 +112,20 @@ export function storyScene(game) {
       wrap(ctx, who.join(' · '), tw, 10).slice(0, 3).forEach((l, i) => text(ctx, l, x, 246 + i * 14, { size: 10, color: PAL.inkDim, shadow: false }));
     },
     drawOver(ctx) {
+      // small stepped arrows when the list runs past the window
+      const vis = visibleRows();
+      const arrow = (y, up) => { ctx.fillStyle = PAL.inkFaint; for (let k = 0; k < 4; k++) ctx.fillRect(LIST_X + LIST_W / 2 - k, y + (up ? k : 3 - k), k * 2 + 1, 1); };
+      if (this.scroll > 0) arrow(52, true);
+      if (this.scroll + vis < this.rows.length) arrow(60 + vis * ROW_H - 2, false);
       this.rows.forEach((r, i) => {
-        if (r.stage && game.save.progress.cleared[r.stage.id]) text(ctx, '클리어', LIST_X + LIST_W - 10, 60 + i * ROW_H + 10, { size: 10, color: PAL.amber, align: 'right', shadow: false });
+        const vis = visibleRows();
+        if (i < this.scroll || i >= this.scroll + vis) return;
+        if (r.stage && game.save.progress.cleared[r.stage.id]) text(ctx, '클리어', LIST_X + LIST_W - 10, 60 + (i - this.scroll) * ROW_H + 10, { size: 10, color: PAL.amber, align: 'right', shadow: false });
       });
+    },
+    wheel(dy) {
+      this.scroll = (this.scroll || 0) + (dy > 0 ? 1 : -1);
+      this.build();
     },
     key(e) {
       if (e.key === 'Escape') this.director.go('lobby');
@@ -111,7 +137,7 @@ export function storyScene(game) {
         const dir = e.key === 'ArrowDown' ? 1 : -1;
         let i = this.selected;
         do { i = (i + dir + this.rows.length) % this.rows.length; } while (this.rows[i].locked);
-        this.selected = i; this.build();
+        this.selected = i; this.clampScroll(); this.build();
       }
       if (e.key === 'Enter') { const r = this.rows[this.selected]; if (r.stage) this.director.go('dialogue', { stageId: r.stage.id }); }
     },
