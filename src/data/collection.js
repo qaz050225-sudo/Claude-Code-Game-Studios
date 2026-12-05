@@ -1,0 +1,69 @@
+// Which scroll cards the player owns, and what makes a legal scroll deck.
+// Owned = the starter 15 + the cards each cleared stage hands out. A deck is exactly 15 owned
+// scroll ids with at most 2 copies of any one card. Values are provisional.
+import { SCROLLS } from './scrolls.js';
+import { STARTER_SCROLLS } from './encounters.js';
+
+/** Deck size and per-card copy limit. */
+export const DECK_RULES = { size: 15, maxCopies: 2 };
+
+const byName = (names) => names.map((n) => {
+  const c = SCROLLS.find((s) => s.name === n);
+  if (!c) throw new Error(`no scroll named ${n}`);
+  return c.id;
+});
+
+/** Scroll cards handed out the first time each stage is cleared. */
+export const STAGE_REWARDS = {
+  '0-1': byName(['단속원 배지', '따뜻한 동전', '굴뚝 연기']),
+  '0-2': byName(['위험수당', '차장', '기적 소리']),
+  '0-3': byName(['골목 꼬마 정보원', '골목의 칼', '잔돈']),
+  '0-4': byName(['녹슨 족쇄', '호송반', '투지']),
+  '0-5': byName(['침식 표본', '성공회 성수', '수은 화살']),
+  '0-6': byName(['술집 주인', '묵직한 위로', '강철 외투']),
+  '0-7': byName(['나모', '나 조원', '새벽 교대']),
+  '1-1': byName(['기사의 서약', '혼향 공명', '정보상']),
+};
+
+/**
+ * Owned scroll ids, in catalogue order.
+ * @param {{progress:{cleared:Record<string,boolean>}}} save
+ * @returns {string[]}
+ */
+export function ownedScrolls(save) {
+  const owned = new Set(STARTER_SCROLLS);
+  const cleared = (save && save.progress && save.progress.cleared) || {};
+  for (const [stage, ids] of Object.entries(STAGE_REWARDS)) if (cleared[stage]) ids.forEach((id) => owned.add(id));
+  return SCROLLS.filter((c) => owned.has(c.id)).map((c) => c.id);
+}
+
+/** Copies of each id in a deck. */
+export function countCopies(deck) {
+  const n = {};
+  for (const id of deck) n[id] = (n[id] || 0) + 1;
+  return n;
+}
+
+/**
+ * Checks a scroll deck.
+ * @param {string[]} deck
+ * @param {string[]} owned
+ * @returns {{ok:boolean, reason:string}}
+ */
+export function validateDeck(deck, owned) {
+  if (!Array.isArray(deck)) return { ok: false, reason: '덱이 없어요' };
+  const have = new Set(owned);
+  const n = countCopies(deck);
+  for (const id of Object.keys(n)) {
+    if (!have.has(id)) return { ok: false, reason: '가지고 있지 않은 카드가 있어요' };
+    if (n[id] > DECK_RULES.maxCopies) return { ok: false, reason: `같은 카드는 ${DECK_RULES.maxCopies}장까지예요` };
+  }
+  if (deck.length !== DECK_RULES.size) return { ok: false, reason: `${DECK_RULES.size}장을 맞춰 주세요 (${deck.length}/${DECK_RULES.size})` };
+  return { ok: true, reason: '' };
+}
+
+/** The deck the player fights with: their saved deck if it is still legal, else the starter. */
+export function activeDeck(save) {
+  const d = save && save.deck;
+  return d && validateDeck(d, ownedScrolls(save)).ok ? d.slice() : STARTER_SCROLLS.slice();
+}

@@ -1,5 +1,5 @@
 // Battles in the story: who fights, against whom, with which scroll deck.
-// Enemy patterns repeat in order and are shown to the player one step ahead (the intent).
+// Enemy patterns repeat in order; the player never sees them ahead (no intents).
 // 나모 fights only as a guest (stage 0-2 tutorial); they are not a playable character.
 // Values are provisional (design/game-brief.md, Combat rules).
 import { getCharacter, buildSkillDeck } from './characters.js';
@@ -64,6 +64,81 @@ export const ENEMIES = {
       { name: '돌 던지기', dmg: 4 },
       { name: '휘파람', san: 6 },
       { name: '주먹질', dmg: 3, hits: 2 },
+    ],
+  },
+  // 0-3 · the knife gang that sends a child out to pick pockets (bleed from stage 3)
+  knifeBoss: {
+    name: '칼잡이', title: '칼잡이 패거리 두목', hp: 34, ...pick('칼잡이'),
+    pattern: [
+      { name: '긋기', dmg: 4, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '칼 돌리기', guard: 6 },
+      { name: '깊게 찌르기', dmg: 9 },
+      { name: '피 냄새', san: 8, status: { s: 'strength', v: 1, target: 'self' } },
+    ],
+  },
+  knifeA: {
+    name: '칼잡이 졸개', title: '칼잡이 패거리', hp: 16, color: '#8e3e36',
+    silhouette: { height: 82, build: 0.9, hair: 'hood', coat: 'rags', acc: 'shortsword' },
+    pattern: [
+      { name: '스치듯 베기', dmg: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '찌르기', dmg: 5 },
+    ],
+  },
+  // 0-4 · the Caerleon overseer and his guards (stun from stage 4)
+  overseer: {
+    name: '감독관', title: '카얼리온 노역 감독관', hp: 30, ...pick('감독관'),
+    pattern: [
+      { name: '허가증 흔들기', san: 10 },
+      { name: '지팡이 내려치기', dmg: 6, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '명령', guard: 6, status: { s: 'strength', v: 1, target: 'self' } },
+      { name: '지팡이 찌르기', dmg: 7 },
+    ],
+  },
+  guardA: {
+    name: '감독관 하수인', title: '카얼리온 노역장', hp: 22, color: '#9a8250',
+    silhouette: { height: 90, build: 1.25, hair: 'bald', coat: 'overalls', acc: 'baton' },
+    pattern: [
+      { name: '몽둥이', dmg: 6 },
+      { name: '어깨로 밀기', dmg: 3, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '버티기', guard: 7 },
+    ],
+  },
+  guardB: {
+    name: '사슬꾼', title: '카얼리온 노역장', hp: 20, color: '#8a7448',
+    silhouette: { height: 86, build: 1.1, hair: 'cap', coat: 'vest', acc: 'none' },
+    pattern: [
+      { name: '사슬 휘두르기', dmg: 4, hits: 2 },
+      { name: '사슬 감기', dmg: 2, status: { s: 'weak', v: 2, target: 'hero' } },
+    ],
+  },
+  // 0-5 · a small Fomor seeping out of a drain (fear and erosion)
+  seep: {
+    name: '새어 나온 포모르', title: '하수구의 포모르', hp: 40, color: '#5a7a6a',
+    silhouette: { height: 54, build: 1.6, hair: 'bald', coat: 'cloak', acc: 'none' },
+    pattern: [
+      { name: '질척이며 다가오기', san: 12 },
+      { name: '휘감기', dmg: 6, status: { s: 'erosion', v: 1, target: 'hero' } },
+      { name: '갈라지기', guard: 8 },
+      { name: '덮치기', dmg: 10, san: 6 },
+    ],
+  },
+  seepling: {
+    name: '포모르 조각', title: '하수구의 포모르', hp: 12, color: '#4e6a5e',
+    silhouette: { height: 34, build: 1.4, hair: 'bald', coat: 'cloak', acc: 'none' },
+    pattern: [
+      { name: '달라붙기', dmg: 3, san: 4 },
+      { name: '꿈틀대기', san: 6 },
+    ],
+  },
+  // 0-6 · a drunk Caerwent mercenary outside the tavern
+  merc: {
+    name: '용병', title: '카이어웬트 용병단', hp: 70, ...pick('용병'),
+    pattern: [
+      { name: '대검 휘두르기', dmg: 9 },
+      { name: '술병 던지기', dmg: 4, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '용병단 자랑', san: 10, status: { s: 'strength', v: 1, target: 'self' } },
+      { name: '갑옷으로 버티기', guard: 10 },
+      { name: '내려베기', dmg: 13, status: { s: 'bleed', v: 2, target: 'hero' } },
     ],
   },
 };
@@ -146,11 +221,45 @@ export const ENCOUNTERS = {
     noDeath: true, tutorial: TUTORIAL_NAMO, seed: 2,
     reinforce: [{ turn: 3, enemy: 'sneak', lines: ['behind', 'behindReply'] }],
   },
+  '0-3': {
+    title: '칼잡이 패거리', hero: 'protagonist', companions: ['나모'],
+    enemies: ['knifeA', 'knifeBoss'], scrolls: STARTER_SCROLLS, seed: 3,
+  },
+  '0-4': {
+    title: '카얼리온 감독관 일행', hero: 'protagonist', companions: ['나모'],
+    enemies: ['guardA', 'overseer', 'guardB'], scrolls: STARTER_SCROLLS, seed: 4,
+  },
+  '0-5': {
+    title: '새어 나온 포모르', hero: 'protagonist', companions: ['나모'],
+    enemies: ['seep'], scrolls: STARTER_SCROLLS, seed: 5,
+    reinforce: [{ turn: 3, enemy: 'seepling' }, { turn: 5, enemy: 'seepling' }],
+  },
+  '0-6': {
+    title: '술 취한 용병', hero: 'protagonist', companions: ['나모'],
+    enemies: ['merc'], scrolls: STARTER_SCROLLS, seed: 6,
+  },
   '0-7': {
-    title: '골목 패거리', hero: 'protagonist',
+    title: '골목 패거리', hero: 'protagonist', companions: ['나모', '나 조원'],
     enemies: ['thugD', 'thugC', 'thugE'], scrolls: STAGE7_SCROLLS, seed: 7,
   },
 };
+
+/**
+ * The scroll deck for a battle: the player's deck (deck screen) when there is one, with
+ * the encounter's companions swapped in for the last cards so the people beside the
+ * protagonist in the story are in the hand too. A guest fighter keeps the scripted deck.
+ * @param {object} enc
+ * @param {string[]} [playerDeck] scroll ids
+ */
+export function scrollDeckFor(enc, playerDeck) {
+  const base = !enc.guest && playerDeck && playerDeck.length === 15 ? [...playerDeck] : [...enc.scrolls];
+  const want = ids(enc.companions || []).filter((id) => !base.includes(id));
+  // replace from the end, never a companion card already in the deck
+  for (let k = base.length - 1; k >= 0 && want.length; k--) {
+    if (getScroll(base[k]).category !== 'companion') base[k] = want.shift();
+  }
+  return base;
+}
 
 /** The fighter for an encounter: a playable character, or a guest. */
 export function fighterFor(id) {
@@ -160,7 +269,7 @@ export function fighterFor(id) {
 /**
  * Builds the createBattle options for a story battle.
  * @param {string} stageId
- * @param {{seed?:number, heroId?:string}} [opt] heroId overrides the scripted fighter
+ * @param {{seed?:number, heroId?:string, deck?:string[]}} [opt] heroId overrides the scripted fighter; deck is the player's scroll deck
  */
 export function buildEncounter(stageId, opt = {}) {
   const enc = ENCOUNTERS[stageId];
@@ -172,7 +281,7 @@ export function buildEncounter(stageId, opt = {}) {
       ultimate: f.soul.ultimate, soulHitMult: f.soul.hitMult || 1,
     },
     skillDeck: buildSkillDeck(f),
-    scrollDeck: enc.scrolls.map(getScroll),
+    scrollDeck: scrollDeckFor(enc, opt.deck).map(getScroll),
     enemies: enc.enemies.map((id) => ({ id, ...ENEMIES[id] })),
     seed: opt.seed ?? enc.seed ?? 1,
     noDeath: !!enc.noDeath,

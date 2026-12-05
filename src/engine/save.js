@@ -40,6 +40,8 @@ export function defaultSave() {
     progress: { cleared: {} },
     lobbyCharacter: 'protagonist',
     currency: { echo: 0 },
+    /** The player's 15 scroll ids from the deck screen; null means the starter deck. */
+    deck: null,
   };
 }
 

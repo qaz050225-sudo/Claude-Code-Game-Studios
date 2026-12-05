@@ -20,8 +20,8 @@ import { CHARACTERS } from '../data/characters.js';
 /** Menu entries; `ready` marks what this build already has (build order steps). */
 const MENU = [
   { id: 'gacha', label: '캐릭터 뽑기', step: 7 },
-  { id: 'cards', label: '카드', step: 5 },
-  { id: 'deck', label: '덱', step: 5 },
+  { id: 'cards', label: '카드', ready: true },
+  { id: 'deck', label: '덱', ready: true },
   { id: 'settings', label: '설정', ready: true },
 ];
 const LEFT = 36;

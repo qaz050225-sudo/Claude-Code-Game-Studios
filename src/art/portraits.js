@@ -57,7 +57,7 @@ export const PORTRAITS = {
     name: '나모',
     expressions: ['smile', 'awkward', 'serious', 'laugh', 'surprised', 'troubled'],
     base: 'smile',
-    tags: { 미소: 'smile', 밝음: 'laugh', 웃음: 'laugh', '작게 웃음': 'smile', 멋쩍음: 'awkward', 헛기침: 'awkward', 진지: 'serious', 당황: 'surprised', 불안: 'surprised', 시무룩: 'troubled', 고민: 'troubled', 힘없음: 'troubled' },
+    tags: { 미소: 'smile', 밝음: 'laugh', 웃음: 'laugh', '작게 웃음': 'smile', 멋쩍음: 'awkward', 헛기침: 'awkward', 진지: 'serious', 당황: 'surprised', 불안: 'surprised', 시무룩: 'troubled', 고민: 'troubled', 걱정: 'troubled', 힘없음: 'troubled' },
     battle: { idle: 'serious', attack: 'serious', hurt: 'surprised', shaken: 'troubled', win: 'smile', ult: 'laugh' },
   },
   najo: {

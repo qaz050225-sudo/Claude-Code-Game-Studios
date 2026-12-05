@@ -5,6 +5,8 @@
 // supporting cast without art. Typewriter text, BGM/SE captions, CG panels,
 // directions (blackout, shake, red flash, silence, name banners), the jump into the card
 // battle and back, log, auto and skip.
+import { STAGE_REWARDS } from '../data/collection.js';
+import { getScroll } from '../data/scrolls.js';
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
@@ -21,13 +23,13 @@ import { ENCOUNTERS } from '../data/encounters.js';
 /** The text box spans the screen, whatever its width (src/engine/screen.js). */
 const BOX = { x: 16, y: 270, w: 608, h: 82 };
 /** Everyone but the protagonist stands on the right; x is measured from the right edge. */
-const LAYOUT = { 1: [148], 2: [228, 108], 3: [290, 190, 90] };
+const LAYOUT = { 1: [120], 2: [196, 90], 3: [250, 168, 86] };
 const layoutX = (n, k) => W - LAYOUT[n][k];
 const FIRST_CLEAR_REWARD = 100; // 잔향석, provisional
 /** Busts sit fully above the text box. */
-const BUST = { bottom: BOX.y, height: 190 };
+const BUST = { bottom: BOX.y, height: 150 };
 /** The protagonist's bust, fixed at the left edge. */
-const HERO = { x: 96 };
+const HERO = { x: 78 };
 
 /** Darkens a #rrggbb colour by a factor. */
 function shade(hex, f) {
@@ -48,6 +50,9 @@ function exprMotion(expr, age) {
 /**
  * @param {{save:object, persist:Function, stages:object[]}} game
  */
+/** Seconds the screen stays fully black between two backgrounds. */
+const BLACK_HOLD = 0.5;
+
 export function dialogueScene(game) {
   const scene = {
     buttons: [],
@@ -56,8 +61,8 @@ export function dialogueScene(game) {
       this.stage = game.stages.find((s) => s.id === stageId) || game.stages[0];
       Object.assign(this, {
         i: 0, bg: { place: '검은 화면', time: 'none' }, cast: [], speaker: null, line: null, log: [],
-        bgm: null, captions: [], cg: null, banner: null, wait: 0, endAfter: false,
-        black: 0, blackTarget: 0, shake: 0, shakeAmp: 0, flash: 0, battle: null, ended: false,
+        bgm: null, captions: [], bgSwap: null, cg: null, banner: null, wait: 0, endAfter: false,
+        black: 0, blackTarget: 0, blackHold: 0, shake: 0, shakeAmp: 0, flash: 0, battle: null, ended: false,
         auto: false, skip: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
         heroFace: 'neutral', side: false, heroOn: false, heroAlpha: 0,
       });
@@ -89,6 +94,16 @@ export function dialogueScene(game) {
       if (!this.battle) return;
       if (!ENCOUNTERS[this.stage.id]) { this.battle = null; this.buildHud(); this.next(); return; }
       this.director.go('battle', { stageId: this.stage.id, resumeAt: this.i, bg: this.bg });
+    },
+
+    /** Changes the place: the stage empties and the protagonist steps out. */
+    swapBg(next, instant) {
+      this.bg = next;
+      this.cast = [];
+      this.speaker = null;
+      this.heroOn = false;
+      if (instant) { this.heroAlpha = 0; this.black = 0; }
+      this.blackTarget = 0;
     },
 
     /** Places the cast from the right edge; a newcomer slides in from a little further right. */
@@ -128,14 +143,14 @@ export function dialogueScene(game) {
      */
     apply(c, silent = false) {
       switch (c.type) {
-        case 'bg':
-          this.bg = parseBackground(c.text);
-          this.cast = [];
-          this.heroOn = false;
-          if (silent) this.heroAlpha = 0;
-          this.blackTarget = 0;
-          if (silent) this.black = 0;
-          return false;
+        case 'bg': {
+          const next = parseBackground(c.text);
+          // the first place of a stage, and fast-forward, cut straight in
+          if (silent || this.i <= 1) { this.swapBg(next, silent); return false; }
+          // otherwise the screen goes black for a moment and the new place fades in
+          this.bgSwap = next; this.line = null; this.wait = 1.5;
+          return true;
+        }
         case 'bgm':
           this.bgm = { text: c.text, t: silent ? 0 : 4 };
           return false;
@@ -220,7 +235,7 @@ export function dialogueScene(game) {
       this.auto = false;
       const first = !game.save.progress.cleared[this.stage.id];
       game.save.progress.cleared[this.stage.id] = true;
-      if (first) { game.save.currency.echo += FIRST_CLEAR_REWARD; this.reward = FIRST_CLEAR_REWARD; }
+      if (first) { game.save.currency.echo += FIRST_CLEAR_REWARD; this.reward = FIRST_CLEAR_REWARD; this.newCards = (STAGE_REWARDS[this.stage.id] || []).map((id) => getScroll(id).name); }
       game.persist();
       this.buildHud();
     },
@@ -249,7 +264,15 @@ export function dialogueScene(game) {
         c.age += dt;
       }
       this.heroAlpha = this.heroOn ? Math.min(1, this.heroAlpha + dt * 4) : Math.max(0, this.heroAlpha - dt * 4);
-      this.black += (this.blackTarget - this.black) * Math.min(1, dt * 3);
+      if (this.bgSwap) {
+        // fade out fully, swap while the screen is black, then fade back in
+        this.black = Math.min(1, this.black + dt * 3.2);
+        if (this.black >= 1) { this.swapBg(this.bgSwap, false); this.heroAlpha = 0; this.bgSwap = null; this.black = 1; this.blackHold = BLACK_HOLD; }
+      } else {
+        const step = dt * 2.4;
+        if (this.blackHold > 0) this.blackHold -= dt;
+        else this.black = this.black < this.blackTarget ? Math.min(this.blackTarget, this.black + step) : Math.max(this.blackTarget, this.black - step);
+      }
       if (this.bgm && this.bgm.t > 0) this.bgm.t -= dt;
       this.captions.forEach((c) => { c.t -= dt; });
       this.captions = this.captions.filter((c) => c.t > 0);
@@ -312,7 +335,7 @@ export function dialogueScene(game) {
       if (this.cg) this.drawCg(ctx, t);
       if (this.battle) this.drawBattle(ctx);
       if (this.ended) this.drawEnd(ctx);
-      if (this.wait > 0 && this.black < 0.5) text(ctx, '……', W / 2, 300, { color: PAL.inkFaint, align: 'center', alpha: 0.6 });
+      if (this.wait > 0 && this.black < 0.5 && !this.bgSwap) text(ctx, '……', W / 2, 300, { color: PAL.inkFaint, align: 'center', alpha: 0.6 });
     },
 
     drawCaptions(ctx) {
@@ -404,6 +427,10 @@ export function dialogueScene(game) {
       text(ctx, '스테이지 클리어', W / 2, 128, { size: 16, bold: true, color: PAL.ink, align: 'center' });
       text(ctx, `${this.stage.act}막 ${this.stage.num}스테이지 · ${this.stage.title}`, W / 2, 158, { size: 10, color: PAL.inkDim, align: 'center' });
       text(ctx, this.reward ? `첫 클리어 보상 · 잔향석 ${this.reward}` : '보상은 이미 받았어요', W / 2, 186, { color: PAL.amber, align: 'center' });
+      if (this.reward && this.newCards && this.newCards.length) {
+        text(ctx, `새 스크롤 · ${this.newCards.join(' · ')}`, W / 2, 206, { size: 10, color: '#6fa8d6', align: 'center' });
+        text(ctx, '로비의 덱에서 넣을 수 있어요', W / 2, 222, { size: 10, color: PAL.inkFaint, align: 'center' });
+      }
     },
 
     drawOver(ctx) {

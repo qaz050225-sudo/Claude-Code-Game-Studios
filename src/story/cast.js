@@ -12,6 +12,13 @@ export const SUPPORTING = {
   '패거리 A': { title: '시장 패거리', color: '#a0443a', silhouette: { height: 88, build: 1.25, hair: 'bald', coat: 'vest', acc: 'bat' } },
   '패거리 B': { title: '시장 패거리', color: '#8a3a34', silhouette: { height: 83, build: 0.95, hair: 'spiky', coat: 'rags', acc: 'none' } },
   '패거리 C': { title: '골목 패거리', color: '#a0443a', silhouette: { height: 90, build: 1.3, hair: 'short', coat: 'vest', acc: 'bat' } },
+  '소매치기 아이': { title: '시장 소매치기', color: '#b08a5a', silhouette: { height: 58, build: 0.75, hair: 'messy', coat: 'rags', acc: 'bag' } },
+  '칼잡이': { title: '칼잡이 패거리 두목', color: '#a8463c', silhouette: { height: 88, build: 1.1, hair: 'spiky', coat: 'vest', acc: 'shortsword' } },
+  '감독관': { title: '카얼리온 노역 감독관', color: '#b89a5a', silhouette: { height: 88, build: 1.0, hair: 'neat', coat: 'tailcoat', acc: 'cane' } },
+  '도망친 노예': { title: '계약이 끝난 노예', color: '#8a8070', silhouette: { height: 80, build: 0.85, hair: 'messy', coat: 'rags', acc: 'none' } },
+  '용병': { title: '카이어웬트 용병단', color: '#9a5a3a', silhouette: { height: 94, build: 1.35, hair: 'short', coat: 'armor', acc: 'sword' } },
+  '주정뱅이': { title: '술집 손님', color: '#8a7a68', silhouette: { height: 82, build: 1.2, hair: 'bald', coat: 'vest', acc: 'cup' } },
+  '국밥집 주인': { title: '시장 국밥집', color: '#a8906a', silhouette: { height: 80, build: 1.15, hair: 'cap', coat: 'overalls', acc: 'none' } },
 };
 
 /** Speakers never drawn on stage (first person, or a voice behind a door). */

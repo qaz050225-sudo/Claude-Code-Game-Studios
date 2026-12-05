@@ -8,8 +8,8 @@ const md = readFileSync(new URL('../../../assets/story/scenario.md', import.meta
 const stages = parseScenario(md);
 const byId = Object.fromEntries(stages.map((s) => [s.id, s]));
 
-test('scenario parses four stages in order', () => {
-  assert.deepEqual(stages.map((s) => s.id), ['0-1', '0-2', '0-7', '1-1']);
+test('scenario parses every stage of act 0 and act 1 stage 1 in order', () => {
+  assert.deepEqual(stages.map((s) => s.id), ['0-1', '0-2', '0-3', '0-4', '0-5', '0-6', '0-7', '1-1']);
   assert.equal(byId['0-1'].title, '카멜롯으로 가는 길');
   assert.equal(byId['0-2'].title, '첫 임무');
 });
@@ -21,6 +21,14 @@ test('stage two merges pre and post battle around one battle', () => {
   assert.equal(s.hasBattle, true);
   const i = s.commands.indexOf(battles[0]);
   assert.ok(i > 10 && i < s.commands.length - 10, 'battle sits between the two halves');
+});
+
+test('stages three to six each merge two halves around one battle', () => {
+  for (const id of ['0-3', '0-4', '0-5', '0-6']) {
+    const battles = byId[id].commands.filter((c) => c.type === 'battle');
+    assert.equal(battles.length, 1, id);
+    assert.ok(byId[id].notes.length >= 1, `${id} has a writer note`);
+  }
 });
 
 test('stage one has no battle and ends with blackout', () => {
