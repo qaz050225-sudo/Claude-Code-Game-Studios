@@ -10,16 +10,16 @@
 //
 // No illustrations here (design/game-brief.md: busts are for dialogue only). Chrome stays
 // quiet: tinted neutrals, one amber accent, no glow, sentence case, a 4px grid.
+import { ownedCharacters, growthOf } from '../data/progression.js';
 import { PAL } from '../art/palette.js';
 import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
 import { drawSilhouette } from '../art/silhouettes.js';
 import { text, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
-import { CHARACTERS } from '../data/characters.js';
 
 /** Menu entries; `ready` marks what this build already has (build order steps). */
 const MENU = [
-  { id: 'gacha', label: '캐릭터 뽑기', step: 7 },
+  { id: 'gacha', label: '캐릭터 뽑기', ready: true },
   { id: 'cards', label: '카드', ready: true },
   { id: 'deck', label: '덱', ready: true },
   { id: 'settings', label: '설정', ready: true },
@@ -62,7 +62,8 @@ export function lobbyScene(game) {
     buttons: [],
     charIndex: 0,
     enter() {
-      this.charIndex = Math.max(0, CHARACTERS.findIndex((c) => c.id === game.save.lobbyCharacter));
+      this.list = ownedCharacters(game.save);
+      this.charIndex = Math.max(0, this.list.findIndex((c) => c.id === game.save.lobbyCharacter));
       if (!this.street) this.street = createBattleStage({ time: 'dusk', raw: '카멜롯 거리 · 해 질 녘' });
       const cleared = Object.keys(game.save.progress.cleared || {}).length;
       this.buttons = [
@@ -77,8 +78,8 @@ export function lobbyScene(game) {
     },
     layout() { this.charX = W - CHAR_FROM_RIGHT; },
     cycle(dir) {
-      this.charIndex = (this.charIndex + dir + CHARACTERS.length) % CHARACTERS.length;
-      game.save.lobbyCharacter = CHARACTERS[this.charIndex].id;
+      this.charIndex = (this.charIndex + dir + this.list.length) % this.list.length;
+      game.save.lobbyCharacter = this.list[this.charIndex].id;
       game.persist();
     },
     draw(ctx, t) {
@@ -90,7 +91,7 @@ export function lobbyScene(game) {
         ctx.fillStyle = `rgba(6,5,8,${a.toFixed(3)})`;
         ctx.fillRect(x, 0, 4, H);
       }
-      const c = CHARACTERS[this.charIndex];
+      const c = this.list[this.charIndex];
       const CHAR_X = this.charX || W - CHAR_FROM_RIGHT;
       // the chosen character waits under the right-hand lamp
       const breath = Math.floor((t * 1.2) % 2) ? 2 : 0;
@@ -108,10 +109,10 @@ export function lobbyScene(game) {
 
       // who waits under the lamp
       text(ctx, c.name, CHAR_X, FLOOR_Y + 16, { size: 12, bold: true, align: 'center', color: PAL.ink });
-      text(ctx, c.title, CHAR_X, FLOOR_Y + 36, { size: 10, align: 'center', color: PAL.inkDim });
+      text(ctx, `Lv ${growthOf(game.save, c.id).level} · ${c.title}`, CHAR_X, FLOOR_Y + 36, { size: 10, align: 'center', color: PAL.inkDim });
       text(ctx, '‹', CHAR_X - 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
       text(ctx, '›', CHAR_X + 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
-      text(ctx, `${this.charIndex + 1} / ${CHARACTERS.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
+      text(ctx, `${this.charIndex + 1} / ${this.list.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
     },
     click(p) {
       const CHAR_X = this.charX || W - CHAR_FROM_RIGHT;

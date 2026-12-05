@@ -42,6 +42,14 @@ export function defaultSave() {
     currency: { echo: 0 },
     /** The player's 15 scroll ids from the deck screen; null means the starter deck. */
     deck: null,
+    /** Owned characters: id → {level, xp, awaken}. Filled with the starter by ensureGrowth. */
+    roster: {},
+    /** Owned equipment ids, and what each character wears: id → {slot: itemId}. */
+    items: [],
+    equip: {},
+    /** The character chosen for replays of cleared stages. */
+    fighter: 'protagonist',
+    gacha: { pity: 0, pulls: 0 },
   };
 }
 
@@ -55,6 +63,7 @@ export function mergeSave(stored) {
     settings: { ...d.settings, ...(stored.settings || {}) },
     progress: { ...d.progress, ...(stored.progress || {}), cleared: { ...((stored.progress || {}).cleared || {}) } },
     currency: { ...d.currency, ...(stored.currency || {}) },
+    gacha: { ...d.gacha, ...(stored.gacha || {}) },
   };
 }
 

@@ -22,6 +22,8 @@ import { CATEGORY } from '../data/scrolls.js';
 import { ENCOUNTERS, ENEMIES, buildEncounter, fighterFor } from '../data/encounters.js';
 import { createBattleFx, STATUS_FX } from '../battle/fx.js';
 import { activeDeck } from '../data/collection.js';
+import { getCharacter } from '../data/characters.js';
+import { fighterForStage, fighterProfile, awardBattle } from '../data/progression.js';
 import { CARD_W, CARD_H, KIND_COLOR, ICONS, drawIcon, paintCardFace, cardHint } from '../ui/card-face.js';
 import {
   createBattle, playCard, playUltimate, endTurn, stepEnemy, canPlay, cardCost, needsTarget,
@@ -127,9 +129,13 @@ export function battleScene(game) {
 
     start() {
       layoutStage();
-      const opt = buildEncounter(this.stageId, { heroId: this.heroId, deck: activeDeck(game.save) });
+      const heroId = this.heroId || fighterForStage(game.save, this.stageId) || this.enc.hero;
+      const profile = getCharacter(heroId) ? fighterProfile(game.save, heroId) : null;
+      const opt = buildEncounter(this.stageId, { heroId, deck: activeDeck(game.save), profile });
       this.b = createBattle(opt);
-      this.fighter = fighterFor(this.heroId || this.enc.hero);
+      this.fighter = fighterFor(heroId);
+      this.fighterId = heroId;
+      this.award = null;
       this.fx.clear();
       Object.assign(this, {
         sel: null, hover: null, target: aliveEnemies(this.b)[0].key, floaters: [], shake: 0, shakeAmp: 0,
@@ -305,7 +311,7 @@ export function battleScene(game) {
           case 'ultReady': { const hp = this.heroFoot(); this.tip('ult'); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '혼향 가득', PAL.amberHi); sfx('buff', { pitch: 0.8 }); break; }
           case 'ally': case 'allyAct': { const hp = this.heroFoot(); this.float({ x: hp.x + 56, y: hp.y - hp.h + 20 }, ev.name, '#8ac6e6'); break; }
           case 'turn': this.banner = { text: `${ev.turn}턴`, t: 1.1 }; sfx('turn'); break;
-          case 'won': sfx('win'); break;
+          case 'won': sfx('win'); this.giveAward(); break;
           case 'lost': sfx('lose'); break;
           default: break;
         }
@@ -785,6 +791,13 @@ export function battleScene(game) {
       this.coachH = h;
     },
 
+    /** Battle rewards, once per win: XP for the fighter, 잔향석 on replays. */
+    giveAward() {
+      if (this.award) return;
+      this.award = awardBattle(game.save, this.stageId, this.fighterId);
+      game.persist();
+    },
+
     drawResult(ctx) {
       const won = this.b.phase === 'won';
       ctx.fillStyle = 'rgba(5,5,7,0.78)';
@@ -793,7 +806,13 @@ export function battleScene(game) {
       text(ctx, won ? '승리' : '패배', W / 2, 128, { size: 24, bold: true, align: 'center', color: PAL.ink });
       const sub = won ? `${this.b.turn}턴 · 카드 ${this.b.cardsPlayed}장 · 쓰러뜨린 적 ${this.b.kills}` : '다시 하거나 스토리로 돌아가요';
       text(ctx, sub, W / 2, 166, { size: 10, align: 'center', color: PAL.inkDim });
-      if (won) text(ctx, '이야기가 이어져요', W / 2, 186, { size: 10, align: 'center', color: PAL.ink });
+      if (won) {
+        const a = this.award;
+        const parts = [];
+        if (a && a.fighter) parts.push(`${this.fighter.name} 경험치 +${a.xp}${a.to > a.from ? ` · Lv ${a.to} 달성` : ''}`);
+        if (a && a.echo) parts.push(`잔향석 +${a.echo}`);
+        text(ctx, parts.length ? parts.join(' · ') : '이야기가 이어져요', W / 2, 186, { size: 10, align: 'center', color: a && a.to > a.from ? PAL.amberHi : PAL.ink });
+      }
     },
 
     // ---------- input ----------

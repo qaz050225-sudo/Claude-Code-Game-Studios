@@ -11,6 +11,8 @@ import { STARTER_SCROLLS } from '../data/encounters.js';
 import { DECK_RULES, ownedScrolls, countCopies, validateDeck, activeDeck } from '../data/collection.js';
 import { describeEffects } from '../data/describe.js';
 import { CARD_W, CARD_H, KIND_COLOR, CardTile } from '../ui/card-face.js';
+import { ensureGrowth } from '../data/progression.js';
+import { heroTab } from './deck-hero.js';
 
 const X = 24;
 const LIST_W = 156;
@@ -42,7 +44,12 @@ export function deckScene(game) {
     deck: [],
     page: 0,
     focus: null,
-    enter() {
+    tab: 'scroll',
+    enter(p = {}) {
+      ensureGrowth(game.save);
+      this.tab = p.tab || 'scroll';
+      this.heroSel = game.save.fighter;
+      this.picker = null;
       this.deck = activeDeck(game.save);
       this.saved = this.deck.slice();
       this.page = 0; this.focus = null;
@@ -66,7 +73,7 @@ export function deckScene(game) {
       const i = this.deck.lastIndexOf(id);
       if (i >= 0) { this.deck.splice(i, 1); this.build(); }
     },
-    build() {
+    buildScroll() {
       const b = [];
       const n = countCopies(this.deck);
       const rows = Object.keys(n).sort((a, c) => getScroll(a).cost - getScroll(c).cost || order.get(a) - order.get(c));
@@ -94,7 +101,7 @@ export function deckScene(game) {
       b.push(new Button({ x: W - X - 96, y: H - 42, w: 96, h: 26, label: '저장', kind: 'primary', disabled: !v.ok || !this.dirty(), onClick: () => this.save() }));
       b.push(new Button({ x: W - X - 96 - 8 - 84, y: H - 42, w: 84, h: 26, label: '기본 덱', size: 10, onClick: () => { this.deck = STARTER_SCROLLS.slice(); this.build(); } }));
       b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 22, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
-      this.buttons = b;
+      this.buttons = [...this.tabButtons(), ...b];
     },
     save() {
       game.save.deck = this.deck.slice();
@@ -112,12 +119,12 @@ export function deckScene(game) {
       if (next !== this.page) { this.page = next; this.build(); }
     },
     wheel(dy) { this.turn(dy); },
-    draw(ctx, t) {
+    drawScroll(ctx, t) {
       drawBackground(ctx, { raw: '황혼 제1단속팀 사무실', time: 'night' }, t);
       ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
       text(ctx, '덱', X, 20, { size: 16, bold: true, color: PAL.ink });
-      const hero = getCharacter(game.save.lobbyCharacter) || getCharacter('protagonist');
-      text(ctx, `스킬 15장은 ${hero.name} 고정 · 스크롤 15장을 고르세요`, X + 28, 25, { size: 10, color: PAL.inkFaint });
+      const hero = getCharacter(game.save.fighter) || getCharacter('protagonist');
+      text(ctx, `스킬 15장은 ${hero.name} 고정`, W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
       const full = this.deck.length === DECK_RULES.size;
       text(ctx, `스크롤 덱 ${this.deck.length}/${DECK_RULES.size}`, X, 56, { size: 12, color: full ? PAL.ink : PAL.amber });
       if (this.dirty()) text(ctx, '저장 안 됨', X + LIST_W, 58, { size: 10, color: PAL.amber, align: 'right' });
@@ -143,7 +150,16 @@ export function deckScene(game) {
         text(ctx, this.check.reason, left, y, { size: 10, color: PAL.amber });
       }
     },
+    build() { if (this.tab === 'hero') this.buildHero(); else this.buildScroll(); },
+    draw(ctx, t) { if (this.tab === 'hero') this.drawHero(ctx, t); else this.drawScroll(ctx, t); },
+    tabButtons() {
+      const tab = (id, label, x, w) => new Button({ x, y: 16, w, h: 22, label, kind: 'text', align: 'left', selected: this.tab === id,
+        onClick: () => { if (this.tab !== id) { this.tab = id; this.picker = null; this.build(); } } });
+      return [tab('scroll', '스크롤', X + 40, 56), tab('hero', '캐릭터 · 장비', X + 100, 100)];
+    },
+    ...heroTab(game),
     key(e) {
+      if (e.key === 'Escape' && this.picker) { this.picker = null; this.build(); return; }
       if (e.key === 'Escape') this.leave();
       if (e.key === 'ArrowRight') this.turn(1);
       if (e.key === 'ArrowLeft') this.turn(-1);

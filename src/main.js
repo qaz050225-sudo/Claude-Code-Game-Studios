@@ -1,5 +1,5 @@
 // Boot: load the pixel fonts, parse the scenario, set up the screen and scenes, run the loop.
-// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle|cards|deck&stage=0-2&at=40
+// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle|cards|deck|gacha&stage=0-2&at=40
 import scenarioMd from '../assets/story/scenario.md';
 import { createScreen } from './engine/screen.js';
 import { createDirector } from './engine/scenes.js';
@@ -13,6 +13,7 @@ import { dialogueScene } from './scenes/dialogue.js';
 import { battleScene } from './scenes/battle.js';
 import { cardsScene } from './scenes/cards.js';
 import { deckScene } from './scenes/deck.js';
+import { gachaScene } from './scenes/gacha.js';
 import { preloadPortraits } from './art/portraits.js';
 import { createSound } from './engine/sound.js';
 import { createAuth } from './engine/auth.js';
@@ -36,7 +37,7 @@ async function boot() {
       game.persist();
       if (game.director) {
         game.director.notify(account ? `${account.name} 님으로 로그인했어요` : '로그아웃했어요');
-        if (['lobby', 'settings', 'story', 'cards', 'deck'].includes(game.director.name)) game.director.current.enter({});
+        if (['lobby', 'settings', 'story', 'cards', 'deck', 'gacha'].includes(game.director.name)) game.director.current.enter({});
       }
     },
   });
@@ -61,6 +62,7 @@ async function boot() {
   director.add('battle', battleScene(game));
   director.add('cards', cardsScene(game));
   director.add('deck', deckScene(game));
+  director.add('gacha', gachaScene(game));
 
   const q = new URLSearchParams(location.search);
   const start = q.get('scene') || 'title';

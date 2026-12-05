@@ -38,7 +38,8 @@ function shuffle(list, rnd) {
 /**
  * Creates a battle and deals the opening hand.
  * @param {{
- *   hero: {id:string, name:string, hp:number, atk?:number, def?:number, ultimate?:object, soulHitMult?:number},
+ *   hero: {id:string, name:string, hp:number, atk?:number, def?:number, ultimate?:object, soulHitMult?:number, sanityRes?:number, soulMult?:number},
+ *     sanityRes: % less sanity lost from blockable losses; soulMult: multiplies every 혼향 gain
  *   skillDeck: object[], scrollDeck: object[],
  *   enemies: {id:string, name:string, hp:number, pattern:object[]}[],
  *   seed?: number, noDeath?: boolean, shuffle?: boolean, rules?: object
@@ -60,6 +61,7 @@ export function createBattle(opt) {
       id: h.id, name: h.name, maxHp: h.hp, hp: h.hp, atk: h.atk || 0, def: h.def || 0,
       sanity: rules.sanityMax, will: 0, willCap: 0, willNext: 0, soul: 0, statuses: {},
       panic: false, panicTurn: false, ultimate: h.ultimate || null, ultReady: false, soulHitMult: h.soulHitMult || 1,
+      sanityRes: h.sanityRes || 0, soulMult: h.soulMult || 1,
     },
     piles: { skill: pile(opt.skillDeck, 'skill'), scroll: pile(opt.scrollDeck, 'scroll') },
     enemies: opt.enemies.map((e, key) => ({
@@ -130,6 +132,7 @@ export function loseSanity(b, v, blockable = true) {
   const h = b.hero;
   if (v <= 0) return;
   if (blockable && useStack(h, 'calm')) { emit(b, { type: 'calm' }); return; }
+  if (blockable && h.sanityRes) v = Math.max(1, Math.round(v * (1 - h.sanityRes / 100)));
   h.sanity = Math.max(0, h.sanity - v);
   emit(b, { type: 'sanity', v: -v });
   if (h.sanity === 0 && !h.panic) { h.panic = true; emit(b, { type: 'panic' }); }
@@ -152,7 +155,7 @@ function healHero(b, v) {
 function addSoul(b, v) {
   const h = b.hero;
   if (!h.ultimate || h.ultReady) return;
-  h.soul = Math.min(b.rules.soulMax, h.soul + v);
+  h.soul = Math.min(b.rules.soulMax, h.soul + v * (h.soulMult || 1));
   if (h.soul >= b.rules.soulMax) { h.ultReady = true; emit(b, { type: 'ultReady' }); }
 }
 

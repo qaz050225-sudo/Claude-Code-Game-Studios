@@ -7,6 +7,7 @@ import { W, H } from '../engine/screen.js';
 import { CHARACTERS } from '../data/characters.js';
 import { SCROLLS, CATEGORY } from '../data/scrolls.js';
 import { ownedScrolls } from '../data/collection.js';
+import { growthOf, fighterProfile, upgradeLevelOf } from '../data/progression.js';
 import { CARD_W, CARD_H, CardTile } from '../ui/card-face.js';
 import { drawCardDetail } from '../ui/card-detail.js';
 
@@ -43,7 +44,15 @@ export function cardsScene(game) {
     entries() {
       if (this.tab === 'skill') {
         const ch = CHARACTERS[this.charIndex];
-        return [...ch.skills.map((s) => ({ card: s, kind: 'skill', owner: ch.name })), { card: ch.soul.ultimate, kind: 'ult', owner: ch.name }];
+        const own = growthOf(game.save, ch.id);
+        const pr = own ? fighterProfile(game.save, ch.id) : null;
+        const note = (s, i) => {
+          if (!own) return '미보유';
+          if (pr.skills[i] !== s) return pr.skills[i].id.endsWith('_s') ? '세트로 바뀜' : '레벨로 강화됨';
+          const lv = upgradeLevelOf(ch, s.id);
+          return lv ? `Lv ${lv}에 강화` : ch.name;
+        };
+        return [...ch.skills.map((s, i) => ({ card: pr ? pr.skills[i] : s, kind: 'skill', owner: note(s, i) })), { card: pr ? pr.ultimate : ch.soul.ultimate, kind: 'ult', owner: own ? ch.name : '미보유' }];
       }
       const owned = new Set(ownedScrolls(game.save));
       return SCROLLS.filter((c) => this.filter === 'all' || c.category === this.filter)
@@ -104,7 +113,8 @@ export function cardsScene(game) {
       rule(ctx, X, 74, W - X * 2);
       if (this.tab === 'skill') {
         const ch = CHARACTERS[this.charIndex];
-        text(ctx, ch.name, X + 96, 85, { size: 12, color: PAL.ink, align: 'center' });
+        const own = growthOf(game.save, ch.id);
+        text(ctx, own ? `${ch.name} Lv ${own.level}` : ch.name, X + 96, 85, { size: 12, color: own ? PAL.ink : PAL.inkFaint, align: 'center' });
         text(ctx, `${ch.role} · 혼향 「${ch.soul.name}」`, X + 204, 86, { size: 10, color: PAL.inkFaint });
       }
       if (this.pages > 1) {

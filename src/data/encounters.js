@@ -269,18 +269,23 @@ export function fighterFor(id) {
 /**
  * Builds the createBattle options for a story battle.
  * @param {string} stageId
- * @param {{seed?:number, heroId?:string, deck?:string[]}} [opt] heroId overrides the scripted fighter; deck is the player's scroll deck
+ * @param {{seed?:number, heroId?:string, deck?:string[], profile?:{stats:object, skills:object[], ultimate:object}}} [opt]
+ *   heroId overrides the scripted fighter; deck is the player's scroll deck; profile carries
+ *   level and equipment (from progression.fighterProfile) and is ignored for guests
  */
 export function buildEncounter(stageId, opt = {}) {
   const enc = ENCOUNTERS[stageId];
   if (!enc) return null;
   const f = fighterFor(opt.heroId || enc.hero);
+  const pr = !GUESTS[f.id] && opt.profile;
+  const st = pr ? pr.stats : f.stats;
   return {
     hero: {
-      id: f.id, name: f.name, hp: f.stats.hp, atk: f.stats.atk, def: f.stats.def,
-      ultimate: f.soul.ultimate, soulHitMult: f.soul.hitMult || 1,
+      id: f.id, name: f.name, hp: st.hp, atk: st.atk, def: st.def,
+      ultimate: pr ? pr.ultimate : f.soul.ultimate, soulHitMult: f.soul.hitMult || 1,
+      sanityRes: (pr && st.sanityRes) || 0, soulMult: 1 + ((pr && st.soul) || 0) / 100,
     },
-    skillDeck: buildSkillDeck(f),
+    skillDeck: pr ? pr.skills.flatMap((s) => [s, s, s]) : buildSkillDeck(f),
     scrollDeck: scrollDeckFor(enc, opt.deck).map(getScroll),
     enemies: enc.enemies.map((id) => ({ id, ...ENEMIES[id] })),
     seed: opt.seed ?? enc.seed ?? 1,
