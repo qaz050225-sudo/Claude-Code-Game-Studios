@@ -69,6 +69,8 @@ export function dialogueScene(game) {
         auto: false, skip: false, leaving: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
         heroFace: 'neutral', side: false, heroOn: false, heroAlpha: 0,
       });
+      // each scene starts quiet; its [BGM] lines bring the music in (fast-forward replays them)
+      if (game.sound && game.sound.music) game.sound.music(null);
       // Fast-forward (used by ?at= for testing): replay state without stopping.
       while (this.i < Math.min(at, this.stage.commands.length)) this.apply(this.stage.commands[this.i++], true);
       this.buildHud();

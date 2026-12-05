@@ -19,10 +19,14 @@ const self = (s, v) => st(s, v, 'self');
  * Act 0 assumes no equipment, only the level the act's own battles give; from act 1 the
  * player is expected to wear general gear of the stage's drop tier. Provisional.
  */
+/**
+ * opening: buffs every enemy starts with from stage `openingFrom` on; bossOpening: what a
+ * boss (an enemy with phase2) starts with, again on entering phase two.
+ */
 export const DIFFICULTY = {
   0: { hp: 1.15, dmg: 1.1 },
-  1: { hp: 2.0, dmg: 1.8, ramp: 0.05 },
-  2: { hp: 2.6, dmg: 2.2, ramp: 0.05 },
+  1: { hp: 2.3, dmg: 2.6, ramp: 0.01, openingFrom: 8, opening: [{ s: 'scent', v: 1 }], bossOpening: [{ s: 'joy', v: 3 }] },
+  2: { hp: 2.6, dmg: 2.2, ramp: 0.05, openingFrom: 1, opening: [{ s: 'scent', v: 1 }, { s: 'joy', v: 2 }], bossOpening: [{ s: 'joy', v: 5 }, { s: 'scent', v: 2 }] },
 };
 
 /** An enemy with its act's difficulty applied. Tutorials (noDeath) stay as written. */
@@ -34,11 +38,14 @@ export function scaledEnemy(def, stageId, enc, flat = false) {
   const d = { hp: base.hp * r, dmg: base.dmg * r };
   const pat = (list) => list.map((a) => (a.dmg ? { ...a, dmg: Math.round(a.dmg * d.dmg) } : a));
   const out = { ...def, hp: Math.round(def.hp * d.hp), pattern: pat(def.pattern) };
+  const opening = def.phase2 ? base.bossOpening : (num || 1) >= (base.openingFrom || Infinity) ? base.opening : null;
+  if (opening && !(enc && enc.noDeath)) out.opening = opening;
   if (def.phase2) {
     out.phase2 = {
       ...def.phase2,
       hp: Math.round(def.phase2.hp * d.hp),
       pattern: pat(def.phase2.pattern),
+      opening: out.opening,
       summon: (def.phase2.summon || []).map((id) => ({ id, ...scaledEnemy(ENEMIES[id], stageId, enc, true) })),
     };
   }
@@ -47,201 +54,203 @@ export function scaledEnemy(def, stageId, enc, flat = false) {
 
 export const ENEMIES = {
   thugA: {
-    name: '패거리 A', title: '시장 패거리', hp: 24, ...pick('패거리 A'),
+    name: '패거리 A', title: '시장 패거리', human: true, hp: 240, ...pick('패거리 A'),
     pattern: [
-      { name: '몽둥이질', dmg: 5 },
-      { name: '위협', san: 8, status: { s: 'weak', v: 1, target: 'hero' } },
-      { name: '크게 휘두르기', dmg: 8 },
+      { name: '몽둥이질', dmg: 50 },
+      { name: '위협', san: 8, status: { s: 'regret', v: 1, target: 'hero' } },
+      { name: '크게 휘두르기', dmg: 80 },
     ],
   },
   thugB: {
-    name: '패거리 B', title: '시장 패거리', hp: 16, ...pick('패거리 B'),
+    name: '패거리 B', title: '시장 패거리', human: true, hp: 160, ...pick('패거리 B'),
     pattern: [
       { name: '비웃음', san: 6 },
-      { name: '주먹질', dmg: 3, hits: 2 },
-      { name: '칼 꺼내기', dmg: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '주먹질', dmg: 30, hits: 2 },
+      { name: '칼 꺼내기', dmg: 20, status: { s: 'disillusion', v: 1, target: 'hero' } },
     ],
   },
   sneak: {
-    name: '뒤의 사내', title: '시장 패거리', hp: 12, color: '#7a3a3a',
+    name: '뒤의 사내', title: '시장 패거리', human: true, hp: 120, color: '#7a3a3a',
     silhouette: { height: 82, build: 0.9, hair: 'hood', coat: 'rags', acc: 'shortsword' },
     pattern: [
-      { name: '등 뒤 찌르기', dmg: 6, san: 4 },
-      { name: '숨기', guard: 5 },
+      { name: '등 뒤 찌르기', dmg: 60, san: 4 },
+      { name: '숨기', guard: 50 },
     ],
   },
   thugC: {
-    name: '패거리 C', title: '골목 패거리 두목', hp: 38, ...pick('패거리 C'),
+    name: '패거리 C', title: '골목 패거리 두목', human: true, hp: 380, ...pick('패거리 C'),
     pattern: [
-      { name: '방망이', dmg: 7 },
-      { name: '버티기', guard: 8, status: { s: 'strength', v: 1, target: 'self' } },
+      { name: '방망이', dmg: 70 },
+      { name: '버티기', guard: 80, status: { s: 'joy', v: 2, target: 'self' } },
       { name: '황혼 나리 놀리기', san: 10 },
-      { name: '내려찍기', dmg: 12 },
+      { name: '내려찍기', dmg: 120 },
     ],
   },
   thugD: {
-    name: '패거리 D', title: '골목 패거리', hp: 20, color: '#94403a',
+    name: '패거리 D', title: '골목 패거리', human: true, hp: 200, color: '#94403a',
     silhouette: { height: 86, build: 1.05, hair: 'messy', coat: 'vest', acc: 'shortsword' },
     pattern: [
-      { name: '칼질', dmg: 3, status: { s: 'bleed', v: 2, target: 'hero' } },
-      { name: '찌르기', dmg: 6 },
-      { name: '침 뱉기', san: 5, status: { s: 'vulnerable', v: 1, target: 'hero' } },
+      { name: '칼질', dmg: 30, status: { s: 'disillusion', v: 1, target: 'hero' } },
+      { name: '찌르기', dmg: 60 },
+      { name: '침 뱉기', san: 5, status: { s: 'despair', v: 2, target: 'hero' } },
     ],
   },
   thugE: {
-    name: '패거리 E', title: '골목 패거리', hp: 18, color: '#7e3832',
+    name: '패거리 E', title: '골목 패거리', human: true, hp: 180, color: '#7e3832',
     silhouette: { height: 80, build: 0.9, hair: 'cap', coat: 'rags', acc: 'none' },
     pattern: [
-      { name: '돌 던지기', dmg: 4 },
+      { name: '돌 던지기', dmg: 40 },
       { name: '휘파람', san: 6 },
-      { name: '주먹질', dmg: 3, hits: 2 },
+      { name: '주먹질', dmg: 30, hits: 2 },
     ],
   },
-  // 0-3 · the knife gang that sends a child out to pick pockets (bleed from stage 3)
+  // 0-3 · the knife gang that sends a child out to pick pockets (disillusion from stage 3)
   knifeBoss: {
-    name: '칼잡이', title: '칼잡이 패거리 두목', hp: 34, ...pick('칼잡이'),
+    name: '칼잡이', title: '칼잡이 패거리 두목', human: true, hp: 340, ...pick('칼잡이'),
     pattern: [
-      { name: '긋기', dmg: 4, status: { s: 'bleed', v: 2, target: 'hero' } },
-      { name: '칼 돌리기', guard: 6 },
-      { name: '깊게 찌르기', dmg: 9 },
-      { name: '피 냄새', san: 8, status: { s: 'strength', v: 1, target: 'self' } },
+      { name: '긋기', dmg: 40, status: { s: 'disillusion', v: 1, target: 'hero' } },
+      { name: '칼 돌리기', guard: 60 },
+      { name: '깊게 찌르기', dmg: 90 },
+      { name: '피 냄새', san: 8, status: { s: 'joy', v: 2, target: 'self' } },
     ],
   },
   knifeA: {
-    name: '칼잡이 졸개', title: '칼잡이 패거리', hp: 16, color: '#8e3e36',
+    name: '칼잡이 졸개', title: '칼잡이 패거리', human: true, hp: 160, color: '#8e3e36',
     silhouette: { height: 82, build: 0.9, hair: 'hood', coat: 'rags', acc: 'shortsword' },
     pattern: [
-      { name: '스치듯 베기', dmg: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
-      { name: '찌르기', dmg: 5 },
+      { name: '스치듯 베기', dmg: 20, status: { s: 'disillusion', v: 1, target: 'hero' } },
+      { name: '찌르기', dmg: 50 },
     ],
   },
   // 0-4 · the Caerleon overseer and his guards (stun from stage 4)
   overseer: {
-    name: '감독관', title: '카얼리온 노역 감독관', hp: 30, ...pick('감독관'),
+    name: '감독관', title: '카얼리온 노역 감독관', human: true, hp: 300, ...pick('감독관'),
     pattern: [
       { name: '허가증 흔들기', san: 10 },
-      { name: '지팡이 내려치기', dmg: 6, status: { s: 'stun', v: 1, target: 'hero' } },
-      { name: '명령', guard: 6, status: { s: 'strength', v: 1, target: 'self' } },
-      { name: '지팡이 찌르기', dmg: 7 },
+      { name: '지팡이 내려치기', dmg: 60, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '명령', guard: 60, status: { s: 'joy', v: 2, target: 'self' } },
+      { name: '지팡이 찌르기', dmg: 70 },
     ],
   },
   guardA: {
-    name: '감독관 하수인', title: '카얼리온 노역장', hp: 22, color: '#9a8250',
+    name: '감독관 하수인', title: '카얼리온 노역장', human: true, hp: 220, color: '#9a8250',
     silhouette: { height: 90, build: 1.25, hair: 'bald', coat: 'overalls', acc: 'baton' },
     pattern: [
-      { name: '몽둥이', dmg: 6 },
-      { name: '어깨로 밀기', dmg: 3, status: { s: 'stun', v: 1, target: 'hero' } },
-      { name: '버티기', guard: 7 },
+      { name: '몽둥이', dmg: 60 },
+      { name: '어깨로 밀기', dmg: 30, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '버티기', guard: 70 },
     ],
   },
   guardB: {
-    name: '사슬꾼', title: '카얼리온 노역장', hp: 20, color: '#8a7448',
+    name: '사슬꾼', title: '카얼리온 노역장', human: true, hp: 200, color: '#8a7448',
     silhouette: { height: 86, build: 1.1, hair: 'cap', coat: 'vest', acc: 'none' },
     pattern: [
-      { name: '사슬 휘두르기', dmg: 4, hits: 2 },
-      { name: '사슬 감기', dmg: 2, status: { s: 'weak', v: 2, target: 'hero' } },
+      { name: '사슬 휘두르기', dmg: 40, hits: 2 },
+      { name: '사슬 감기', dmg: 20, status: { s: 'regret', v: 2, target: 'hero' } },
     ],
   },
   // 0-5 · a small Fomor seeping out of a drain (fear and erosion)
   seep: {
-    name: '새어 나온 포모르', title: '하수구의 포모르', hp: 40, color: '#5a7a6a',
+    name: '새어 나온 포모르', title: '하수구의 포모르', hp: 400, color: '#5a7a6a',
     silhouette: { height: 54, build: 1.6, hair: 'bald', coat: 'cloak', acc: 'none' },
     pattern: [
       { name: '질척이며 다가오기', san: 12 },
-      { name: '휘감기', dmg: 6, status: { s: 'erosion', v: 1, target: 'hero' } },
-      { name: '갈라지기', guard: 8 },
-      { name: '덮치기', dmg: 10, san: 6 },
+      { name: '휘감기', dmg: 60, status: { s: 'erosion', v: 1, target: 'hero' } },
+      { name: '갈라지기', guard: 80 },
+      { name: '덮치기', dmg: 100, san: 6 },
     ],
   },
   seepling: {
-    name: '포모르 조각', title: '하수구의 포모르', hp: 12, color: '#4e6a5e',
+    name: '포모르 조각', title: '하수구의 포모르', hp: 120, color: '#4e6a5e',
     silhouette: { height: 34, build: 1.4, hair: 'bald', coat: 'cloak', acc: 'none' },
     pattern: [
-      { name: '달라붙기', dmg: 3, san: 4 },
+      { name: '달라붙기', dmg: 30, san: 4 },
       { name: '꿈틀대기', san: 6 },
     ],
   },
   // 0-6 · a drunk Caerwent mercenary outside the tavern
   merc: {
-    name: '용병', title: '카이어웬트 용병단', hp: 70, ...pick('용병'),
+    name: '용병', title: '카이어웬트 용병단', human: true, hp: 700, ...pick('용병'),
     pattern: [
-      { name: '대검 휘두르기', dmg: 9 },
-      { name: '술병 던지기', dmg: 4, status: { s: 'stun', v: 1, target: 'hero' } },
-      { name: '용병단 자랑', san: 10, status: { s: 'strength', v: 1, target: 'self' } },
-      { name: '갑옷으로 버티기', guard: 10 },
-      { name: '내려베기', dmg: 13, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '대검 휘두르기', dmg: 90 },
+      { name: '술병 던지기', dmg: 40, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '용병단 자랑', san: 10, status: { s: 'joy', v: 3, target: 'self' } },
+      { name: '갑옷으로 버티기', guard: 100 },
+      { name: '내려베기', dmg: 130, status: { s: 'disillusion', v: 1, target: 'hero' } },
     ],
   },
   // ---- Act 1 · the Fomor of Avalon (five kinds) and the gatekeeper ----
   // 질척이: a blob that melts what it touches (erosion)
   mud: {
-    name: '질척이', title: '아발론의 포모르', hp: 26, color: '#5f8a6a',
+    name: '질척이', title: '아발론의 포모르', hp: 260, color: '#5f8a6a',
     silhouette: { shape: 'slime', height: 30 },
     pattern: [
-      { name: '스며들기', dmg: 4, status: { s: 'erosion', v: 1, target: 'hero' } },
-      { name: '부풀기', guard: 8 },
-      { name: '덮치기', dmg: 8, san: 4 },
+      { name: '스며들기', dmg: 40, status: { s: 'erosion', v: 1, target: 'hero' } },
+      { name: '부풀기', guard: 80 },
+      { name: '덮치기', dmg: 80, san: 4 },
     ],
   },
-  // 벽타기: drops from the ceiling, many legs (bleed)
+  // 벽타기: drops from the ceiling, many legs (disillusion)
   crawler: {
-    name: '벽타기', title: '아발론의 포모르', hp: 18, color: '#8a8a5a',
+    name: '벽타기', title: '아발론의 포모르', hp: 180, color: '#8a8a5a',
     silhouette: { shape: 'crawler', height: 30 },
     pattern: [
-      { name: '떨어지기', dmg: 6, san: 4 },
-      { name: '물기', dmg: 3, hits: 2, status: { s: 'bleed', v: 1, target: 'hero' } },
+      { name: '떨어지기', dmg: 60, san: 4 },
+      { name: '물기', dmg: 30, hits: 2, status: { s: 'disillusion', v: 1, target: 'hero' } },
       { name: '다리 긁는 소리', san: 8 },
     ],
   },
-  // 울음꾼: a hanging thing whose scream scrapes the mind (sanity, vulnerable)
+  // 울음꾼: a hanging thing whose scream scrapes the mind (sanity, fear, regret)
   screamer: {
-    name: '울음꾼', title: '아발론의 포모르', hp: 20, color: '#8a7aa0',
+    name: '울음꾼', title: '아발론의 포모르', hp: 200, color: '#8a7aa0',
     silhouette: { shape: 'screamer', height: 56 },
     pattern: [
-      { name: '비명', san: 12, status: { s: 'vulnerable', v: 1, target: 'hero' } },
-      { name: '할퀴기', dmg: 5 },
-      { name: '날갯짓', guard: 5, status: { s: 'weak', v: 1, target: 'hero' } },
+      { name: '비명', san: 12, status: { s: 'fear', v: 2, target: 'hero' } },
+      { name: '할퀴기', dmg: 50 },
+      { name: '날갯짓', guard: 50, status: { s: 'regret', v: 2, target: 'hero' } },
     ],
   },
-  // 껍질쟁이: an armoured dome that shuts and waits (guard, stun)
+  // 껍질쟁이: an armoured dome that shuts and waits (guard, scent, stun)
   shell: {
-    name: '껍질쟁이', title: '아발론의 포모르', hp: 34, color: '#7a8a6a',
+    name: '껍질쟁이', title: '아발론의 포모르', hp: 300, color: '#7a8a6a',
     silhouette: { shape: 'shell', height: 44 },
     pattern: [
-      { name: '껍질 닫기', guard: 12 },
-      { name: '집게', dmg: 7 },
-      { name: '박치기', dmg: 5, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '껍질 닫기', guard: 120, status: { s: 'scent', v: 1, target: 'self' } },
+      { name: '집게', dmg: 70 },
+      { name: '박치기', dmg: 50, status: { s: 'stun', v: 1, target: 'hero' } },
     ],
   },
-  // 사람을 닮은 포모르: long arms, a borrowed voice (fear, bleed, erosion)
+  // 사람을 닮은 포모르: long arms, a borrowed voice (fear, despair, erosion)
   mimic: {
-    name: '사람 닮은 것', title: '아발론의 포모르', hp: 30, color: '#9ab0a0',
+    name: '사람 닮은 것', title: '아발론의 포모르', hp: 300, color: '#9ab0a0',
     silhouette: { height: 92, build: 0.85, hair: 'bald', coat: 'rags', acc: 'claws' },
     pattern: [
-      { name: '목소리 흉내', san: 14 },
-      { name: '긴 팔 할퀴기', dmg: 4, hits: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
-      { name: '침식의 손', dmg: 6, status: { s: 'erosion', v: 2, target: 'hero' } },
+      { name: '목소리 흉내', san: 14, status: { s: 'fear', v: 2, target: 'hero' } },
+      { name: '긴 팔 할퀴기', dmg: 40, hits: 2, status: { s: 'despair', v: 2, target: 'hero' } },
+      { name: '침식의 손', dmg: 60, status: { s: 'erosion', v: 2, target: 'hero' } },
     ],
   },
   // 루키우스 티베리우스: the third gate's keeper. Phase two has less HP, its three blows
   // grow stronger, a fourth heavy blow joins them, and two Fomor answer its call.
+  // 공포의 포효 and 관문의 심판 hit and load the hero with fear.
   lucius: {
-    name: '루키우스 티베리우스', title: '제3관문의 문지기', hp: 115, color: '#c8b07a',
+    name: '루키우스 티베리우스', title: '제3관문의 문지기', hp: 760, color: '#c8b07a',
     silhouette: { shape: 'boss', height: 140, hw: 48 },
     pattern: [
-      { name: '철퇴 내려치기', dmg: 12 },
-      { name: '어깨 들이받기', dmg: 7, status: { s: 'stun', v: 1, target: 'hero' } },
-      { name: '휩쓸기', dmg: 5, hits: 2 },
+      { name: '철퇴 내려치기', dmg: 95 },
+      { name: '어깨 들이받기', dmg: 55, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '휩쓸기', dmg: 40, hits: 2 },
+      { name: '공포의 포효', dmg: 60, san: 6, status: { s: 'fear', v: 3, target: 'hero' } },
     ],
     phase2: {
-      hp: 75, color: '#8ad0a0',
+      hp: 460, color: '#8ad0a0',
       silhouette: { shape: 'boss', height: 140, hw: 48, broken: true },
       summon: ['mimic', 'shell'],
       pattern: [
-        { name: '갈라진 철퇴', dmg: 16, status: { s: 'erosion', v: 1, target: 'hero' } },
-        { name: '침식된 돌진', dmg: 10, status: { s: 'stun', v: 1, target: 'hero' } },
-        { name: '피의 휩쓸기', dmg: 7, hits: 2, status: { s: 'bleed', v: 2, target: 'hero' } },
-        { name: '관문의 심판', dmg: 26, san: 15 },
+        { name: '갈라진 철퇴', dmg: 125, status: { s: 'erosion', v: 1, target: 'hero' } },
+        { name: '침식된 돌진', dmg: 80, status: { s: 'stun', v: 1, target: 'hero' } },
+        { name: '피의 휩쓸기', dmg: 55, hits: 2, status: { s: 'regret', v: 2, target: 'hero' } },
+        { name: '관문의 심판', dmg: 200, san: 15, status: { s: 'fear', v: 4, target: 'hero' } },
       ],
     },
   },
@@ -257,16 +266,16 @@ export const GUESTS = {
   namo: {
     id: 'namo', name: '나모', title: '황혼 제1단속팀 단속 1조', color: '#6fb7d6',
     silhouette: SUPPORTING['나모'].silhouette,
-    stats: { hp: 64, atk: 0, def: 0 },
+    stats: { hp: 640, atk: 0, def: 0 },
     skills: [
-      { id: 'namo_baton', name: '단속봉', cost: 1, type: 'attack', effects: [dmg(6)] },
-      { id: 'namo_cover', name: '엄호', cost: 1, type: 'defense', effects: [self('guard', 6)] },
-      { id: 'namo_lock', name: '제압술', cost: 2, type: 'attack', effects: [dmg(5), st('stun', 1)] },
+      { id: 'namo_baton', name: '단속봉', cost: 1, type: 'attack', effects: [dmg(60)] },
+      { id: 'namo_cover', name: '엄호', cost: 1, type: 'defense', effects: [self('guard', 60)] },
+      { id: 'namo_lock', name: '제압술', cost: 2, type: 'attack', effects: [dmg(50), st('stun', 1)] },
       { id: 'namo_breath', name: '침착하게', cost: 1, type: 'support', effects: [{ t: 'sanity', v: 8 }, { t: 'draw', kind: 'skill', v: 1 }] },
-      { id: 'namo_combo', name: '연속 단속', cost: 2, type: 'attack', effects: [dmg(4, { hits: 2 })] },
+      { id: 'namo_combo', name: '연속 단속', cost: 2, type: 'attack', effects: [dmg(40, { hits: 2 })] },
     ],
     soul: { name: '뒤를 맡긴다', desc: '등 뒤를 봐 주는 사람이 있으면 앞만 볼 수 있다.',
-      ultimate: { id: 'namo_ult', name: '나모르게 한 방', cost: 0, type: 'attack', effects: [dmg(18), st('stun', 1)] } },
+      ultimate: { id: 'namo_ult', name: '나모르게 한 방', cost: 0, type: 'attack', effects: [dmg(180), st('stun', 1)] } },
   },
 };
 
@@ -307,7 +316,7 @@ export const TUTORIAL_NAMO = {
   noWill: { speaker: 'namo', expr: 'awkward', text: '의지 다 썼네요. 턴 종료를 누르면 저쪽 차례예요.' },
   intent: { speaker: 'namo', expr: 'serious', text: '저쪽이 뭘 할지는 아무도 몰라요. 의지가 남으면 방어부터 깔아 두는 게 마음 편해요.' },
   turn2: { speaker: 'namo', expr: 'smile', text: '턴마다 스킬 한 장, 스크롤 한 장씩 들어와요. 손패는 종류별로 다섯 장까지고요.' },
-  sanity: { speaker: 'namo', expr: 'troubled', text: '겁먹으면 정신력이 깎여요. 50 밑으로 내려가면 손이 떨려서 카드 위력이 1씩 줄어요.' },
+  sanity: { speaker: 'namo', expr: 'troubled', text: '겁먹으면 정신력이 깎여요. 70 이하면 힘이 빠지고, 50 밑이면 손이 떨리고, 30 이하면 뭔가 터져요. 조심해요.' },
   behind: { speaker: 'protagonist', expr: 'surprised', text: '나모 씨, 뒤에 한 명 더 있습니다.' },
   behindReply: { speaker: 'namo', expr: 'surprised', text: '…땡큐예요. 등 뒤 맡기길 잘했네.' },
   kill: { speaker: 'namo', expr: 'smile', text: '하나 정리. 적을 쓰러뜨리면 정신력이 조금 돌아와요.' },
@@ -366,7 +375,7 @@ export const ENCOUNTERS = {
   '1-7': {
     title: '사람을 닮은 포모르', hero: 'protagonist',
     enemies: ['mimic'], scrolls: STARTER_SCROLLS, seed: 107,
-    reinforce: [{ turn: 3, enemy: 'screamer' }],
+    reinforce: [{ turn: 2, enemy: 'screamer' }, { turn: 4, enemy: 'crawler' }],
   },
   '1-8': {
     title: '다리 밑의 둥지', hero: 'protagonist',
@@ -391,7 +400,8 @@ export const ENCOUNTERS = {
   },
   '1-14': {
     title: '문지기의 근위대', hero: 'protagonist',
-    enemies: ['shell', 'mimic', 'shell', 'screamer'], scrolls: STARTER_SCROLLS, seed: 114,
+    enemies: ['shell', 'mimic', 'shell'], scrolls: STARTER_SCROLLS, seed: 114,
+    reinforce: [{ turn: 3, enemy: 'screamer' }],
   },
   '1-15': {
     title: '문지기 루키우스 티베리우스', hero: 'protagonist',

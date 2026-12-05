@@ -15,7 +15,9 @@ function empty(b, e) {
 test('phase two has less HP than phase one, four skills, three of them stronger', () => {
   const d = ENEMIES.lucius;
   assert.ok(d.phase2.hp < d.hp);
-  assert.equal(d.pattern.length, 3);
+  // three blows and the fear roar that hits and frightens
+  assert.equal(d.pattern.length, 4);
+  assert.ok(d.pattern[3].dmg > 0 && d.pattern[3].status.s === 'fear');
   assert.equal(d.phase2.pattern.length, 4);
   for (let k = 0; k < 3; k++) assert.ok(d.phase2.pattern[k].dmg > d.pattern[k].dmg, `skill ${k} grows`);
   assert.equal(d.phase2.summon.length, 2);

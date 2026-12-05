@@ -122,6 +122,7 @@ test('every status used by content exists', () => {
 
 test('descriptions read as korean rules text', () => {
   assert.equal(describeEffects([{ t: 'dmg', v: 6 }]), '피해 6');
-  assert.equal(describeEffects([{ t: 'dmg', v: 4, hits: 2 }, { t: 'status', s: 'bleed', v: 1, target: 'enemy' }]), '피해 4 × 2, 출혈 1 부여');
+  assert.equal(describeEffects([{ t: 'dmg', v: 4, hits: 2 }, { t: 'status', s: 'disillusion', v: 1, target: 'enemy' }]), '피해 4 × 2, 환멸 1 부여');
+  assert.equal(describeEffects([{ t: 'mind', v: 10, target: 'all' }]), '모든 적의 정신력 10 감소 (사람만)');
   assert.equal(describeEffects([{ t: 'companion', turns: 2, each: [{ t: 'heal', v: 3 }] }]), '동행 2턴: 매 턴 체력 3 회복');
 });

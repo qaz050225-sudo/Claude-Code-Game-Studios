@@ -6,9 +6,10 @@
 // Phases: 'player' | 'enemy' | 'won' | 'lost'
 // Numbers come from BATTLE_RULES (src/data/statuses.js) and the card data.
 import { BATTLE_RULES, STATUSES } from '../data/statuses.js';
-
-/** Statuses that lose one stack at the end of every round. */
-const DECAYING = new Set(['bleed', 'burn', 'weak', 'vulnerable', 'fear', 'regen']);
+import {
+  initUnit, applyDebuff, applyBuff, clearDebuffs, tickUnit, unitMods, hitChance, recalcMax,
+  afflictionStacks, debuffCount, startManifest, healUnit, RANDOM_MANIFESTS,
+} from './afflictions.js';
 
 /**
  * Small seeded random generator (mulberry32). Same seed, same battle.
@@ -61,26 +62,42 @@ export function createBattle(opt) {
     hero: {
       id: h.id, name: h.name, maxHp: h.hp, hp: h.hp, atk: h.atk || 0, def: h.def || 0,
       sanity: rules.sanityMax, will: 0, willCap: 0, willNext: 0, soul: 0, statuses: {},
-      panic: false, panicTurn: false, ultimate: h.ultimate || null, ultReady: false, soulHitMult: h.soulHitMult || 1,
+      panic: false, dazed: false, panicTurn: false, ultimate: h.ultimate || null, ultReady: false, soulHitMult: h.soulHitMult || 1,
       sanityRes: h.sanityRes || 0, soulMult: h.soulMult || 1, passives: h.passives || [],
     },
     piles: { skill: pile(opt.skillDeck, 'skill'), scroll: pile(opt.scrollDeck, 'scroll') },
-    enemies: opt.enemies.map((e, key) => ({
-      ...e, key, maxHp: e.hp, hp: e.hp, statuses: {}, step: 0, intent: null, dead: false,
-    })),
+    enemies: opt.enemies.map((e, key) => newEnemy(rules, e, key)),
     allies: [],
     scrollsThisTurn: 0, scrollsTotal: 0, cardsPlayed: 0, kills: 0, enemyCursor: 0,
     events: [],
   };
+  initUnit(b.hero, 'hero');
+  b.actor = b.hero;
   for (let i = 0; i < rules.startHandSkill; i++) drawCard(b, 'skill');
   for (let i = 0; i < rules.startHandScroll; i++) drawCard(b, 'scroll');
-  b.enemies.forEach((e) => pickIntent(b, e));
+  b.enemies.forEach((e) => { pickIntent(b, e); openEnemy(b, e); });
   firePassive(b, 'battleStart');
   startTurn(b, true);
   return b;
 }
 
 function emit(b, ev) { b.events.push(ev); }
+
+/** A fresh enemy unit. Human enemies (def.human) have sanity; Fomor do not. */
+function newEnemy(rules, def, key) {
+  const e = { ...def, key, maxHp: def.hp, hp: def.hp, statuses: {}, step: 0, intent: null, dead: false, broken: 0 };
+  initUnit(e, key);
+  if (def.human) { e.sanity = rules.enemySanityMax; e.sanityMax = rules.enemySanityMax; }
+  return e;
+}
+
+/** Buffs an enemy starts with (def.opening: [{s, v}], from the act's difficulty). */
+function openEnemy(b, e, list = e.opening) {
+  const prev = b.actor;
+  b.actor = null;
+  for (const o of list || []) addStatus(b, e, o.s, o.v, e.key);
+  b.actor = prev;
+}
 
 /**
  * Runs the hero's equipment synergies for a moment:
@@ -113,12 +130,17 @@ export function aliveEnemies(b) { return b.enemies.filter((e) => !e.dead); }
 /** True while the hero's sanity is below the shaken line. */
 export function isShaken(b) { return b.hero.sanity < b.rules.sanityShaken; }
 
-function stacks(unit, s) { return unit.statuses[s] || 0; }
+function stacks(unit, s) { return unit.statuses[s] || afflictionStacks(unit, s); }
 
+/** Adds a status: buffs and debuffs follow their stacking rules, plain ones just count. */
 function addStatus(b, unit, s, v, who) {
+  const kind = STATUSES[s] && STATUSES[s].kind;
+  if (kind === 'debuff') return applyDebuff(b, unit, s, v);
+  if (kind === 'buff') return applyBuff(b, unit, s, v);
   unit.statuses[s] = (unit.statuses[s] || 0) + v;
   if (unit.statuses[s] <= 0) delete unit.statuses[s];
   emit(b, { type: 'status', target: who, s, v });
+  return true;
 }
 
 function useStack(unit, s) {
@@ -128,8 +150,20 @@ function useStack(unit, s) {
   return true;
 }
 
-function debuffKinds(unit) {
-  return Object.keys(unit.statuses).filter((s) => STATUSES[s] && STATUSES[s].kind === 'debuff' && unit.statuses[s] > 0).length;
+function debuffKinds(unit) { return debuffCount(unit); }
+
+/** Damage dealt multiplier from buffs, debuffs and (hero) the dazed state. */
+export function atkMult(b, unit) {
+  let m = 1 + unitMods(unit).atk;
+  if (unit === b.hero && unit.dazed) m += b.rules.dazedAtk;
+  return Math.max(0, m);
+}
+
+/** Damage taken multiplier from buffs, debuffs and a broken mind. */
+export function takenMult(b, unit) {
+  let m = 1 + unitMods(unit).taken;
+  if (unit.broken) m += b.rules.enemyBrokenTaken;
+  return Math.max(0, m);
 }
 
 /**
@@ -154,11 +188,10 @@ export function drawCard(b, kind) {
   return 'drawn';
 }
 
-/** Reduces sanity. `blockable` losses are cancelled one per 평정 stack. Hitting 0 starts panic. */
+/** Reduces sanity. `blockable` losses shrink with 정신력 저항. Hitting 0 starts panic. */
 export function loseSanity(b, v, blockable = true) {
   const h = b.hero;
   if (v <= 0) return;
-  if (blockable && useStack(h, 'calm')) { emit(b, { type: 'calm' }); return; }
   if (blockable && h.sanityRes) v = Math.max(1, Math.round(v * (1 - h.sanityRes / 100)));
   h.sanity = Math.max(0, h.sanity - v);
   emit(b, { type: 'sanity', v: -v });
@@ -172,11 +205,20 @@ function gainSanity(b, v) {
   if (h.sanity > before) emit(b, { type: 'sanity', v: h.sanity - before });
 }
 
-function healHero(b, v) {
-  const h = b.hero;
-  const before = h.hp;
-  h.hp = Math.min(h.maxHp, h.hp + v);
-  if (h.hp > before) emit(b, { type: 'heal', target: 'hero', v: h.hp - before });
+function healHero(b, v) { healUnit(b, b.hero, v); }
+
+/**
+ * Sanity damage to a human enemy. At or below enemyBreakAt of its max it breaks: it loses
+ * its next action and takes more damage, then refills at the action after.
+ */
+function loseEnemySanity(b, e, v) {
+  if (e.dead || e.sanity == null || v <= 0) return;
+  e.sanity = Math.max(0, e.sanity - v);
+  emit(b, { type: 'mind', target: e.key, v: -v });
+  if (!e.broken && e.sanity <= e.sanityMax * b.rules.enemyBreakAt) {
+    e.broken = 1;
+    emit(b, { type: 'mindBreak', target: e.key });
+  }
 }
 
 function addSoul(b, v) {
@@ -232,11 +274,14 @@ function enterPhase(b, e) {
   e.maxHp = p.hp; e.hp = p.hp;
   e.pattern = p.pattern; e.step = 0;
   e.statuses = {};
+  initUnit(e, e.key);
+  e.broken = 0;
   if (p.name) e.name = p.name;
   if (p.silhouette) e.silhouette = p.silhouette;
   if (p.color) e.color = p.color;
   emit(b, { type: 'phase', target: e.key, name: e.name });
   pickIntent(b, e);
+  openEnemy(b, e, p.opening);
   for (const def of p.summon || []) addEnemy(b, def);
 }
 
@@ -256,7 +301,7 @@ function condition(b, cond, target) {
   switch (cond) {
     case 'sanityBelow50': return h.sanity < 50;
     case 'scrollThisTurn': return b.scrollsThisTurn > 0;
-    case 'targetBleeding': return !!target && stacks(target, 'bleed') > 0;
+    case 'targetManifest': return !!target && !!target.manifest;
     case 'targetDebuffed': return !!target && debuffKinds(target) > 0;
     case 'hpBelow50': return h.hp <= h.maxHp / 2;
     case 'guardUp': return stacks(h, 'guard') > 0;
@@ -270,7 +315,7 @@ function condition(b, cond, target) {
  * @param {object} b battle
  * @param {object} e dmg effect
  * @param {object|null} target enemy
- * @param {{focus?:boolean, ally?:boolean}} [ctx]
+ * @param {{ally?:boolean}} [ctx]
  */
 export function heroHitDamage(b, e, target, ctx = {}) {
   const h = b.hero;
@@ -282,13 +327,12 @@ export function heroHitDamage(b, e, target, ctx = {}) {
   else if (sc && sc.scrollsUsed) v += b.scrollsTotal * sc.per;
   if (e.if && e.bonus && condition(b, e.if, target)) v += e.bonus;
   if (!ctx.ally) {
-    v += stacks(h, 'strength') + h.atk + passiveDamage(b, target);
+    v += h.atk + passiveDamage(b, target);
     if (isShaken(b)) v -= b.rules.shakenPowerPenalty;
-    if (stacks(h, 'weak')) v *= b.rules.weakMult;
-    if (ctx.focus) v *= 2;
+    v *= atkMult(b, h);
   }
-  if (target && stacks(target, 'vulnerable')) v *= b.rules.vulnerableMult;
-  return Math.max(0, Math.floor(v));
+  if (target) v *= takenMult(b, target);
+  return Math.max(0, Math.floor(v + 1e-6)); // 1e-6: 100 × 1.15 must stay 115
 }
 
 function pickTarget(b, key) {
@@ -310,7 +354,12 @@ function applyEffect(b, e, targetKey, ctx) {
           const alive = aliveEnemies(b);
           targets = alive.length ? [alive[Math.floor(b.rnd() * alive.length)]] : [];
         } else targets = [pickTarget(b, targetKey)].filter(Boolean);
-        for (const t of targets) hurtEnemy(b, t, heroHitDamage(b, e, t, ctx), { pierce: e.pierce });
+        for (const t of targets) {
+          // the hero's despair and fear can make a hit miss; companions and turrets never do
+          const p = ctx.ally ? 1 : hitChance(b, h);
+          if (p < 1 && b.rnd() >= p) { emit(b, { type: 'miss', target: t.key, reason: 'miss' }); continue; }
+          hurtEnemy(b, t, heroHitDamage(b, e, t, ctx), { pierce: e.pierce });
+        }
       }
       break;
     }
@@ -324,12 +373,20 @@ function applyEffect(b, e, targetKey, ctx) {
       } else { const t = pickTarget(b, targetKey); if (t) addStatus(b, t, e.s, e.v, t.key); }
       if (e.target !== 'self' && STATUSES[e.s] && STATUSES[e.s].kind === 'debuff') firePassive(b, 'debuff');
       break;
+    case 'mind':
+      if (e.target === 'all') aliveEnemies(b).forEach((t) => loseEnemySanity(b, t, e.v));
+      else { const t = pickTarget(b, targetKey); if (t) loseEnemySanity(b, t, e.v); }
+      break;
     case 'heal': healHero(b, e.v); break;
     case 'healFull': healHero(b, h.maxHp); break;
     case 'sanity': if (e.v >= 0) gainSanity(b, e.v); else loseSanity(b, -e.v, false); break;
     case 'cleanse':
-      for (const s of Object.keys(h.statuses)) {
-        if ((e.s && s === e.s) || (!e.s && STATUSES[s] && STATUSES[s].kind === 'debuff')) delete h.statuses[s];
+      if (!e.s) { clearDebuffs(b, h); delete h.statuses.stun; delete h.statuses.erosion; }
+      else if (h.statuses[e.s]) delete h.statuses[e.s];
+      else {
+        h.debuffs = h.debuffs.filter((d) => d.s !== e.s);
+        if (h.manifest && (h.manifest.s === e.s || (e.s === 'fear' && h.manifest.s === 'fear5'))) clearDebuffs(b, h);
+        recalcMax(h);
       }
       emit(b, { type: 'cleanse' });
       break;
@@ -352,9 +409,9 @@ function applyEffect(b, e, targetKey, ctx) {
   }
 }
 
-/** The will a card costs right now (가속 lowers it by 1). */
+/** The will a card costs right now. */
 export function cardCost(b, card) {
-  return Math.max(0, card.cost - (stacks(b.hero, 'haste') ? 1 : 0));
+  return Math.max(0, card.cost);
 }
 
 /** True when the hero may play this hand card now. */
@@ -366,16 +423,14 @@ export function canPlay(b, kind, index) {
 
 /** True when a card needs one enemy picked (a single-target hit or debuff). */
 export function needsTarget(card) {
-  return card.effects.some((e) => (e.t === 'dmg' && (!e.target || e.target === 'enemy')) || (e.t === 'status' && (!e.target || e.target === 'enemy')));
+  return card.effects.some((e) => ((e.t === 'dmg' || e.t === 'status' || e.t === 'mind') && (!e.target || e.target === 'enemy')));
 }
 
 function resolveCard(b, card, targetKey, kind) {
-  const h = b.hero;
-  if (stacks(h, 'bleed')) hurtHero(b, stacks(h, 'bleed'), { direct: true });
-  if (b.phase === 'lost') return;
-  const focus = card.effects.some((e) => e.t === 'dmg') && useStack(h, 'focus');
   emit(b, { type: 'play', kind, name: card.name, target: targetKey });
-  for (const e of card.effects) applyEffect(b, e, targetKey, { focus, cardName: card.name });
+  // a stunned hero's next card is spent for nothing
+  if (useStack(b.hero, 'stun')) { emit(b, { type: 'miss', target: 'hero', reason: 'stun' }); return; }
+  for (const e of card.effects) applyEffect(b, e, targetKey, { cardName: card.name });
 }
 
 /**
@@ -391,7 +446,6 @@ export function playCard(b, kind, index, targetKey) {
   const p = b.piles[kind];
   const [c] = p.hand.splice(index, 1);
   const cost = cardCost(b, c.card);
-  if (c.card.cost > cost) useStack(h, 'haste');
   h.will -= cost;
   p.discard.push(c);
   b.cardsPlayed += 1;
@@ -423,18 +477,23 @@ export function startTurn(b, first = false) {
   const r = b.rules;
   b.turn += 1;
   b.phase = 'player';
+  b.actor = h;
   b.scrollsThisTurn = 0;
   delete h.statuses.guard;
   h.willCap = Math.min(r.willMax, r.willStart + (b.turn - 1) * r.willGrowth);
   h.will = h.willCap + h.willNext;
   h.willNext = 0;
   emit(b, { type: 'turn', turn: b.turn });
-  if (stacks(h, 'burn')) hurtHero(b, stacks(h, 'burn'), { direct: true });
-  if (stacks(h, 'regen')) healHero(b, stacks(h, 'regen'));
   if (stacks(h, 'erosion')) {
-    h.maxHp = Math.max(1, h.maxHp - stacks(h, 'erosion'));
-    h.hp = Math.min(h.hp, h.maxHp);
+    h.baseMax = Math.max(1, h.baseMax - stacks(h, 'erosion') * r.erosionHp);
+    recalcMax(h);
     loseSanity(b, stacks(h, 'erosion') * 2);
+  }
+  // sanity at the start of the turn: ≤70 dazes this turn, ≤30 brings a random manifestation
+  h.dazed = h.sanity <= r.sanityDazed;
+  if (h.dazed) emit(b, { type: 'dazed' });
+  if (h.sanity <= r.sanityBreak && !h.manifest) {
+    startManifest(b, h, RANDOM_MANIFESTS[Math.floor(b.rnd() * RANDOM_MANIFESTS.length)]);
   }
   if (b.phase === 'lost') return;
   firePassive(b, 'turnStart');
@@ -457,6 +516,8 @@ export function endTurn(b) {
   }
   b.allies = b.allies.filter((a) => a.turns > 0);
   if (b.phase !== 'player') return true;
+  tickUnit(b, h);
+  h.dazed = false;
   if (h.panicTurn) {
     h.panic = false;
     h.panicTurn = false;
@@ -472,32 +533,35 @@ function pickIntent(b, e) {
   e.intent = e.pattern[e.step % e.pattern.length];
 }
 
-/** The damage an enemy action would deal to the hero per hit, for the intent display. */
+/** The damage an enemy action deals to the hero per hit, before 방어 and the hit roll. */
 export function enemyHitDamage(b, e, action) {
-  let v = (action.dmg || 0) + stacks(e, 'strength');
-  if (stacks(e, 'weak')) v *= b.rules.weakMult;
-  if (stacks(b.hero, 'vulnerable')) v *= b.rules.vulnerableMult;
-  return Math.max(0, Math.floor(v));
+  const v = (action.dmg || 0) * atkMult(b, e) * takenMult(b, b.hero);
+  return Math.max(0, Math.floor(v + 1e-6));
 }
 
 function enemyAct(b, e) {
   const a = e.intent;
   e.step += 1;
   if (useStack(e, 'stun')) { emit(b, { type: 'miss', target: e.key, reason: 'stun' }); return; }
-  if (stacks(e, 'fear') && b.rnd() < stacks(e, 'fear') * b.rules.fearFailPerStack) {
-    emit(b, { type: 'miss', target: e.key, reason: 'fear' });
-    return;
+  if (e.broken === 1) { e.broken = 2; emit(b, { type: 'miss', target: e.key, reason: 'mind' }); return; }
+  if (e.broken === 2) {
+    e.broken = 0;
+    e.sanity = e.sanityMax;
+    emit(b, { type: 'mindRestore', target: e.key });
   }
   emit(b, { type: 'act', target: e.key, name: a.name });
-  if (stacks(e, 'bleed')) hurtEnemy(b, e, stacks(e, 'bleed'), { direct: true });
-  if (e.dead) return;
-  if (a.dmg) for (let i = 0; i < (a.hits || 1) && b.phase === 'enemy'; i++) hurtHero(b, enemyHitDamage(b, e, a));
+  if (a.dmg) {
+    const p = hitChance(b, e);
+    for (let i = 0; i < (a.hits || 1) && b.phase === 'enemy'; i++) {
+      if (p < 1 && b.rnd() >= p) { emit(b, { type: 'miss', target: 'hero', reason: 'miss' }); continue; }
+      hurtHero(b, enemyHitDamage(b, e, a));
+    }
+  }
   if (b.phase !== 'enemy') return;
   if (a.san) loseSanity(b, a.san);
   if (a.guard) addStatus(b, e, 'guard', a.guard, e.key);
-  if (a.heal) { e.hp = Math.min(e.maxHp, e.hp + a.heal); emit(b, { type: 'heal', target: e.key, v: a.heal }); }
-  if (a.status) {
-    const s = a.status;
+  if (a.heal) healUnit(b, e, a.heal);
+  for (const s of [].concat(a.status || [])) {
     if (s.target === 'self') addStatus(b, e, s.s, s.v, e.key);
     else addStatus(b, b.hero, s.s, s.v, 'hero');
   }
@@ -512,12 +576,15 @@ export function stepEnemy(b) {
   while (b.enemyCursor < b.enemies.length && b.enemies[b.enemyCursor].dead) b.enemyCursor++;
   if (b.enemyCursor >= b.enemies.length) { endRound(b); return false; }
   const e = b.enemies[b.enemyCursor++];
-  if (stacks(e, 'burn')) hurtEnemy(b, e, stacks(e, 'burn'), { direct: true });
-  if (!e.dead && stacks(e, 'erosion')) {
-    e.maxHp = Math.max(1, e.maxHp - stacks(e, 'erosion'));
-    if (e.hp > e.maxHp) e.hp = e.maxHp;
+  b.actor = e;
+  delete e.statuses.guard; // like the hero's, an enemy's guard lasts until its own next turn
+  if (stacks(e, 'erosion')) {
+    e.baseMax = Math.max(1, e.baseMax - stacks(e, 'erosion') * b.rules.erosionHp);
+    recalcMax(e);
   }
   if (!e.dead && b.phase === 'enemy') enemyAct(b, e);
+  if (!e.dead) tickUnit(b, e);
+  b.actor = null;
   if (b.phase !== 'enemy') return false;
   const more = b.enemies.slice(b.enemyCursor).some((x) => !x.dead);
   if (!more) { endRound(b); return false; }
@@ -529,11 +596,8 @@ export function runEnemyPhase(b) {
   while (stepEnemy(b)) { /* next enemy */ }
 }
 
-/** End of the round: decaying statuses lose a stack, enemies pick their next intent, the hero's turn starts. */
+/** End of the round: enemies pick their next action, the hero's turn starts. */
 export function endRound(b) {
-  for (const u of [b.hero, ...aliveEnemies(b)]) {
-    for (const s of Object.keys(u.statuses)) if (DECAYING.has(s)) useStack(u, s);
-  }
   aliveEnemies(b).forEach((e) => pickIntent(b, e));
   startTurn(b);
 }
@@ -543,9 +607,10 @@ export function endRound(b) {
  * @param {{id:string, name:string, hp:number, pattern:object[]}} def
  */
 export function addEnemy(b, def) {
-  const e = { ...def, key: b.enemies.length, maxHp: def.hp, hp: def.hp, statuses: {}, step: 0, intent: null, dead: false };
+  const e = newEnemy(b.rules, def, b.enemies.length);
   b.enemies.push(e);
   pickIntent(b, e);
+  openEnemy(b, e);
   if (b.phase === 'won') b.phase = 'player';
   emit(b, { type: 'join', target: e.key, name: e.name });
   return e;

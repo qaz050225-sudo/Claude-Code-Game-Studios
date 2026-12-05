@@ -10,24 +10,24 @@ export const TIER_NAME = ['낡음', '보통', '좋음', '정예', '명품'];
 
 /** Base stats of a general piece by slot, before tier and class. */
 const BASE = {
-  head: { def: 1, hp: 6 },
+  head: { def: 10, hp: 60 },
   necklace: { sanityRes: 6, soul: 4 },
-  top: { hp: 14, def: 1 },
-  bottom: { hp: 10 },
-  ring: { atk: 1, soul: 6 },
-  shoes: { hp: 6, def: 1 },
-  gloves: { atk: 1, hp: 4 },
-  weapon: { atk: 3 },
+  top: { hp: 140, def: 10 },
+  bottom: { hp: 100 },
+  ring: { atk: 10, soul: 6 },
+  shoes: { hp: 60, def: 10 },
+  gloves: { atk: 10, hp: 40 },
+  weapon: { atk: 30 },
 };
 
 /** Extra stats each class gets on every piece, per tier. */
 const LEAN = {
-  knight: { def: 0.4, hp: 2 },
+  knight: { def: 4, hp: 20 },
   mage: { soul: 3 },
-  rogue: { atk: 0.4 },
-  brawler: { hp: 4, atk: 0.2 },
-  adventurer: { hp: 1, soul: 1, atk: 0.2 },
-  priest: { sanityRes: 3, hp: 1 },
+  rogue: { atk: 4 },
+  brawler: { hp: 40, atk: 2 },
+  adventurer: { hp: 10, soul: 1, atk: 2 },
+  priest: { sanityRes: 3, hp: 10 },
 };
 
 /** Names: per class, 5 tier words and one noun per slot. */

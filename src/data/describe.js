@@ -3,18 +3,18 @@
 //
 // Effect shapes (all optional fields shown):
 //   {t:'dmg', v, target:'enemy'|'all'|'random', hits, pierce, if, bonus, scale:{status, per, on:'self'|'target'} | {debuffKinds, per} | {lostHpPct} | {scrollsUsed, per}}
-//   {t:'status', s, v, target:'enemy'|'all'|'self'}
+//   {t:'status', s, v, target:'enemy'|'all'|'self'}  {t:'mind', v, target:'enemy'|'all'} (사람인 적의 정신력)
 //   {t:'heal', v} {t:'healFull'} {t:'sanity', v} {t:'cleanse', s?} {t:'selfDmg', v}
 //   {t:'draw', kind:'skill'|'scroll', v} {t:'will', v} {t:'willNext', v} {t:'soul', v}
 //   {t:'companion', turns, each:[effects]}  {t:'turret', turns, each:[effects]}
-// Conditions (`if`): 'sanityBelow50' | 'scrollThisTurn' | 'targetBleeding' | 'targetDebuffed' | 'hpBelow50' | 'guardUp'
+// Conditions (`if`): 'sanityBelow50' | 'scrollThisTurn' | 'targetManifest' | 'targetDebuffed' | 'hpBelow50' | 'guardUp'
 import { STATUSES } from './statuses.js';
 
 const TARGET = { enemy: '', all: '모든 적에게 ', random: '무작위 적에게 ' };
 const COND = {
   sanityBelow50: '정신력 50 미만이면',
   scrollThisTurn: '이번 턴 스크롤을 썼다면',
-  targetBleeding: '대상이 출혈 중이면',
+  targetManifest: '대상이 발현 중이면',
   targetDebuffed: '대상에게 디버프가 있으면',
   hpBelow50: '체력 50% 이하이면',
   guardUp: '방어막이 있으면',
@@ -61,6 +61,7 @@ export function describeEffect(e) {
   switch (e.t) {
     case 'dmg': return describeDmg(e);
     case 'status': return describeStatus(e);
+    case 'mind': return `${e.target === 'all' ? '모든 적의 ' : ''}정신력 ${e.v} 감소 (사람만)`;
     case 'heal': return `체력 ${e.v} 회복`;
     case 'healFull': return '체력 전부 회복';
     case 'sanity': return e.v >= 0 ? `정신력 ${e.v} 회복` : `정신력 ${-e.v} 감소`;
@@ -83,4 +84,26 @@ export function describeEffect(e) {
  */
 export function describeEffects(effects) {
   return effects.map(describeEffect).filter(Boolean).join(', ');
+}
+
+/**
+ * One line per buff, debuff or status a card uses (companions and turrets included), for the
+ * glossary under the rules text: "환멸 — 1스택당 …".
+ * @param {object[]} effects
+ * @returns {string[]}
+ */
+export function statusGlossary(effects) {
+  const seen = new Set();
+  const walk = (list) => {
+    for (const e of list || []) {
+      if (e.t === 'status' && e.s !== 'guard') seen.add(e.s);
+      if (e.t === 'mind') seen.add('mind');
+      if (e.each) walk(e.each);
+      if (e.scale && e.scale.status) seen.add(e.scale.status);
+    }
+  };
+  walk(effects);
+  return [...seen].map((s) => (s === 'mind'
+    ? '정신력 — 사람인 적만 가진다(최대 50). 70% 이하가 되면 다음 행동을 못 하고 받는 피해 10% 증가, 그다음 행동에 다시 찬다.'
+    : STATUSES[s] ? `${STATUSES[s].name} — ${STATUSES[s].desc}` : '')).filter(Boolean);
 }

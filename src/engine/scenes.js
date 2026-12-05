@@ -5,6 +5,7 @@ import { W, H } from './screen.js';
 
 /**
  * A scene is a plain object with any of:
+ *   d.onEnter(name): optional hook run after every scene's enter (music follows it).
  *   enter(params), exit(), update(dt), draw(ctx, t), click(p), key(evt), wheel(dy), buttons: Button[]
  */
 /**
@@ -28,6 +29,7 @@ export function createDirector(screen, sound) {
       d.name = name;
       d.current = scenes[name];
       d.current.enter && d.current.enter(params);
+      if (d.onEnter) d.onEnter(name);
       d.current.layout && d.current.layout();
       d.fade = instant ? 0 : 1;
       d.fadeDir = instant ? 0 : -1;
@@ -52,6 +54,7 @@ export function createDirector(screen, sound) {
         d.name = name;
         d.current = scenes[name];
         d.current.enter && d.current.enter(params);
+        if (d.onEnter) d.onEnter(name);
         d.current.layout && d.current.layout();
         d.fadeDir = -1;
       } else if (d.fadeDir < 0 && d.fade <= 0) {

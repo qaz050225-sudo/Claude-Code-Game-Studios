@@ -14,14 +14,14 @@ export const GROWTH = {
   maxLevel: 20,
   /** XP to go from level lv to lv+1. */
   xpBase: 40, xpPerLevel: 20,
-  hpPerLevel: 3,
-  atkEveryLevels: 4,
-  defEveryLevels: 6,
+  hpPerLevel: 30,
+  atkEveryLevels: 4, atkStep: 10,
+  defEveryLevels: 6, defStep: 10,
   /** Levels at which skills[0], skills[1], skills[2] gain their + version. */
   upgradeLevels: [5, 10, 15],
   upgradeMult: 1.3,
   maxAwaken: 5,
-  awakenHp: 5, awakenSoul: 4,
+  awakenHp: 50, awakenSoul: 4,
   /** Battle win XP: base + per battle stage in story order. */
   winXpBase: 40, winXpPerStage: 10,
   /** 잔향석 for winning a battle you have already cleared. */
@@ -153,8 +153,8 @@ export function fighterProfile(save, id) {
   const lv = g.level;
   const stats = {
     hp: c.stats.hp + GROWTH.hpPerLevel * (lv - 1) + GROWTH.awakenHp * g.awaken,
-    atk: c.stats.atk + Math.floor((lv - 1) / GROWTH.atkEveryLevels),
-    def: c.stats.def + Math.floor((lv - 1) / GROWTH.defEveryLevels),
+    atk: c.stats.atk + GROWTH.atkStep * Math.floor((lv - 1) / GROWTH.atkEveryLevels),
+    def: c.stats.def + GROWTH.defStep * Math.floor((lv - 1) / GROWTH.defEveryLevels),
     sanityRes: 0,
     soul: GROWTH.awakenSoul * g.awaken,
   };

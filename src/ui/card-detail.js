@@ -1,7 +1,7 @@
 // The text panel beside the card screens: name, cost, rarity, rules text, flavour.
 import { PAL } from '../art/palette.js';
 import { text, wrap, rule } from '../engine/draw.js';
-import { describeEffects } from '../data/describe.js';
+import { describeEffects, statusGlossary } from '../data/describe.js';
 import { RARITY } from '../data/scrolls.js';
 import { KIND_COLOR, cardTag } from './card-face.js';
 
@@ -24,6 +24,10 @@ export function drawCardDetail(ctx, sel, x, y, w) {
   rule(ctx, x, y + 46, w);
   let yy = y + 54;
   for (const ln of wrap(ctx, describeEffects(c.effects), w, 10)) { text(ctx, ln, x, yy, { size: 10, color: PAL.ink }); yy += 14; }
+  for (const g of statusGlossary(c.effects)) {
+    yy += 4;
+    for (const ln of wrap(ctx, g, w, 10)) { text(ctx, ln, x, yy, { size: 10, color: PAL.inkDim }); yy += 13; }
+  }
   if (c.flavor) {
     yy += 8;
     for (const ln of wrap(ctx, c.flavor, w, 10)) { text(ctx, ln, x, yy, { size: 10, color: PAL.inkFaint }); yy += 14; }

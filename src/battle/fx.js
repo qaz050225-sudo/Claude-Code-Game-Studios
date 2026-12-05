@@ -48,8 +48,8 @@ export const FX_KINDS = {
 
 /** Which effect a status shows when it lands. */
 export const STATUS_FX = {
-  bleed: 'bleed', burn: 'burn', stun: 'stun', fear: 'fear', weak: 'debuff', vulnerable: 'debuff', erosion: 'debuff',
-  guard: 'guard', strength: 'buff', focus: 'buff', regen: 'heal', calm: 'buff', haste: 'buff', sunlight: 'buff',
+  disillusion: 'bleed', regret: 'debuff', despair: 'debuff', fear: 'fear', stun: 'stun', erosion: 'debuff',
+  guard: 'guard', joy: 'buff', scent: 'buff', eclipse: 'heal', rise: 'heal',
 };
 
 /**

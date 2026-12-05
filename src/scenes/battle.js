@@ -17,7 +17,7 @@ import { drawSilhouette } from '../art/silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
-import { describeEffects } from '../data/describe.js';
+import { describeEffects, statusGlossary } from '../data/describe.js';
 import { CATEGORY } from '../data/scrolls.js';
 import { ENCOUNTERS, ENEMIES, buildEncounter, fighterFor, scaledEnemy } from '../data/encounters.js';
 import { createBattleFx, STATUS_FX } from '../battle/fx.js';
@@ -60,21 +60,66 @@ const DEFAULT_SIL = { height: 86, build: 1, hair: 'short', coat: 'jacket', acc: 
 
 const ease = (k) => 1 - (1 - k) ** 3;
 
-function statusChips(ctx, statuses, x, y, maxW, align = 'left') {
-  const items = Object.entries(statuses).filter(([, v]) => v > 0);
-  const label = ([s, v]) => `${STATUSES[s] ? STATUSES[s].name : s}${v}`;
-  const widths = items.map((it) => measure(ctx, label(it), 10) + 8);
-  const total = widths.reduce((a, w) => a + w + 2, 0);
-  let cx = align === 'center' ? x - Math.min(total, maxW) / 2 : x;
-  const right = align === 'center' ? x + maxW / 2 : x + maxW;
+const CHIP = {
+  buff: { fill: '#14202a', border: '#3c6a88' },
+  debuff: { fill: '#2a1414', border: '#7a2a24' },
+  manifest: { fill: '#2a1430', border: '#b05ad6' },
+  plain: { fill: '#1e1a1e', border: '#5a5058' },
+};
+
+/**
+ * Chips for everything on a unit except guard: plain statuses, a broken mind, debuffs
+ * (stacks · turns), the manifestation, buffs. Sits above `bottom` (over the fighter's head),
+ * wrapping upward to a second row when it runs out of room.
+ * @returns {{x:number, y:number, w:number, h:number}|null} the area used, for tapping
+ */
+function statusChips(ctx, u, x, bottom, maxW, align = 'left') {
+  const name = (s) => (STATUSES[s] ? STATUSES[s].name : s);
+  const items = [];
+  if (u.broken) items.push({ main: '넋 나감', kind: 'manifest' });
+  for (const [s, v] of Object.entries(u.statuses)) if (s !== 'guard' && v > 0) items.push({ main: `${name(s)}${v}`, kind: 'plain' });
+  if (u.manifest) {
+    const s = u.manifest.s === 'fear5' ? 'fear' : u.manifest.s;
+    items.push({ main: `발현 ${name(s)}${u.manifest.s === 'fear5' ? '5' : ''}`, sub: u.manifest.turns, kind: 'manifest' });
+  }
+  for (const d of u.debuffs || []) items.push({ main: `${name(d.s)}${d.stacks}`, sub: d.turns, kind: 'debuff' });
+  for (const [s, e] of Object.entries(u.buffs || {})) items.push({ main: `${name(s)}${e.stacks}`, sub: e.turns, kind: 'buff' });
+  if (!items.length) return null;
+  const widths = items.map((it) => measure(ctx, it.main, 10) + (it.sub != null ? measure(ctx, String(it.sub), 10) + 4 : 0) + 8);
+  const rows = [[]];
+  let used = 0;
   items.forEach((it, k) => {
-    const w = widths[k];
-    if (cx + w > right) return;
-    const buff = STATUSES[it[0]] && STATUSES[it[0]].kind === 'buff';
-    panel(ctx, cx, y, w, 14, { fill: buff ? '#14202a' : '#2a1414', border: buff ? '#3c6a88' : '#7a2a24' });
-    text(ctx, label(it), cx + w / 2, y + 7, { size: 10, align: 'center', baseline: 'middle', color: PAL.ink, shadow: false });
-    cx += w + 2;
+    if (used + widths[k] > maxW && rows[rows.length - 1].length) { rows.push([]); used = 0; }
+    rows[rows.length - 1].push(k);
+    used += widths[k] + 2;
   });
+  const nRows = Math.min(2, rows.length);
+  const y = bottom - nRows * 16;
+  rows.slice(0, 2).forEach((row, r) => {
+    const total = row.reduce((a, k) => a + widths[k] + 2, -2);
+    let cx = align === 'center' ? x - total / 2 : x;
+    for (const k of row) {
+      const it = items[k];
+      const w = widths[k];
+      const c = CHIP[it.kind];
+      panel(ctx, cx, y + r * 16, w, 14, { fill: c.fill, border: c.border });
+      text(ctx, it.main, cx + 4, y + r * 16 + 7, { size: 10, baseline: 'middle', color: PAL.ink, shadow: false });
+      if (it.sub != null) text(ctx, String(it.sub), cx + w - 4, y + r * 16 + 7, { size: 10, align: 'right', baseline: 'middle', color: PAL.inkFaint, shadow: false });
+      cx += w + 2;
+    }
+  });
+  const h = nRows * 16;
+  return { x: align === 'center' ? x - maxW / 2 : x, y, w: maxW, h };
+}
+
+/** Glossary lines for every status on a unit (the tap-to-read panel). */
+function unitGlossary(u) {
+  const keys = new Set();
+  for (const [s, v] of Object.entries(u.statuses)) if (v > 0) keys.add(s);
+  for (const d of u.debuffs || []) keys.add(d.s);
+  if (u.manifest) keys.add(u.manifest.s === 'fear5' ? 'fear' : u.manifest.s);
+  for (const s of Object.keys(u.buffs || {})) keys.add(s);
+  return statusGlossary([...keys].map((s) => ({ t: 'status', s, v: 1 })));
 }
 
 function bar(ctx, x, y, w, h, frac, color, back = '#1a1418') {
@@ -113,8 +158,9 @@ export function battleScene(game) {
      * @param {{stageId:string, resumeAt?:number, bg?:object, heroId?:string}} params
      */
     enter({ stageId, resumeAt = 0, bg, heroId }) {
-      // a low, uneasy bed under every fight (no melody: the cards and blows carry the rhythm)
-      if (game.sound && game.sound.ambience) game.sound.ambience('긴장감');
+      // a low, uneasy bed under every fight, and battle music (its own piece for a boss)
+      const boss = ((ENCOUNTERS[stageId] || {}).enemies || []).some((id) => ENEMIES[id] && ENEMIES[id].phase2);
+      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감'); game.sound.music(boss ? 'boss' : 'battle'); }
       this.stageId = ENCOUNTERS[stageId] ? stageId : '0-2';
       this.enc = ENCOUNTERS[this.stageId];
       // Without a resume point (opened directly), come back right after the stage's battle command.
@@ -308,7 +354,23 @@ export function battleScene(game) {
             }
             break;
           }
-          case 'miss': if (head) this.float(head, ev.reason === 'stun' ? '기절' : '겁먹음', PAL.amberHi); break;
+          case 'miss': if (head) this.float(head, { stun: '기절', mind: '넋 나감', miss: '빗나감' }[ev.reason] || '빗나감', PAL.amberHi); break;
+          case 'manifest': {
+            if (!pos) break;
+            const nm = STATUSES[ev.s === 'fear5' ? 'fear' : ev.s];
+            this.float({ x: head.x, y: head.y - 28 }, `발현 · ${nm ? nm.name : ev.s}${ev.s === 'fear5' ? ' 5' : ''}`, '#d68af0', true);
+            this.fx.spawn('bleed', pos.x, pos.y, { height: pos.h, flip: ev.target !== 'hero' });
+            sfx('debuff', { pitch: 0.7 }); this.kick(0.3, 3);
+            break;
+          }
+          case 'manifestEnd': if (head) this.float({ x: head.x, y: head.y - 14 }, '발현 끝', PAL.inkDim); break;
+          case 'blocked': if (head) this.float({ x: head.x, y: head.y - 14 }, '발현 중 · 안 걸림', PAL.inkDim); break;
+          case 'evict': if (head) this.float({ x: head.x, y: head.y - 2 }, `${STATUSES[ev.s] ? STATUSES[ev.s].name : ev.s} 밀려남`, PAL.inkDim); break;
+          case 'buffFull': if (head) { this.float({ x: head.x, y: head.y - 28 }, `${STATUSES[ev.s] ? STATUSES[ev.s].name : ev.s} 가득`, '#8ac6e6', true); sfx('buff', { pitch: 1.2 }); } break;
+          case 'mind': if (head) this.float({ x: head.x + 26, y: head.y + 10 }, `정신력 ${ev.v}`, '#9a6ad6'); break;
+          case 'mindBreak': if (head) { this.float({ x: head.x, y: head.y - 28 }, '넋이 나갔다', '#d68af0', true); sfx('sanity'); } break;
+          case 'mindRestore': if (head) this.float({ x: head.x, y: head.y - 14 }, '정신 차림', '#b6a6e6'); break;
+          case 'dazed': { const hp = this.heroFoot(); this.float({ x: hp.x, y: hp.y - hp.h - 34 }, '멍함 · 공격력 −30%', '#9a6ad6'); break; }
           case 'act': if (this.anim[ev.target]) this.anim[ev.target].act = 0.38; break;
           case 'phase': {
             // the boss rises again: new look, summons step in beside it
@@ -329,7 +391,6 @@ export function battleScene(game) {
             sfx('kill'); this.tip('kill');
             break;
           case 'panic': { const hp = this.heroFoot(); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '공황', PAL.bloodHi); sfx('debuff'); break; }
-          case 'calm': { const hp = this.heroFoot(); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '평정', '#8ac6e6'); break; }
           case 'cleanse': { const hp = this.heroFoot(); this.fx.spawn('buff', hp.x, hp.y, { height: hp.h }); break; }
           case 'burn': this.director.notify(`손패가 가득 차서 「${ev.name}」이(가) 불탔어요`); break;
           case 'emptyDeck': this.director.notify(`${ev.kind === 'skill' ? '스킬' : '스크롤'} 덱이 비었어요 · 정신력 −${BATTLE_RULES.emptyDeckSanityLoss}`); break;
@@ -542,6 +603,7 @@ export function battleScene(game) {
         this.drawFace(ctx, f.face, f.x + (f.to.x - f.x) * k, f.y + (f.to.y - f.y) * k, f.rot * (1 - k), f.s * (1 - 0.5 * k), 1 - k * 0.9);
       }
       if (this.sel) this.drawDetail(ctx);
+      if (this.info) this.drawInfo(ctx);
       for (const f of this.floaters) {
         text(ctx, f.str, f.x, f.y, { size: f.big ? 16 : 12, bold: true, align: 'center', color: f.color, alpha: Math.min(1, f.t * 2) });
       }
@@ -638,10 +700,13 @@ export function battleScene(game) {
       bar(ctx, hx, FLOOR_Y + 8, 80, 6, h.hp / h.maxHp, PAL.bloodHi);
       text(ctx, `${h.hp}/${h.maxHp}`, HERO_X, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
       bar(ctx, hx, FLOOR_Y + 18, 80, 3, h.sanity / r.sanityMax, h.sanity < r.sanityShaken ? '#9a6ad6' : '#b6a6e6');
-      const sanLabel = `정신력 ${h.sanity}${h.panic ? ' 공황' : isShaken(b) ? ' 동요' : ''}`;
-      text(ctx, sanLabel, hx, FLOOR_Y + 23, { size: 10, color: isShaken(b) ? '#b68ae6' : PAL.inkDim });
-      const mine = { ...h.statuses }; delete mine.guard;
-      statusChips(ctx, mine, hx + measure(ctx, sanLabel, 10) + 6, FLOOR_Y + 22, 150);
+      const mood = h.panic ? ' 공황' : isShaken(b) ? ' 동요' : h.sanity <= r.sanityDazed ? ' 멍함' : '';
+      const sanLabel = `정신력 ${h.sanity}${mood}`;
+      text(ctx, sanLabel, hx, FLOOR_Y + 23, { size: 10, color: mood ? '#b68ae6' : PAL.inkDim });
+      this.chipZones = [];
+      const hp = this.heroFoot();
+      const hz = statusChips(ctx, h, HERO_X, hp.y - hp.h - 8, 170, 'center');
+      if (hz) this.chipZones.push({ ...hz, unit: h });
       for (const e of b.enemies) {
         const a = this.anim[e.key];
         if (e.dead || !a || a.join > 0.2) continue;
@@ -650,9 +715,10 @@ export function battleScene(game) {
         bar(ctx, e.x - bw / 2, FLOOR_Y + 8, bw, 6, e.hp / e.maxHp, PAL.bloodHi);
         text(ctx, `${e.hp}/${e.maxHp}`, e.x, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
         const targeted = e.key === this.target && b.phase === 'player';
-        text(ctx, e.name, e.x, FLOOR_Y + 17, { size: 10, align: 'center', color: targeted ? PAL.amberHi : PAL.inkDim });
-        const others = { ...e.statuses }; delete others.guard;
-        statusChips(ctx, others, e.x, FLOOR_Y + 29, 72, 'center');
+        if (e.sanity != null) bar(ctx, e.x - bw / 2, FLOOR_Y + 15, bw, 2, e.sanity / e.sanityMax, e.broken ? '#d68af0' : '#9a7ad0');
+        text(ctx, e.name, e.x, FLOOR_Y + 19, { size: 10, align: 'center', color: targeted ? PAL.amberHi : PAL.inkDim });
+        const ez = statusChips(ctx, e, e.x, FLOOR_Y - e.silhouette.height * SCALE - 8, 110, 'center');
+        if (ez) this.chipZones.push({ ...ez, unit: e });
         if (SHOW_INTENT) text(ctx, intentLabel(b, e), e.x, FLOOR_Y - e.silhouette.height * SCALE - 18, { size: 10, align: 'center' });
       }
     },
@@ -781,15 +847,31 @@ export function battleScene(game) {
       raised.forEach(drawOne);
     },
 
+    /** The tap-to-read panel: what every status on one fighter does. */
+    drawInfo(ctx) {
+      const u = this.info;
+      const w = 280;
+      const lines = unitGlossary(u).flatMap((g) => wrap(ctx, g, w - 20, 10).concat(['']));
+      if (!lines.length || (u.dead)) { this.info = null; return; }
+      const h = 28 + lines.length * 12;
+      const x = Math.round(W / 2 - w / 2);
+      const y = Math.max(24, 250 - h);
+      panel(ctx, x, y, w, h, { fill: 'rgba(14,12,18,0.96)', border: '#5a5058' });
+      text(ctx, u.who === 'hero' ? this.b.hero.name : u.name, x + 10, y + 8, { size: 12, bold: true, color: PAL.ink });
+      lines.forEach((ln, k) => text(ctx, ln, x + 10, y + 26 + k * 12, { size: 10, color: PAL.inkDim, shadow: false }));
+    },
+
     drawDetail(ctx) {
       const b = this.b;
       const kind = this.sel.kind;
       const c = kind === 'ult' ? b.hero.ultimate : (b.piles[kind].hand[this.sel.index] || {}).card;
       if (!c) return;
       const slot = this.handSlots().find((s) => s.kind === kind && s.index === this.sel.index);
-      const w = 200;
+      const w = 220;
       const body = wrap(ctx, describeEffects(c.effects), w - 20, 10);
-      const flavor = c.flavor ? wrap(ctx, c.flavor, w - 20, 10) : [];
+      // what the card's statuses do takes the flavour line's place
+      const gloss = statusGlossary(c.effects).flatMap((g) => wrap(ctx, g, w - 20, 10));
+      const flavor = gloss.length ? gloss : c.flavor ? wrap(ctx, c.flavor, w - 20, 10) : [];
       const h = 46 + body.length * 13 + (flavor.length ? 6 + flavor.length * 12 : 0) + 16;
       const at = slot ? this.placed(slot) : { x: W / 2 };
       // beside the raised card, on the side with more room
@@ -856,6 +938,9 @@ export function battleScene(game) {
       const b = this.b;
       if (this.coach && p.x >= COACH.x && p.x < COACH.x + COACH.w && p.y >= COACH.y && p.y < COACH.y + (this.coachH || 50)) { this.nextTip(); return; }
       if (b.phase === 'won' && this.wonT > 0.6) { this.returnToStory(); return; }
+      if (this.info) { this.info = null; return; }
+      const zone = (this.chipZones || []).find((z) => p.x >= z.x && p.x < z.x + z.w && p.y >= z.y - 2 && p.y < z.y + z.h + 2);
+      if (zone) { this.info = zone.unit; this.sel = null; return; }
       if (b.phase !== 'player') return;
       const card = this.cardAt(p);
       if (card) { this.selectCard(card.kind, card.index); return; }

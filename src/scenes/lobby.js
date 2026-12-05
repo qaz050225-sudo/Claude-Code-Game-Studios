@@ -23,6 +23,7 @@ const MENU = [
   { id: 'gacha', label: '캐릭터 뽑기', ready: true },
   { id: 'cards', label: '카드', ready: true },
   { id: 'deck', label: '덱', ready: true },
+  { id: 'equip', label: '장비', ready: true, scene: 'deck', params: { tab: 'hero' } },
   { id: 'settings', label: '설정', ready: true },
 ];
 const LEFT = 36;
@@ -72,7 +73,7 @@ export function lobbyScene(game) {
           onClick: () => this.director.go('story') }),
         ...MENU.map((m, i) => new TextRow({ x: LEFT + 12, y: 204 + i * 24, w: 160, h: 20, label: m.label, ready: !!m.ready,
           onClick: () => {
-            if (m.ready) this.director.go(m.id);
+            if (m.ready) this.director.go(m.scene || m.id, m.params);
             else this.director.notify(`${m.label}은(는) ${m.step}단계에서 만들어요`);
           } })),
       ];

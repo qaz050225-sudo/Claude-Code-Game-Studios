@@ -24,7 +24,7 @@ async function boot() {
     stages: parseScenario(scenarioMd),
     persist: () => writeSave(game.save, game.auth.account && game.auth.account.id),
     screen: null,
-    sound: createSound(() => Number(game.save.settings.volume) || 0),
+    sound: createSound(() => Number(game.save.settings.volume) || 0, () => Number(game.save.settings.music ?? 0.55) || 0),
   };
   // each Google account keeps its own save in this browser; a first sign-in carries the guest save over
   game.auth = createAuth({
@@ -54,6 +54,9 @@ async function boot() {
 
   const director = createDirector(game.screen, game.sound);
   game.director = director;
+  // menus share the dusk piece; story and battle scenes choose their own music
+  const MENU_SCENES = new Set(['title', 'lobby', 'story', 'cards', 'deck', 'gacha', 'settings']);
+  director.onEnter = (name) => { if (MENU_SCENES.has(name)) game.sound.music('dusk'); };
   director.add('title', titleScene());
   director.add('lobby', lobbyScene(game));
   director.add('settings', settingsScene(game));

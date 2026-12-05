@@ -1,4 +1,4 @@
-// Settings: account (Google sign-in), text speed, auto speed, sound volume, screen shake, data reset.
+// Settings: account (Google sign-in), text speed, auto speed, effects and music volume, screen shake, data reset.
 // Unslop: rows of plain labels with segmented options on a hairline grid, one accent for
 // the chosen option, nothing framed that does not need to be.
 import { PAL } from '../art/palette.js';
@@ -11,11 +11,12 @@ const ROWS = [
   { key: 'textSpeed', label: '텍스트 속도', hint: '대사가 한 글자씩 나오는 속도' },
   { key: 'autoSpeed', label: '자동 진행', hint: '다음 대사까지 기다리는 시간' },
   { key: 'volume', label: '효과음', hint: '타격, 드로우, 회복, 터치 소리' },
+  { key: 'music', label: '배경음', hint: '로비, 이야기, 전투 음악' },
   { key: 'shake', label: '화면 흔들림', hint: '연출의 흔들림과 번쩍임' },
 ];
 const X = 24;
 const TOP = 104;
-const ROW = 40;
+const ROW = 38;
 const OPT_W = 64;
 
 /**
@@ -51,7 +52,7 @@ export function settingsScene(game) {
         });
       });
       b.push(new Button({ x: ox, y: TOP + ROWS.length * ROW + 2, w: OPT_W * 2 + 4, h: 26, label: '초기화', size: 10, accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
-      b.push(new Button({ x: X - 4, y: H - 48, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
+      b.push(new Button({ x: W - 24 - 72, y: 14, w: 72, h: 24, label: '로비로', kind: 'text', onClick: () => this.director.go('lobby') }));
       if (this.confirm) {
         this.buttons = [
           new Button({ x: W / 2 - 104, y: 204, w: 100, h: 28, label: '취소', onClick: () => { this.confirm = false; this.build(); } }),

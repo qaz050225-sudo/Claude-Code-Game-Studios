@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createBattle, playCard, playUltimate, endTurn, runEnemyPhase, stepEnemy, drawCard,
-  heroHitDamage, enemyHitDamage, cardCost, addEnemy, aliveEnemies,
+  heroHitDamage, enemyHitDamage, cardCost, addEnemy, aliveEnemies, atkMult, takenMult,
 } from '../../../src/battle/engine.js';
 import { BATTLE_RULES } from '../../../src/data/statuses.js';
 import { buildEncounter, ENCOUNTERS, STARTER_SCROLLS } from '../../../src/data/encounters.js';
@@ -78,40 +78,27 @@ test('a card costing more than the current will cannot be played', () => {
   assert.equal(b.enemies[0].hp, 50);
 });
 
-test('strength, weak, vulnerable and focus change the hit', () => {
-  const b = battle();
-  const e = b.enemies[0];
-  const eff = { t: 'dmg', v: 8 };
-  b.hero.statuses.strength = 2;
-  assert.equal(heroHitDamage(b, eff, e), 10);
-  e.statuses.vulnerable = 1;
-  assert.equal(heroHitDamage(b, eff, e), Math.floor(10 * BATTLE_RULES.vulnerableMult));
-  b.hero.statuses.weak = 1;
-  assert.equal(heroHitDamage(b, eff, e), Math.floor(10 * BATTLE_RULES.weakMult * BATTLE_RULES.vulnerableMult));
-  delete b.hero.statuses.weak;
-  delete e.statuses.vulnerable;
-  assert.equal(heroHitDamage(b, eff, e, { focus: true }), 20);
-});
-
 test('being shaken lowers card damage by the penalty', () => {
   const b = battle();
   b.hero.sanity = BATTLE_RULES.sanityShaken - 1;
-  assert.equal(heroHitDamage(b, { t: 'dmg', v: 6 }, b.enemies[0]), 6 - BATTLE_RULES.shakenPowerPenalty);
+  b.hero.dazed = false;
+  assert.equal(heroHitDamage(b, { t: 'dmg', v: 60 }, b.enemies[0]), 60 - BATTLE_RULES.shakenPowerPenalty);
 });
 
 test('conditional bonus applies only when its condition holds', () => {
   const b = battle();
   const e = b.enemies[0];
-  const eff = { t: 'dmg', v: 10, if: 'targetBleeding', bonus: 5 };
+  const eff = { t: 'dmg', v: 10, if: 'targetDebuffed', bonus: 5 };
   assert.equal(heroHitDamage(b, eff, e), 10);
-  e.statuses.bleed = 1;
+  e.debuffs.push({ s: 'fear', stacks: 1, turns: 3 });
   assert.equal(heroHitDamage(b, eff, e), 15);
 });
 
 test('damage can scale with debuff kinds and lost health', () => {
   const b = battle();
   const e = b.enemies[0];
-  e.statuses.weak = 1; e.statuses.bleed = 2; e.statuses.guard = 3;
+  e.debuffs.push({ s: 'fear', stacks: 1, turns: 3 }, { s: 'regret', stacks: 0, turns: 3 });
+  e.statuses.guard = 3;
   assert.equal(heroHitDamage(b, { t: 'dmg', v: 0, scale: { debuffKinds: true, per: 8 } }, e), 16);
   b.hero.hp = 40;
   assert.equal(heroHitDamage(b, { t: 'dmg', v: 0, scale: { lostHpPct: 0.5 } }, e), 10);
@@ -137,14 +124,6 @@ test('enemy hits cost sanity and charge the soul gauge', () => {
   assert.equal(b.hero.soul, BATTLE_RULES.soulPerHit);
 });
 
-test('calm cancels one sanity loss', () => {
-  const b = battle({ enemies: [idle(50, [{ name: 'scare', san: 20 }])] });
-  b.hero.statuses.calm = 1;
-  endTurn(b);
-  runEnemyPhase(b);
-  assert.equal(b.hero.sanity, BATTLE_RULES.sanityMax);
-});
-
 test('sanity at zero causes panic: the next turn cannot play, then sanity recovers', () => {
   const b = battle({ enemies: [idle(50, [{ name: 'horror', san: 200 }])] });
   endTurn(b);
@@ -164,15 +143,6 @@ test('a stunned enemy loses its action', () => {
   runEnemyPhase(b);
   assert.equal(b.hero.hp, 60);
   assert.equal(b.enemies[0].statuses.stun, undefined);
-});
-
-test('a bleeding enemy takes damage when it acts and bleed decays each round', () => {
-  const b = battle();
-  b.enemies[0].statuses.bleed = 3;
-  endTurn(b);
-  runEnemyPhase(b);
-  assert.equal(b.enemies[0].hp, 47);
-  assert.equal(b.enemies[0].statuses.bleed, 2);
 });
 
 test('killing every enemy wins and each kill restores sanity', () => {
@@ -217,20 +187,6 @@ test('a companion acts at the end of each hero turn for its turns', () => {
   assert.equal(b.allies.length, 0);
 });
 
-test('haste lowers the next card cost by one', () => {
-  const b = battle({ skillDeck: deck(card('two', 2, [{ t: 'dmg', v: 1 }])) });
-  b.hero.statuses.haste = 1;
-  assert.equal(cardCost(b, b.piles.skill.hand[0].card), 1);
-  assert.ok(playCard(b, 'skill', 0, 0));
-  assert.equal(b.hero.statuses.haste, undefined);
-});
-
-test('enemy intent damage includes the hero being vulnerable', () => {
-  const b = battle();
-  b.hero.statuses.vulnerable = 1;
-  assert.equal(enemyHitDamage(b, b.enemies[0], { dmg: 8 }), 10);
-});
-
 test('enemies act one step at a time', () => {
   const b = battle({ enemies: [idle(50, [{ name: 'a', dmg: 1 }]), idle(50, [{ name: 'b', dmg: 1 }])] });
   endTurn(b);
@@ -269,4 +225,92 @@ test('the tutorial deck does not hold the companion card of its own fighter', ()
   const names = STARTER_SCROLLS.map((id) => getScroll(id).name);
   assert.ok(!names.includes('나모'));
   assert.equal(ENCOUNTERS['0-2'].hero, 'namo');
+});
+
+test('joy raises and regret lowers the damage a hit deals', () => {
+  const b = battle();
+  const e = b.enemies[0];
+  const eff = { t: 'dmg', v: 100 };
+  playCard(b, 'scroll', 0);
+  b.hero.buffs.joy = { stacks: 5, turns: 5 };
+  assert.equal(heroHitDamage(b, eff, e), 108);
+  b.hero.buffs = {};
+  b.hero.debuffs = [{ s: 'regret', stacks: 5, turns: 3 }];
+  assert.equal(heroHitDamage(b, eff, e), 90);
+});
+
+test('a dazed hero deals thirty percent less', () => {
+  const b = battle();
+  b.hero.dazed = true;
+  assert.equal(atkMult(b, b.hero), 1 + BATTLE_RULES.dazedAtk);
+  assert.equal(heroHitDamage(b, { t: 'dmg', v: 100 }, b.enemies[0]), 70);
+});
+
+test('sanity at seventy or less dazes the next turn', () => {
+  const b = battle({ enemies: [idle(500, [{ name: 'scare', san: 30 }])] });
+  endTurn(b);
+  runEnemyPhase(b);
+  assert.equal(b.hero.sanity, 70);
+  assert.equal(b.hero.dazed, true);
+});
+
+test('sanity at thirty or less brings a random manifestation on the next turn', () => {
+  const b = battle({ enemies: [idle(500, [{ name: 'horror', san: 70 }])] });
+  endTurn(b);
+  runEnemyPhase(b);
+  assert.ok(b.hero.manifest, 'manifested');
+});
+
+test('the hero being in despair manifest takes fifteen percent more from enemies', () => {
+  const b = battle();
+  b.hero.manifest = { s: 'despair', turns: 3 };
+  assert.ok(Math.abs(takenMult(b, b.hero) - 1.15) < 1e-9);
+  assert.equal(enemyHitDamage(b, b.enemies[0], { dmg: 100 }), 115);
+});
+
+test('a stunned hero spends the next card for nothing', () => {
+  const b = battle();
+  b.hero.statuses.stun = 1;
+  assert.ok(playCard(b, 'skill', 0, 0));
+  assert.equal(b.enemies[0].hp, 50);
+  assert.equal(b.hero.statuses.stun, undefined);
+});
+
+test('a human enemy whose sanity drops to seventy percent skips its next action, then refills', () => {
+  const man = { ...idle(500, [{ name: 'hit', dmg: 10 }]), human: true };
+  const b = battle({ enemies: [man], skillDeck: deck(card('taunt', 0, [{ t: 'mind', v: 15 }])) });
+  const e = b.enemies[0];
+  assert.equal(e.sanity, BATTLE_RULES.enemySanityMax);
+  playCard(b, 'skill', 0, 0);
+  assert.equal(e.sanity, 35);
+  assert.equal(e.broken, 1);
+  assert.equal(takenMult(b, e), 1 + BATTLE_RULES.enemyBrokenTaken);
+  endTurn(b); runEnemyPhase(b);
+  assert.equal(b.hero.hp, 60, 'stunned by its own fear');
+  endTurn(b); runEnemyPhase(b);
+  assert.equal(e.sanity, BATTLE_RULES.enemySanityMax);
+  assert.equal(e.broken, 0);
+  assert.equal(b.hero.hp, 50);
+});
+
+test('fomor have no sanity and ignore mind damage', () => {
+  const b = battle({ skillDeck: deck(card('taunt', 0, [{ t: 'mind', v: 15 }])) });
+  playCard(b, 'skill', 0, 0);
+  assert.equal(b.enemies[0].sanity, undefined);
+  assert.equal(b.enemies[0].broken, 0);
+});
+
+test('an enemy debuff on the hero lasts three hero turns', () => {
+  const b = battle({ enemies: [idle(500, [{ name: 'curse', status: { s: 'regret', v: 1, target: 'hero' } }, { name: 'wait' }, { name: 'wait' }, { name: 'wait' }])] });
+  endTurn(b); runEnemyPhase(b);
+  for (let t = 0; t < 3; t++) {
+    assert.equal(b.hero.debuffs.length, 1, `hero turn ${t + 1}`);
+    endTurn(b); runEnemyPhase(b);
+  }
+  assert.equal(b.hero.debuffs.length, 0);
+});
+
+test('the boss starts with its opening buffs on story difficulty', () => {
+  const b = createBattle(buildEncounter('1-15'));
+  assert.ok(b.enemies[0].buffs.joy, 'joy at start');
 });

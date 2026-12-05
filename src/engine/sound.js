@@ -4,8 +4,10 @@
 //
 //   sound.play('hit')          a game sound by name (SOUNDS below)
 //   sound.cue('쇠사슬 소리')     a story [SE] line: plays the matching foley, if any
-//   sound.ambience('아발론 …')  a story [BGM] line: crossfades to the matching bed ('정지' stops)
+//   sound.ambience('아발론 …')  a story [BGM] line: crossfades to the matching bed and music ('정지' stops)
+//   sound.music('battle')      background music by track id (src/engine/music.js); null fades it out
 import { createFoley, seRecipes } from './foley.js';
+import { createMusic, trackForBgm } from './music.js';
 
 /**
  * Each game sound: foley recipes with gain, pitch and delay (s).
@@ -60,13 +62,16 @@ export function bedFor(text) {
 /**
  * Creates the sound player.
  * @param {() => number} getVolume 0..1, read on every play so the setting applies at once
+ * @param {() => number} [getMusicVolume] 0..1 for the background music
  */
-export function createSound(getVolume) {
+export function createSound(getVolume, getMusicVolume = () => 0.5) {
   let ctx = null;
   let out = null;
   let foley = null;
   let bed = null;
   let wantBed = null;
+  let music = null;
+  let wantMusic = null;
   const recent = new Map();
 
   function unlock() {
@@ -79,6 +84,11 @@ export function createSound(getVolume) {
     out.connect(comp);
     comp.connect(ctx.destination);
     foley = createFoley(ctx, out);
+    // music has its own level, so it does not follow the effects volume
+    const comp2 = ctx.createDynamicsCompressor();
+    comp2.connect(ctx.destination);
+    music = createMusic(ctx, comp2, getMusicVolume);
+    if (wantMusic) music.play(wantMusic);
     if (wantBed) startBed(wantBed);
   }
   for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { passive: true });
@@ -157,6 +167,7 @@ export function createSound(getVolume) {
     },
     /** Sets the ambience from a [BGM] line; null or '정지' fades it out. */
     ambience(text) {
+      this.music(trackForBgm(text));
       const def = bedFor(text);
       if (bed && def && bed.def === def) return;
       wantBed = def;
@@ -165,5 +176,11 @@ export function createSound(getVolume) {
     },
     /** Fades the ambience out (leaving the story). */
     silence() { wantBed = null; if (ctx) stopBed(0.8); },
+    /** Plays a music track by id; null fades the music out. */
+    music(id) {
+      wantMusic = id;
+      if (!music) return;
+      if (id) music.play(id); else music.stop();
+    },
   };
 }

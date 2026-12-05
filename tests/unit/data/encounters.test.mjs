@@ -21,9 +21,11 @@ test('every encounter names enemies that exist and builds a 15 + 15 battle', () 
   }
 });
 
-test('stages three to six bring bleed, stun and fear-style threats in', () => {
+test('stages three to six bring disillusion, stun and erosion threats in', () => {
   const statuses = (id) => ENCOUNTERS[id].enemies.flatMap((e) => ENEMIES[e].pattern).map((a) => a.status && a.status.s);
-  assert.ok(statuses('0-3').includes('bleed'));
+  assert.ok(statuses('0-3').includes('disillusion'));
+  assert.ok(ENCOUNTERS['0-3'].enemies.every((e) => ENEMIES[e].human), 'gangs are human');
+  assert.ok(!ENEMIES.mud.human, 'fomor are not');
   assert.ok(statuses('0-4').includes('stun'));
   assert.ok(statuses('0-5').includes('erosion'));
 });

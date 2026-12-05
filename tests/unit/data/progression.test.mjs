@@ -64,7 +64,7 @@ test('set pieces fit only their owner; general gear fits its class', () => {
   s.roster.merlin = { awaken: 0 }; s.roster.rowena = { awaken: 0 };
   s.items.push('set_dusk_weapon', 'g_mage_weapon_3', 'g_knight_weapon_3');
   assert.equal(equipItem(s, 'protagonist', 'weapon', 'set_dusk_weapon'), true);
-  assert.equal(fighterProfile(s, 'protagonist').stats.atk, getCharacter('protagonist').stats.atk + 4);
+  assert.equal(fighterProfile(s, 'protagonist').stats.atk, getCharacter('protagonist').stats.atk + 40);
   assert.equal(equipItem(s, 'merlin', 'weapon', 'set_dusk_weapon'), false, 'another owner set');
   assert.equal(equipItem(s, 'merlin', 'weapon', 'g_knight_weapon_3'), false, 'wrong class');
   assert.equal(equipItem(s, 'merlin', 'weapon', 'g_mage_weapon_3'), true);
