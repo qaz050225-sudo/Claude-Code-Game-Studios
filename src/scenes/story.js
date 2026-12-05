@@ -1,18 +1,66 @@
-// Story: pick an act and stage. Stages come straight from the scenario file.
-// Unslop: a plain list on the left, the chosen stage on the right as type on calm space,
-// one primary action, hairlines instead of frames, sentence case.
+// Story: every stage as a node on one hand-drawn path, top to bottom, chapter after chapter.
+// Drag (or wheel, or arrow keys) scrolls the path; tapping a node shows it on the right.
+// Unslop: one amber accent for what is done and what is next, hairlines, sentence case.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
-import { Button, text, wrap, rule } from '../engine/draw.js';
+import { Button, text, wrap, rule, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
+import { chapterName, CHAPTERS } from '../story/chapters.js';
 
-const LIST_X = 24;
-const LIST_W = 232;
-const ROW_H = 34;
-/** Rows that fit between the header and the back button; the list scrolls past that. */
-const visibleRows = () => Math.max(3, Math.floor((H - 60 - 56) / ROW_H));
-/** Act subtitles shown beside the tabs. */
-const ACT_NAME = { 0: '범죄자의 도시', 1: '아발론으로' };
+/** Path layout: where the column sits and how far apart things are. */
+const PATH_X = 16;
+const VIEW_TOP = 50;
+const NODE_GAP = 58;
+const CHAPTER_GAP = 52;
+const NODE_R = 12;
+const BOSS_R = 16;
+const SWAY = 24;
+const TAP_SLOP = 6;
+
+const pathW = () => Math.max(220, Math.min(320, Math.round(W * 0.44)));
+const viewBottom = () => H - 6;
+
+/** Sideways offset of node i: a slow, uneven wobble like a line drawn by hand. */
+const wobble = (i) => Math.round(Math.sin(i * 1.7 + 0.4) * SWAY * 0.8 + Math.sin(i * 0.6) * SWAY * 0.3);
+
+/** Fills a pixel disc (no anti-aliasing) at integer centre. */
+function disc(ctx, cx, cy, r, color) {
+  ctx.fillStyle = color;
+  for (let y = -r; y <= r; y++) {
+    const w = Math.floor(Math.sqrt(r * r - y * y + r * 0.8));
+    ctx.fillRect(cx - w, cy + y, w * 2 + 1, 1);
+  }
+}
+
+/** Draws a pixel ring `thick` pixels wide. */
+function ring(ctx, cx, cy, r, color, thick = 2) {
+  ctx.fillStyle = color;
+  for (let y = -r; y <= r; y++) {
+    const outer = Math.floor(Math.sqrt(r * r - y * y + r * 0.8));
+    const ri = r - thick;
+    const inner = Math.abs(y) <= ri ? Math.floor(Math.sqrt(ri * ri - y * y + ri * 0.8)) : -1;
+    if (inner < 0) { ctx.fillRect(cx - outer, cy + y, outer * 2 + 1, 1); continue; }
+    ctx.fillRect(cx - outer, cy + y, outer - inner, 1);
+    ctx.fillRect(cx + inner + 1, cy + y, outer - inner, 1);
+  }
+}
+
+/**
+ * The wavy link between two nodes: a 2px line that sways a little, drawn as pixel steps.
+ * @param {number} seed keeps each link's sway its own
+ */
+function link(ctx, a, b, color, seed) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const steps = Math.max(2, Math.ceil(len / 2));
+  ctx.fillStyle = color;
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    const sway = Math.sin(t * Math.PI * 2 + seed) * 3 * Math.sin(t * Math.PI);
+    const x = Math.round(a.x + (b.x - a.x) * t + sway);
+    const y = Math.round(a.y + (b.y - a.y) * t);
+    ctx.fillRect(x - 1, y, 2, 2);
+  }
+}
 
 /**
  * @param {{save:object, stages:object[]}} game
@@ -21,125 +69,255 @@ export function storyScene(game) {
   return {
     buttons: [],
     selected: 0,
-    rows: [],
-    act: null,
+    scroll: 0,
+    vel: 0,
+    nodes: [],
+    heads: [],
+    contentH: 0,
     enter() {
-      const acts = [...new Set(game.stages.map((s) => s.act))];
-      this.acts = acts;
-      if (this.act === null || !acts.includes(this.act)) {
-        // open on the act holding the first stage not yet cleared
-        const next = game.stages.find((s) => !game.save.progress.cleared[s.id]) || game.stages[game.stages.length - 1];
-        this.act = next ? next.act : acts[0];
-      }
-      this.buildRows();
-    },
-    buildRows() {
-      // Build the act's list in story order, with a locked row for stages the script does not have yet.
-      const rows = [];
-      let prev = null;
-      for (const s of game.stages.filter((x) => x.act === this.act)) {
-        if (prev && prev.act === s.act && s.num > prev.num + 1) {
-          rows.push({ locked: true, label: `${s.act}막 ${prev.num + 1}–${s.num - 1}`, title: '대본 준비 중' });
-        }
-        rows.push({ stage: s, label: `${s.act}막 ${s.num}`, title: s.title });
-        prev = s;
-      }
-      this.rows = rows;
-      this.selected = Math.max(0, rows.findIndex((r) => r.stage && !game.save.progress.cleared[r.stage.id]));
-      this.scroll = 0;
-      this.clampScroll();
+      this.layoutPath();
+      const next = this.nodes.findIndex((n) => n.stage && !this.cleared(n));
+      this.selected = next >= 0 ? next : this.nodes.length - 1;
+      this.vel = 0;
+      this.centerOn(this.selected);
       this.build();
     },
-    layout() { if (this.rows.length) this.build(); },
-    /** Keeps the selected row inside the visible window. */
-    clampScroll() {
-      const vis = visibleRows();
-      const max = Math.max(0, this.rows.length - vis);
-      if (this.scroll == null) this.scroll = 0;
-      if (this.selected < this.scroll) this.scroll = this.selected;
-      if (this.selected >= this.scroll + vis) this.scroll = this.selected - vis + 1;
-      this.scroll = Math.max(0, Math.min(max, this.scroll));
+    layout() { this.layoutPath(); this.clamp(); this.build(); },
+    cleared(n) { return !!(n.stage && game.save.progress.cleared[n.stage.id]); },
+
+    /** Lays every chapter's nodes down one column, with a placeholder where the script has a gap. */
+    layoutPath() {
+      const cx = PATH_X + Math.round(pathW() / 2);
+      const nodes = [];
+      const heads = [];
+      let y = 0;
+      let i = 0;
+      const acts = [...new Set(game.stages.map((s) => s.act))];
+      for (const act of acts) {
+        y += nodes.length ? CHAPTER_GAP : 8;
+        heads.push({ act, y });
+        y += 32 + NODE_R + 20;
+        const list = game.stages.filter((s) => s.act === act);
+        let prev = null;
+        list.forEach((s, k) => {
+          if (prev && s.num > prev.num + 1) {
+            nodes.push({ gap: true, act, label: `${prev.num + 1}–${s.num - 1}`, x: cx + wobble(i), y, r: NODE_R - 2 });
+            i++; y += NODE_GAP;
+          }
+          const boss = s.hasBattle && k === list.length - 1 && act > 0;
+          nodes.push({ stage: s, act, x: cx + wobble(i), y, r: boss ? BOSS_R : (s.hasBattle ? NODE_R : NODE_R - 2), boss });
+          prev = s; i++; y += NODE_GAP;
+        });
+        y -= NODE_GAP - 2 * NODE_R;
+      }
+      this.cx = cx;
+      this.nodes = nodes;
+      this.heads = heads;
+      this.contentH = y + 40;
     },
+    viewH() { return viewBottom() - VIEW_TOP; },
+    maxScroll() { return Math.max(0, this.contentH - this.viewH()); },
+    clamp() { this.scroll = Math.max(0, Math.min(this.maxScroll(), this.scroll)); },
+    /** Screen y of a content y. */
+    sy(y) { return VIEW_TOP + 16 + y - Math.round(this.scroll); },
+    centerOn(i) {
+      const n = this.nodes[i];
+      if (!n) return;
+      this.scroll = n.y - this.viewH() / 2 + 16;
+      this.clamp();
+    },
+    /** Scrolls just enough to keep node i on screen. */
+    keepVisible(i) {
+      const n = this.nodes[i];
+      const top = this.sy(n.y) - n.r - 30;
+      const bottom = this.sy(n.y) + n.r + 30;
+      if (top < VIEW_TOP) this.scroll -= VIEW_TOP - top;
+      if (bottom > viewBottom()) this.scroll += bottom - viewBottom();
+      this.clamp();
+    },
+    select(i) {
+      if (!this.nodes[i] || this.nodes[i].gap) return;
+      this.selected = i;
+      this.keepVisible(i);
+      this.build();
+    },
+
     build() {
-      const vis = visibleRows();
-      this.scroll = Math.max(0, Math.min(Math.max(0, this.rows.length - vis), this.scroll || 0));
-      this.buttons = this.rows.map((r, i) => ({ r, i })).filter(({ i }) => i >= this.scroll && i < this.scroll + vis).map(({ r, i }) => new Button({
-        x: LIST_X, y: 60 + (i - this.scroll) * ROW_H, w: LIST_W, h: ROW_H - 4, label: r.title, sub: r.label, align: 'left',
-        size: 12, disabled: !!r.locked, selected: i === this.selected,
-        onClick: () => { this.selected = i; this.build(); },
-      }));
-      const r = this.rows[this.selected];
-      if (r && r.stage) {
-        const cleared = !!game.save.progress.cleared[r.stage.id];
-        this.buttons.push(new Button({ x: W - 24 - 152, y: H - 52, w: 152, h: 32, label: cleared ? '다시 보기' : '시작', kind: 'primary',
-          onClick: () => this.director.go('dialogue', { stageId: r.stage.id }) }));
+      const b = [];
+      const n = this.nodes[this.selected];
+      if (n && n.stage) {
+        b.push(new Button({ x: W - 24 - 152, y: H - 52, w: 152, h: 32, label: this.cleared(n) ? '다시 보기' : '시작', kind: 'primary',
+          onClick: () => this.director.go('dialogue', { stageId: n.stage.id }) }));
       }
-      // act tabs in the header
-      let tx = LIST_X + 64;
-      for (const a of this.acts) {
-        const on = a === this.act;
-        this.buttons.push(new Button({ x: tx, y: 14, w: 44, h: 22, label: `${a}막`, kind: 'text', size: 12, selected: on,
-          onClick: () => { if (!on) { this.act = a; this.buildRows(); } } }));
-        tx += 48;
-      }
-      this.tabEnd = tx;
-      this.buttons.push(new Button({ x: LIST_X - 4, y: H - 48, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
+      b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: '로비로', kind: 'text', onClick: () => this.director.go('lobby') }));
+      this.buttons = b;
     },
+
+    // pointer: drag scrolls, a press that hardly moved picks the node under it
+    press(p) { this.drag0 = { x: p.x, y: p.y, moved: 0, inPath: p.x < PATH_X + pathW() + 8 && p.y > VIEW_TOP }; this.vel = 0; },
+    drag(p, dx, dy) {
+      if (!this.drag0 || !this.drag0.inPath) return;
+      this.drag0.moved += Math.abs(dy) + Math.abs(dx);
+      this.scroll -= dy;
+      this.clamp();
+      this.vel = -dy * 60;
+    },
+    release(p) {
+      const d = this.drag0;
+      this.drag0 = null;
+      if (!d || !d.inPath) return;
+      if (d.moved > TAP_SLOP) return;
+      this.vel = 0;
+      const hit = this.nodes.findIndex((n) => !n.gap && Math.hypot(p.x - n.x, p.y - this.sy(n.y)) <= n.r + 8);
+      if (hit >= 0) this.select(hit);
+    },
+    update(dt) {
+      if (this.drag0 || Math.abs(this.vel) < 4) { if (!this.drag0) this.vel = 0; return; }
+      this.scroll += this.vel * dt;
+      this.vel *= Math.pow(0.04, dt);
+      const before = this.scroll;
+      this.clamp();
+      if (this.scroll !== before) this.vel = 0;
+    },
+    wheel(dy) { this.vel = 0; this.scroll += dy * 44; this.clamp(); },
+
     draw(ctx, t) {
       drawBackground(ctx, { raw: '가로등이 켜진 큰길', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.74)';
+      ctx.fillStyle = 'rgba(5,5,7,0.78)';
       ctx.fillRect(0, 0, W, H);
-      text(ctx, '스토리', LIST_X, 20, { size: 16, bold: true, color: PAL.ink });
-      text(ctx, ACT_NAME[this.act] || '', (this.tabEnd || LIST_X + 160) + 8, 24, { size: 10, color: PAL.inkDim });
-      rule(ctx, LIST_X, 46, W - LIST_X * 2);
+      text(ctx, '스토리', 24, 18, { size: 16, bold: true, color: PAL.ink });
+      const sel = this.nodes[this.selected];
+      if (sel) text(ctx, chapterName(sel.act), 24 + measure(ctx, '스토리', 16, true) + 12, 22, { size: 10, color: PAL.inkDim });
+      rule(ctx, 24, 44, W - 48);
+      this.drawPath(ctx, t);
+      this.drawDetail(ctx);
+    },
 
-      const r = this.rows[this.selected];
-      if (!r || !r.stage) return;
-      const s = r.stage;
-      const x = LIST_X + LIST_W + 32;
-      const tw = W - x - 24;
-      const cleared = !!game.save.progress.cleared[s.id];
-      text(ctx, `${r.label}스테이지`, x, 64, { size: 10, color: PAL.inkDim });
-      text(ctx, s.title, x, 80, { size: 16, bold: true, color: PAL.ink });
-      text(ctx, cleared ? '클리어' : '처음', W - 24, 66, { size: 10, color: cleared ? PAL.amber : PAL.inkFaint, align: 'right' });
-      const lines = s.commands.filter((c) => c.type === 'say' || c.type === 'narration').length;
-      text(ctx, `${s.hasBattle ? '이야기와 전투' : '이야기'} · 대사 ${lines}줄`, x, 106, { size: 10, color: PAL.inkDim });
-      rule(ctx, x, 124, 24, PAL.amber);
-      const teaser = (s.commands.find((c) => c.type === 'narration') || {}).text || '';
-      wrap(ctx, teaser, tw, 12).slice(0, 4).forEach((l, i) => text(ctx, l, x, 138 + i * 20, { color: PAL.ink, shadow: false }));
-      const who = [...new Set(s.commands.filter((c) => c.type === 'say' && c.name !== '???').map((c) => c.name))];
-      text(ctx, '등장', x, 230, { size: 10, color: PAL.inkFaint });
-      wrap(ctx, who.join(' · '), tw, 10).slice(0, 3).forEach((l, i) => text(ctx, l, x, 246 + i * 14, { size: 10, color: PAL.inkDim, shadow: false }));
-    },
-    drawOver(ctx) {
-      // small stepped arrows when the list runs past the window
-      const vis = visibleRows();
-      const arrow = (y, up) => { ctx.fillStyle = PAL.inkFaint; for (let k = 0; k < 4; k++) ctx.fillRect(LIST_X + LIST_W / 2 - k, y + (up ? k : 3 - k), k * 2 + 1, 1); };
-      if (this.scroll > 0) arrow(52, true);
-      if (this.scroll + vis < this.rows.length) arrow(60 + vis * ROW_H - 2, false);
-      this.rows.forEach((r, i) => {
-        const vis = visibleRows();
-        if (i < this.scroll || i >= this.scroll + vis) return;
-        if (r.stage && game.save.progress.cleared[r.stage.id]) text(ctx, '클리어', LIST_X + LIST_W - 10, 60 + (i - this.scroll) * ROW_H + 10, { size: 10, color: PAL.amber, align: 'right', shadow: false });
+    drawPath(ctx, t) {
+      const pw = pathW();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(PATH_X - 4, VIEW_TOP, pw + 8, this.viewH());
+      ctx.clip();
+      const next = this.nodes.findIndex((n) => n.stage && !this.cleared(n));
+      // links first, so nodes sit on top of them
+      for (let i = 1; i < this.nodes.length; i++) {
+        const a = this.nodes[i - 1];
+        const b = this.nodes[i];
+        const pa = { x: a.x, y: this.sy(a.y) + a.r - 1 };
+        const pb = { x: b.x, y: this.sy(b.y) - b.r + 1 };
+        if (pb.y < VIEW_TOP - 80 || pa.y > viewBottom() + 80) continue;
+        const done = this.cleared(a);
+        if (a.act !== b.act) {
+          // a chapter break: a dotted link that passes the chapter title
+          ctx.fillStyle = done ? PAL.amber : PAL.inkFaint;
+          for (let y = pa.y + 4; y < pb.y - 4; y += 6) ctx.fillRect(Math.round(pa.x + (pb.x - pa.x) * ((y - pa.y) / (pb.y - pa.y))) - 1, y, 2, 2);
+          continue;
+        }
+        link(ctx, pa, pb, done ? PAL.amber : PAL.inkFaint, i * 1.9);
+      }
+      for (const h of this.heads) {
+        const y = this.sy(h.y);
+        if (y < VIEW_TOP - 30 || y > viewBottom()) continue;
+        const name = chapterName(h.act);
+        const place = (CHAPTERS[h.act] && CHAPTERS[h.act].place) || '';
+        const w = Math.max(measure(ctx, name, 12, true), measure(ctx, place, 10)) + 20;
+        ctx.fillStyle = 'rgba(5,5,7,0.92)';
+        ctx.fillRect(this.cx - w / 2, y - 2, w, 32);
+        text(ctx, name, this.cx, y, { size: 12, bold: true, align: 'center', color: PAL.ink, shadow: false });
+        text(ctx, place, this.cx, y + 16, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
+      }
+      this.nodes.forEach((n, i) => {
+        const y = this.sy(n.y);
+        if (y < VIEW_TOP - 40 || y > viewBottom() + 40) return;
+        const done = this.cleared(n);
+        const isNext = i === next;
+        const r = n.r;
+        if (n.gap) {
+          ring(ctx, n.x, y, r, PAL.inkFaint, 1);
+          text(ctx, '…', n.x, y, { size: 10, align: 'center', baseline: 'middle', color: PAL.inkFaint, shadow: false });
+          text(ctx, '대본 준비 중', n.x + r + 8, y - 6, { size: 10, color: PAL.inkFaint, shadow: false });
+          return;
+        }
+        if (isNext) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+          ctx.globalAlpha = 0.25 + 0.35 * pulse;
+          ring(ctx, n.x, y, r + 4 + Math.round(pulse * 2), PAL.amber, 1);
+          ctx.globalAlpha = 1;
+        }
+        disc(ctx, n.x, y, r, PAL.void);
+        if (done) disc(ctx, n.x, y, r, n.boss ? PAL.blood : PAL.amber);
+        else ring(ctx, n.x, y, r, isNext ? PAL.amber : (n.boss ? PAL.blood : PAL.inkDim), 2);
+        if (n.boss) ring(ctx, n.x, y, r + 3, done ? PAL.blood : PAL.inkFaint, 1);
+        const numColor = done ? PAL.void : (isNext ? PAL.amberHi : PAL.inkDim);
+        text(ctx, String(n.stage.num), n.x, y + 1, { size: n.stage.num >= 10 ? 10 : 12, bold: true, align: 'center', baseline: 'middle', color: numColor, shadow: false });
+        if (i === this.selected) {
+          // corner brackets around the chosen node
+          ctx.fillStyle = PAL.amberHi;
+          const e = r + 6;
+          for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            ctx.fillRect(n.x + sx * e - (sx > 0 ? 3 : 0), y + sy * e - (sy > 0 ? 0 : 0), 4, 1);
+            ctx.fillRect(n.x + sx * e - (sx > 0 ? 0 : 0), y + sy * e - (sy > 0 ? 3 : 0), 1, 4);
+          }
+        }
+        // the title beside the node, on the side away from the path's centre line
+        const right = n.x <= this.cx;
+        const tx = right ? n.x + r + 10 : n.x - r - 10;
+        const col = i === this.selected ? PAL.ink : (done || isNext ? PAL.inkDim : PAL.inkFaint);
+        text(ctx, n.stage.title, tx, y - 6, { size: 10, align: right ? 'left' : 'right', color: col, shadow: false });
       });
+      ctx.restore();
+      // soft fades at the scroll edges
+      const fade = (y0, up) => {
+        const g = ctx.createLinearGradient(0, y0, 0, y0 + (up ? 18 : -18));
+        g.addColorStop(0, 'rgba(5,5,7,0.9)');
+        g.addColorStop(1, 'rgba(5,5,7,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(PATH_X - 4, up ? y0 : y0 - 18, pw + 8, 18);
+      };
+      if (this.scroll > 1) fade(VIEW_TOP, true);
+      if (this.scroll < this.maxScroll() - 1) fade(viewBottom(), false);
+      // a thin scroll bar
+      if (this.maxScroll() > 0) {
+        const vh = this.viewH();
+        const bh = Math.max(16, Math.round(vh * vh / this.contentH));
+        const by = VIEW_TOP + Math.round((vh - bh) * (this.scroll / this.maxScroll()));
+        ctx.fillStyle = PAL.line || PAL.inkFaint;
+        ctx.fillRect(PATH_X + pw + 6, VIEW_TOP, 1, vh);
+        ctx.fillStyle = PAL.inkDim;
+        ctx.fillRect(PATH_X + pw + 5, by, 3, bh);
+      }
     },
-    wheel(dy) {
-      this.scroll = (this.scroll || 0) + (dy > 0 ? 1 : -1);
-      this.build();
+
+    drawDetail(ctx) {
+      const n = this.nodes[this.selected];
+      if (!n || !n.stage) return;
+      const s = n.stage;
+      const x = PATH_X + pathW() + 28;
+      const tw = W - x - 24;
+      const cleared = this.cleared(n);
+      text(ctx, `${chapterName(s.act)} · ${s.num}`, x, 62, { size: 10, color: PAL.inkDim });
+      text(ctx, cleared ? '클리어' : '처음', W - 24, 62, { size: 10, color: cleared ? PAL.amber : PAL.inkFaint, align: 'right' });
+      text(ctx, s.title, x, 78, { size: 16, bold: true, color: PAL.ink });
+      const lines = s.commands.filter((c) => c.type === 'say' || c.type === 'narration').length;
+      text(ctx, `${n.boss ? '이야기와 보스전' : (s.hasBattle ? '이야기와 전투' : '이야기')} · 대사 ${lines}줄`, x, 104, { size: 10, color: PAL.inkDim });
+      rule(ctx, x, 122, 24, PAL.amber);
+      const teaser = (s.commands.find((c) => c.type === 'narration') || {}).text || '';
+      wrap(ctx, teaser, tw, 12).slice(0, 4).forEach((l, i) => text(ctx, l, x, 136 + i * 20, { color: PAL.ink, shadow: false }));
+      const who = [...new Set(s.commands.filter((c) => c.type === 'say' && c.name !== '???' && c.name !== '당신' && c.name !== '아서').map((c) => c.name))];
+      text(ctx, '등장', x, 228, { size: 10, color: PAL.inkFaint });
+      wrap(ctx, who.join(' · '), tw, 10).slice(0, 3).forEach((l, i) => text(ctx, l, x, 244 + i * 14, { size: 10, color: PAL.inkDim, shadow: false }));
     },
+
     key(e) {
       if (e.key === 'Escape') this.director.go('lobby');
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        const i = this.acts.indexOf(this.act) + (e.key === 'ArrowRight' ? 1 : -1);
-        if (this.acts[i] !== undefined) { this.act = this.acts[i]; this.buildRows(); }
-      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const dir = e.key === 'ArrowDown' ? 1 : -1;
         let i = this.selected;
-        do { i = (i + dir + this.rows.length) % this.rows.length; } while (this.rows[i].locked);
-        this.selected = i; this.clampScroll(); this.build();
+        do { i += dir; } while (this.nodes[i] && this.nodes[i].gap);
+        if (this.nodes[i]) this.select(i);
       }
-      if (e.key === 'Enter') { const r = this.rows[this.selected]; if (r.stage) this.director.go('dialogue', { stageId: r.stage.id }); }
+      if (e.key === 'Enter') { const n = this.nodes[this.selected]; if (n && n.stage) this.director.go('dialogue', { stageId: n.stage.id }); }
     },
   };
 }

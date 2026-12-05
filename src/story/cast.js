@@ -22,8 +22,14 @@ export const SUPPORTING = {
   '국밥집 주인': { title: '시장 국밥집', color: '#a8906a', silhouette: { height: 80, build: 1.15, hair: 'cap', coat: 'overalls', acc: 'none' } },
 };
 
+/** Speaker names for the player character: '당신' until Merlin names him, then '아서'. */
+export const HERO_NAMES = new Set(['당신', '아서']);
+
+/** True when a scenario speaker is the player character. */
+export const isHero = (name) => HERO_NAMES.has(name);
+
 /** Speakers never drawn on stage (first person, or a voice behind a door). */
-export const OFFSTAGE = new Set(['주인공', '???']);
+export const OFFSTAGE = new Set([...HERO_NAMES, '???']);
 
 /**
  * Finds how a speaker looks.

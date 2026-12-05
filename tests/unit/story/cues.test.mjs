@@ -28,7 +28,7 @@ test('every cue names an expression its portrait has', () => {
 });
 
 test('a cue is found by speaker and line text', () => {
-  assert.equal(cueFor('1-1', '주인공', '…감사합니다.'), 'sad');
+  assert.equal(cueFor('1-1', '당신', '…감사합니다.'), 'sad');
   assert.equal(cueFor('1-1', '가레스', '…감사합니다.'), null);
 });
 

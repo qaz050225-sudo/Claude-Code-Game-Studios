@@ -896,7 +896,7 @@ export function battleScene(game) {
       const accent = c.speaker === 'namo' ? '#6fb7d6' : PAL.amber;
       panel(ctx, x, y, w, h, { fill: 'rgba(10,9,13,0.92)' });
       ctx.fillStyle = accent; ctx.fillRect(x, y, 24, 1);
-      text(ctx, c.speaker === 'namo' ? '나모' : '주인공', x + 12, y + 5, { size: 10, bold: true, color: accent });
+      text(ctx, c.speaker === 'namo' ? '나모' : '당신', x + 12, y + 5, { size: 10, bold: true, color: accent });
       let left = Math.floor(c.t * 40);
       lines.forEach((ln, k) => {
         text(ctx, ln.slice(0, Math.max(0, left)), x + 12, y + 19 + k * 13, { size: 10, color: PAL.ink });

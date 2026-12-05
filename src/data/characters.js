@@ -28,7 +28,7 @@ export const CLASSES = {
 
 export const CHARACTERS = [
   {
-    id: 'protagonist', cls: 'adventurer', name: '주인공', title: '황혼의 신입', affiliation: '원탁 (전 황혼 제1단속팀)',
+    id: 'protagonist', cls: 'adventurer', name: '아서', title: '황혼의 신입', affiliation: '원탁 (전 황혼 제1단속팀)',
     rarity: 4, role: '균형 · 버팀', color: '#e8b46a', starter: true,
     bio: '정부 단속반 시험에 합격해 카멜롯으로 발령받은 신입. 조용하지만 할 말은 하고, 겁은 있지만 해야 할 땐 한다.',
     stats: { hp: 720, atk: 0, def: 0 },

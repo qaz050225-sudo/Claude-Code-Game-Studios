@@ -5,7 +5,7 @@
 /** @type {Record<string, {name:string, expressions:string[], base:string, tags:Record<string,string>, battle:Record<string,string>}>} */
 export const PORTRAITS = {
   protagonist: {
-    name: '주인공',
+    name: '아서',
     expressions: ['neutral', 'nervous', 'serious', 'surprised', 'sad', 'angry'],
     base: 'neutral',
     tags: { 긴장: 'nervous', 불안: 'nervous', 당황: 'nervous', 진지: 'serious', 결의: 'serious', 놀람: 'surprised', 충격: 'surprised', 슬픔: 'sad', 힘없음: 'sad', 시무룩: 'sad', 분노: 'angry' },
@@ -70,7 +70,7 @@ export const PORTRAITS = {
 };
 
 /** Speaker name in the scenario → portrait id. */
-export const PORTRAIT_BY_NAME = Object.fromEntries(Object.entries(PORTRAITS).map(([id, p]) => [p.name, id]));
+export const PORTRAIT_BY_NAME = { ...Object.fromEntries(Object.entries(PORTRAITS).map(([id, p]) => [p.name, id])), '당신': 'protagonist' };
 
 /** Tags that also fade the bust (a dying or drained character). */
 export const FADING_TAGS = new Set(['힘없음']);

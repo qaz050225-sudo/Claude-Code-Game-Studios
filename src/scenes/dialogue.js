@@ -15,7 +15,8 @@ import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { option } from '../engine/save.js';
 import { parseDirection, parseCg, parseBackground } from '../story/directions.js';
-import { castFor, OFFSTAGE } from '../story/cast.js';
+import { castFor, OFFSTAGE, isHero } from '../story/cast.js';
+import { stageLabel } from '../story/chapters.js';
 import { cueFor } from '../story/expression-cues.js';
 import { drawPortrait, expressionFor, PORTRAIT_BY_NAME, FADING_TAGS } from '../art/portraits.js';
 import { ENCOUNTERS } from '../data/encounters.js';
@@ -199,7 +200,7 @@ export function dialogueScene(game) {
             who.expr = c.expr; who.age = 0;
             if (who.pid) { who.face = expressionFor(who.pid, cue || c.expr, who.face); who.fade = FADING_TAGS.has(c.expr); }
           }
-          this.side = c.name === '주인공';
+          this.side = isHero(c.name);
           if (this.side) this.heroOn = true;
           if (this.side) this.heroFace = expressionFor('protagonist', cue || c.expr, this.heroFace);
           this.log.push({ name: c.name, expr: c.expr, text: c.text });
@@ -349,7 +350,7 @@ export function dialogueScene(game) {
     },
 
     drawCaptions(ctx) {
-      text(ctx, `${this.stage.act}막 ${this.stage.num}스테이지 · ${this.stage.title}`, 12, 10, { size: 10, color: PAL.inkDim });
+      text(ctx, stageLabel(this.stage), 12, 10, { size: 10, color: PAL.inkDim });
       this.captions.forEach((c, k) => {
         const a = Math.min(1, c.t * 1.5);
         text(ctx, c.text, W / 2, 40 + k * 16, { size: 10, align: 'center', color: PAL.inkDim, alpha: a });
@@ -431,7 +432,7 @@ export function dialogueScene(game) {
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, 116, 24, 2);
       text(ctx, '스테이지 클리어', W / 2, 128, { size: 16, bold: true, color: PAL.ink, align: 'center' });
-      text(ctx, `${this.stage.act}막 ${this.stage.num}스테이지 · ${this.stage.title}`, W / 2, 158, { size: 10, color: PAL.inkDim, align: 'center' });
+      text(ctx, stageLabel(this.stage), W / 2, 158, { size: 10, color: PAL.inkDim, align: 'center' });
       text(ctx, this.reward ? `첫 클리어 보상 · 잔향석 ${this.reward}` : '보상은 이미 받았어요', W / 2, 186, { color: PAL.amber, align: 'center' });
       if (this.reward && this.newCards && this.newCards.length) {
         text(ctx, `새 스크롤 · ${this.newCards.join(' · ')}`, W / 2, 206, { size: 10, color: '#6fa8d6', align: 'center' });

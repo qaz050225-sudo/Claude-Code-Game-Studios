@@ -11,6 +11,7 @@
 // No illustrations here (design/game-brief.md: busts are for dialogue only). Chrome stays
 // quiet: tinted neutrals, one amber accent, no glow, sentence case, a 4px grid.
 import { CLASSES } from '../data/characters.js';
+import { chapterName } from '../story/chapters.js';
 import { ownedCharacters, growthOf } from '../data/progression.js';
 import { PAL } from '../art/palette.js';
 import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
@@ -56,6 +57,13 @@ class TextRow {
   }
 }
 
+/** The chapter holding the first stage not cleared yet (the last chapter when all are). */
+function nextChapter(game) {
+  const st = game.stages || [];
+  const next = st.find((s) => !game.save.progress.cleared[s.id]) || st[st.length - 1];
+  return next ? chapterName(next.act) : '';
+}
+
 /**
  * @param {{save:object, persist:Function, stages?:object[]}} game shared save and its writer
  */
@@ -69,7 +77,7 @@ export function lobbyScene(game) {
       if (!this.street) this.street = createBattleStage({ time: 'dusk', raw: '카멜롯 거리 · 해 질 녘' });
       const cleared = Object.keys(game.save.progress.cleared || {}).length;
       this.buttons = [
-        new PrimaryAction({ x: LEFT, y: 156, w: 184, h: 32, label: cleared ? '스토리 이어하기' : '스토리 시작', sub: '0막 · 1막',
+        new PrimaryAction({ x: LEFT, y: 156, w: 184, h: 32, label: cleared ? '스토리 이어하기' : '스토리 시작', sub: nextChapter(game),
           onClick: () => this.director.go('story') }),
         ...MENU.map((m, i) => new TextRow({ x: LEFT + 12, y: 204 + i * 24, w: 160, h: 20, label: m.label, ready: !!m.ready,
           onClick: () => {

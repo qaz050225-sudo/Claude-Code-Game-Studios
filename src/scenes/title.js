@@ -24,7 +24,7 @@ export function titleScene() {
       rule(ctx, W / 2 - 12, 166, 24, PAL.amber);
       text(ctx, '황혼이 끝나지 않는 도시', W / 2, 178, { size: 12, color: PAL.inkDim, align: 'center' });
       if (Math.floor(t * 1.2) % 2 === 0) text(ctx, '눌러서 시작', W / 2, 282, { size: 10, color: PAL.inkDim, align: 'center' });
-      text(ctx, '0막 프로토타입', W - 12, H - 18, { size: 10, color: PAL.inkFaint, align: 'right', shadow: false });
+      text(ctx, '프로토타입', W - 12, H - 18, { size: 10, color: PAL.inkFaint, align: 'right', shadow: false });
     },
     click() { this.director.go('lobby'); },
     key(e) { if (e.key === 'Enter' || e.key === ' ') this.director.go('lobby'); },

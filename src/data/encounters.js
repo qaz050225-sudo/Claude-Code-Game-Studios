@@ -318,7 +318,7 @@ export const TUTORIAL_NAMO = {
   turn2: { speaker: 'namo', expr: 'smile', text: '턴마다 스킬 한 장, 스크롤 한 장씩 들어와요. 손패는 종류별로 다섯 장까지고요.' },
   sanity: { speaker: 'namo', expr: 'troubled', text: '겁먹으면 정신력이 깎여요. 70 이하면 힘이 빠지고, 50 밑이면 손이 떨리고, 30 이하면 뭔가 터져요. 조심해요.' },
   behind: { speaker: 'protagonist', expr: 'surprised', text: '나모 씨, 뒤에 한 명 더 있습니다.' },
-  behindReply: { speaker: 'namo', expr: 'surprised', text: '…땡큐예요. 등 뒤 맡기길 잘했네.' },
+  behindReply: { speaker: 'namo', expr: 'surprised', text: '…고마워요. 등 뒤 맡기길 잘했네요.' },
   kill: { speaker: 'namo', expr: 'smile', text: '하나 정리. 적을 쓰러뜨리면 정신력이 조금 돌아와요.' },
   ult: { speaker: 'namo', expr: 'laugh', text: '혼향 꽉 찼다. 손패 끝에 빨간 카드 생겼죠? 지금이에요.' },
 };

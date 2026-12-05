@@ -7,6 +7,8 @@ import { W, H } from './screen.js';
  * A scene is a plain object with any of:
  *   d.onEnter(name): optional hook run after every scene's enter (music follows it).
  *   enter(params), exit(), update(dt), draw(ctx, t), click(p), key(evt), wheel(dy), buttons: Button[]
+ *   press(p), drag(p, dx, dy), release(p): optional pointer hooks for scenes that scroll by dragging
+ *   (press and release only run for presses that did not land on a button).
  */
 /**
  * @param {object} screen
@@ -93,8 +95,11 @@ export function createDirector(screen, sound) {
   // the logical width follows the device; scenes that place things from it lay out again
   if (screen.onResize) screen.onResize(() => d.current && d.current.layout && d.current.layout());
 
+  let held = null; // the pointer press a scene is following, for drag scrolling
   screen.canvas.addEventListener('pointermove', (e) => {
     const p = screen.toLogical(e);
+    if (held && d.current === held.scene && held.scene.drag) held.scene.drag(p, p.x - held.x, p.y - held.y);
+    if (held) { held.x = p.x; held.y = p.y; }
     d.pointer = p;
     for (const b of (d.current && d.current.buttons) || []) b.hover = b.hit(p);
   });
@@ -104,8 +109,21 @@ export function createDirector(screen, sound) {
     const btn = (d.current.buttons || []).find((b) => b.hit(p));
     if (sound) sound.play(btn ? 'select' : 'touch');
     if (btn) { btn.onClick(); return; }
+    if (d.current.press) {
+      held = { scene: d.current, x: p.x, y: p.y };
+      d.current.press(p);
+      try { screen.canvas.setPointerCapture(e.pointerId); } catch (err) { /* not every browser captures */ }
+    }
     d.current.click && d.current.click(p);
   });
+  const letGo = (e) => {
+    if (!held) return;
+    const scene = held.scene;
+    held = null;
+    if (d.current === scene && scene.release) scene.release(screen.toLogical(e));
+  };
+  screen.canvas.addEventListener('pointerup', letGo);
+  screen.canvas.addEventListener('pointercancel', letGo);
   screen.canvas.addEventListener('wheel', (e) => {
     if (d.current && d.current.wheel) { d.current.wheel(Math.sign(e.deltaY)); e.preventDefault(); }
   }, { passive: false });
