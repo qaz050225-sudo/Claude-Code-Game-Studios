@@ -63,7 +63,7 @@ export function gachaScene(game, rnd = Math.random) {
       const now = Math.floor(this.t / STAGGER);
       if (now > before && now <= this.results.length) {
         const res = this.results[now - 1];
-        if (game.sound) game.sound.play(res.kind === 'character' ? 'win' : 'draw');
+        if (game.sound) game.sound.play(res.kind === 'character' ? 'reveal' : 'draw');
         if (now === this.results.length) this.build();
       }
     },

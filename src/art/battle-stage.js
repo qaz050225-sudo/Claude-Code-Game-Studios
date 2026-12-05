@@ -11,8 +11,8 @@ import { placeOf } from './places.js';
 export const HORIZON = 196;
 export const FLOOR_Y = 236;
 
-/** Battles happen outdoors; indoor places fall back to the street. */
-const OUTDOOR = new Set(['street', 'alley', 'market', 'lot']);
+/** Places a fight can stand in; other indoor places fall back to the street. */
+const OUTDOOR = new Set(['street', 'alley', 'market', 'lot', 'tunnel', 'workshop', 'tower']);
 
 const sway = (t) => Math.round(Math.sin(Math.floor(t * 4) / 4 * 0.35) * 6);
 

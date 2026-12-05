@@ -59,6 +59,7 @@ export function dialogueScene(game) {
   const scene = {
     buttons: [],
 
+    exit() { if (game.sound && game.sound.silence) game.sound.silence(); },
     enter({ stageId, at = 0 }) {
       this.stage = game.stages.find((s) => s.id === stageId) || game.stages[0];
       Object.assign(this, {
@@ -150,11 +151,16 @@ export function dialogueScene(game) {
           return true;
         }
         case 'bgm':
-          this.bgm = { text: c.text, t: silent ? 0 : 4 };
+          // the bed is heard, not read: no caption for music
+          if (game.sound) game.sound.ambience(c.text);
           return false;
-        case 'se':
-          if (!silent) this.captions.push({ text: c.text, t: 2.8 });
+        case 'se': {
+          if (silent) return false;
+          // a sound we can make is played; one we cannot is captioned instead
+          const played = game.sound ? game.sound.cue(c.text) : false;
+          if (!played) this.captions.push({ text: c.text, t: 2.8 });
           return false;
+        }
         case 'direction': {
           const d = parseDirection(c.text);
           if (silent) return false;
@@ -276,7 +282,6 @@ export function dialogueScene(game) {
         if (this.blackHold > 0) this.blackHold -= dt;
         else this.black = this.black < this.blackTarget ? Math.min(this.blackTarget, this.black + step) : Math.max(this.blackTarget, this.black - step);
       }
-      if (this.bgm && this.bgm.t > 0) this.bgm.t -= dt;
       this.captions.forEach((c) => { c.t -= dt; });
       this.captions = this.captions.filter((c) => c.t > 0);
       if (this.banner) { this.banner.t -= dt; if (this.banner.t <= 0) this.banner = null; }
@@ -343,10 +348,6 @@ export function dialogueScene(game) {
 
     drawCaptions(ctx) {
       text(ctx, `${this.stage.act}막 ${this.stage.num}스테이지 · ${this.stage.title}`, 12, 10, { size: 10, color: PAL.inkDim });
-      if (this.bgm && this.bgm.t > 0) {
-        const a = Math.min(1, this.bgm.t);
-        text(ctx, this.bgm.text, 12, 26, { size: 10, color: PAL.amber, alpha: a });
-      }
       this.captions.forEach((c, k) => {
         const a = Math.min(1, c.t * 1.5);
         text(ctx, c.text, W / 2, 40 + k * 16, { size: 10, align: 'center', color: PAL.inkDim, alpha: a });

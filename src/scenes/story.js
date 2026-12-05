@@ -8,7 +8,9 @@ import { W, H } from '../engine/screen.js';
 
 const LIST_X = 24;
 const LIST_W = 232;
-const ROW_H = 36;
+const ROW_H = 34;
+/** Act subtitles shown beside the tabs. */
+const ACT_NAME = { 0: '범죄자의 도시', 1: '아발론으로' };
 
 /**
  * @param {{save:object, stages:object[]}} game
@@ -18,11 +20,22 @@ export function storyScene(game) {
     buttons: [],
     selected: 0,
     rows: [],
+    act: null,
     enter() {
-      // Build the list in story order, with a locked row for stages the script does not have yet.
+      const acts = [...new Set(game.stages.map((s) => s.act))];
+      this.acts = acts;
+      if (this.act === null || !acts.includes(this.act)) {
+        // open on the act holding the first stage not yet cleared
+        const next = game.stages.find((s) => !game.save.progress.cleared[s.id]) || game.stages[game.stages.length - 1];
+        this.act = next ? next.act : acts[0];
+      }
+      this.buildRows();
+    },
+    buildRows() {
+      // Build the act's list in story order, with a locked row for stages the script does not have yet.
       const rows = [];
       let prev = null;
-      for (const s of game.stages) {
+      for (const s of game.stages.filter((x) => x.act === this.act)) {
         if (prev && prev.act === s.act && s.num > prev.num + 1) {
           rows.push({ locked: true, label: `${s.act}막 ${prev.num + 1}–${s.num - 1}`, title: '대본 준비 중' });
         }
@@ -46,6 +59,15 @@ export function storyScene(game) {
         this.buttons.push(new Button({ x: W - 24 - 152, y: H - 52, w: 152, h: 32, label: cleared ? '다시 보기' : '시작', kind: 'primary',
           onClick: () => this.director.go('dialogue', { stageId: r.stage.id }) }));
       }
+      // act tabs in the header
+      let tx = LIST_X + 64;
+      for (const a of this.acts) {
+        const on = a === this.act;
+        this.buttons.push(new Button({ x: tx, y: 14, w: 44, h: 22, label: `${a}막`, kind: 'text', size: 12, selected: on,
+          onClick: () => { if (!on) { this.act = a; this.buildRows(); } } }));
+        tx += 48;
+      }
+      this.tabEnd = tx;
       this.buttons.push(new Button({ x: LIST_X - 4, y: H - 48, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
     },
     draw(ctx, t) {
@@ -53,7 +75,7 @@ export function storyScene(game) {
       ctx.fillStyle = 'rgba(5,5,7,0.74)';
       ctx.fillRect(0, 0, W, H);
       text(ctx, '스토리', LIST_X, 20, { size: 16, bold: true, color: PAL.ink });
-      text(ctx, '0막 · 범죄자의 도시', LIST_X + 64, 24, { size: 10, color: PAL.inkDim });
+      text(ctx, ACT_NAME[this.act] || '', (this.tabEnd || LIST_X + 160) + 8, 24, { size: 10, color: PAL.inkDim });
       rule(ctx, LIST_X, 46, W - LIST_X * 2);
 
       const r = this.rows[this.selected];
@@ -81,6 +103,10 @@ export function storyScene(game) {
     },
     key(e) {
       if (e.key === 'Escape') this.director.go('lobby');
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const i = this.acts.indexOf(this.act) + (e.key === 'ArrowRight' ? 1 : -1);
+        if (this.acts[i] !== undefined) { this.act = this.acts[i]; this.buildRows(); }
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const dir = e.key === 'ArrowDown' ? 1 : -1;
         let i = this.selected;

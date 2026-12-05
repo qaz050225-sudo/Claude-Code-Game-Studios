@@ -108,10 +108,13 @@ export function battleScene(game) {
   const scene = {
     buttons: [],
 
+    exit() { if (game.sound && game.sound.silence) game.sound.silence(); },
     /**
      * @param {{stageId:string, resumeAt?:number, bg?:object, heroId?:string}} params
      */
     enter({ stageId, resumeAt = 0, bg, heroId }) {
+      // a low, uneasy bed under every fight (no melody: the cards and blows carry the rhythm)
+      if (game.sound && game.sound.ambience) game.sound.ambience('긴장감');
       this.stageId = ENCOUNTERS[stageId] ? stageId : '0-2';
       this.enc = ENCOUNTERS[this.stageId];
       // Without a resume point (opened directly), come back right after the stage's battle command.

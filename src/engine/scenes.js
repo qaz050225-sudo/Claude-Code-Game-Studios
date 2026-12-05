@@ -5,7 +5,7 @@ import { W, H } from './screen.js';
 
 /**
  * A scene is a plain object with any of:
- *   enter(params), update(dt), draw(ctx, t), click(p), key(evt), wheel(dy), buttons: Button[]
+ *   enter(params), exit(), update(dt), draw(ctx, t), click(p), key(evt), wheel(dy), buttons: Button[]
  */
 /**
  * @param {object} screen
@@ -24,6 +24,7 @@ export function createDirector(screen, sound) {
   /** Switches scenes with a short fade (instant when `instant`). */
   d.go = (name, params = {}, instant = false) => {
     if (instant || !d.current) {
+      if (d.current && d.current.exit) d.current.exit();
       d.name = name;
       d.current = scenes[name];
       d.current.enter && d.current.enter(params);
@@ -47,6 +48,7 @@ export function createDirector(screen, sound) {
         d.fade = 1;
         const { name, params } = d.pending;
         d.pending = null;
+        if (d.current && d.current.exit) d.current.exit();
         d.name = name;
         d.current = scenes[name];
         d.current.enter && d.current.enter(params);

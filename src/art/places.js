@@ -403,6 +403,149 @@ function basement(sc, T, R) {
   return { dust: true };
 }
 
+/**
+ * Lets an indoor painter drawn for one horizon serve another (battles stand on a higher floor).
+ * Every y is remapped piecewise: the wall [0, from] onto [0, to], the floor [from, H] onto [to, H].
+ * @returns {object} a scene with the same plane()/lamp() calls
+ */
+function reflow(sc, from, to) {
+  if (from === to) return sc;
+  const Y = (y) => (y <= from ? y * to / from : to + (y - from) * (H - to) / (H - from));
+  const S = (y, h) => Y(y + h) - Y(y);
+  const wrap = (p) => ({
+    rect: (x, y, w, h, ...a) => p.rect(x, Math.round(Y(y)), w, Math.max(1, Math.round(S(y, h))), ...a),
+    ellipse: (cx, cy, rx, ry, ...a) => p.ellipse(cx, Math.round(Y(cy)), rx, Math.max(1, Math.round(ry * (cy <= from ? to / from : (H - to) / (H - from)))), ...a),
+    emitRect: (x, y, w, h, c) => p.emitRect(x, Math.round(Y(y)), w, Math.max(1, Math.round(S(y, h))), c),
+  });
+  return {
+    plane: (id, o) => wrap(sc.plane(id, o)),
+    lamp: (l) => sc.lamp({ ...l, y: Math.round(Y(l.y)) }),
+  };
+}
+
+/** 아발론 갱도: a dug tunnel with timber props, a rail track, glowing fungus and one hanging lamp. */
+function tunnel(scene, T, R, o = {}) {
+  const hz = 240;
+  const sc = reflow(scene, hz, o.front ? o.horizon : hz);
+  const back = sc.plane('wall', { ambient: 0.04, haze: 0.2 });
+  back.rect(0, 0, PW, hz, 'stone', (x, y) => (((x * 7 + y * 13) % 23) < 2 ? -2 : (((x + y * 3) % 11) < 1 ? 1 : 0)));
+  // the tunnel mouth going on into the dark
+  back.ellipse(CX, 150, 120, 110, 'stone', -5);
+  back.rect(CX - 120, 150, 240, hz - 150, 'stone', -5);
+  back.ellipse(CX, 160, 70, 70, 'far', -2);
+  back.rect(CX - 70, 160, 140, hz - 160, 'far', -2);
+  // timber frames
+  for (const fx of [CX - 330, CX - 150, CX + 150, CX + 330]) {
+    back.rect(fx - 10, 40, 14, hz - 40, 'wood', 0);
+    back.rect(fx + 4, 40, 3, hz - 40, 'wood', -2);
+  }
+  back.rect(CX - 360, 34, 240, 12, 'wood', 0);
+  back.rect(CX + 120, 34, 240, 12, 'wood', 0);
+  // erosion: veins of sickly green light in the rock
+  for (let k = 0; k < 9; k++) {
+    let x = Math.floor(R() * PW); let y = 30 + Math.floor(R() * 160);
+    for (let n = 0; n < 14; n++) { back.emitRect(x, y, 2, 2, n % 3 ? '#3f6a4a' : '#6fbf7a'); x += Math.floor(R() * 5) - 2; y += 2; }
+  }
+  const fl = sc.plane('floor');
+  fl.rect(0, hz, PW, H - hz, 'stone', (x, y) => (((x * 3 + y * 7) % 17) < 2 ? -2 : 0), { floor: true, ny: -1 });
+  // rails into the mouth
+  for (let y = hz + 4; y < H; y += 10) fl.rect(CX - 60 - (y - hz) * 0.6, y, 120 + (y - hz) * 1.2, 3, 'wood', -1);
+  fl.rect(CX - 40, hz, 3, H - hz, 'metal', 1); fl.rect(CX + 37, hz, 3, H - hz, 'metal', 1);
+  // fungus clumps at the foot of the walls
+  for (const [x, y] of [[CX - 290, hz + 6], [CX + 260, hz + 10], [CX - 120, hz + 4]]) {
+    for (let k = 0; k < 6; k++) fl.emitRect(x + k * 4, y - (k % 3) * 2, 3, 3, k % 2 ? '#5aa070' : '#8fe0a0');
+    sc.lamp({ x: x + 12, y, r: 90, power: 0.4, color: '#5fd08a', plane: 'floor', down: 1 });
+    sc.lamp({ x: x + 12, y, r: 70, power: 0.25, color: '#5fd08a', plane: 'wall', down: 1 });
+  }
+  // the one hanging lamp
+  const fore = sc.plane('fore');
+  fore.rect(CX + 190, 0, 2, 70, 'metal', -1);
+  fore.rect(CX + 184, 70, 14, 12, 'metal', 0);
+  fore.emitRect(CX + 187, 73, 8, 7, T.lamp || '#ffb45a');
+  for (const id of ['wall', 'floor', 'fore']) sc.lamp({ x: CX + 191, y: 78, r: 180, power: 0.8, color: '#ff9a48', plane: id, flicker: true, down: 1.3, squash: 1.6 });
+  if (o.front) front(scene);
+  return { dust: true };
+}
+
+/** 카이어웬트 정비창: a high workshop of iron girders, gears, a half-built machine and furnace light. */
+function workshop(scene, T, R, o = {}) {
+  const hz = 250;
+  const sc = reflow(scene, hz, o.front ? o.horizon : hz);
+  const wall = sc.plane('wall', { ambient: 0.07, haze: 0.15 });
+  wall.rect(0, 0, PW, hz, 'brick', (x, y) => { const row = Math.floor(y / 6); return (y % 6 === 0 || (x + (row % 2 ? 6 : 0)) % 12 === 0) ? -2 : 0; });
+  // tall windows with the city's smoke behind
+  for (const wx of [CX - 300, CX - 120, CX + 60, CX + 240]) {
+    wall.rect(wx, 30, 60, 120, 'glass', 0);
+    for (let k = 1; k < 4; k++) wall.rect(wx + k * 15, 30, 2, 120, 'metal', -1);
+    wall.rect(wx, 88, 60, 2, 'metal', -1);
+    wall.emitRect(wx + 4, 34, 52, 24, '#2a2024');
+  }
+  // girders
+  wall.rect(0, 160, PW, 10, 'metal', 1);
+  for (let x = 0; x < PW; x += 40) wall.rect(x, 170, 3, 20, 'metal', -1);
+  // big gears on the wall
+  for (const [gx, gy, r] of [[CX - 230, 205, 34], [CX - 180, 220, 20], [CX + 300, 200, 40]]) {
+    wall.ellipse(gx, gy, r, r, 'metal', 1);
+    wall.ellipse(gx, gy, r - 8, r - 8, 'metal', -1);
+    wall.ellipse(gx, gy, 5, 5, 'metal', 2);
+    for (let a = 0; a < 8; a++) wall.rect(gx + Math.round(Math.cos(a * Math.PI / 4) * r) - 3, gy + Math.round(Math.sin(a * Math.PI / 4) * r) - 3, 6, 6, 'metal', 0);
+  }
+  const fl = sc.plane('floor');
+  fl.rect(0, hz, PW, H - hz, 'metal', (x, y) => ((x % 32 === 0 || (y - hz) % 16 === 0) ? -2 : ((x * y) % 29 === 0 ? 1 : 0)), { floor: true, ny: -1 });
+  // the half-built machine on its stand
+  const fore = sc.plane('fore');
+  fore.rect(CX - 70, 200, 140, 50, 'metal', 0);
+  fore.rect(CX - 50, 170, 100, 30, 'metal', 1);
+  fore.rect(CX - 20, 140, 40, 30, 'metal', 0);
+  fore.emitRect(CX - 8, 150, 16, 6, '#6fa8d6');
+  fore.rect(CX - 90, 250, 180, 8, 'wood', -1);
+  // furnace on the left: the warm key light
+  fore.rect(CX - 380, 180, 70, 80, 'brick', -1);
+  fore.emitRect(CX - 368, 206, 46, 30, '#ff7a2a');
+  for (const id of ['wall', 'floor', 'fore']) sc.lamp({ x: CX - 345, y: 220, r: 190, power: 0.85, color: '#ff7a30', plane: id, flicker: true, down: 1.1 });
+  sc.lamp({ x: CX, y: 150, r: 70, power: 0.5, color: '#6fa8d6', plane: 'fore' });
+  if (o.front) front(scene);
+  return { steam: true, smokeY: [40, 150] };
+}
+
+/** 카사르 탑 기록실: tall shelves of ledgers, a marble floor, a stained window and a reading lamp. */
+function tower(scene, T, R, o = {}) {
+  const hz = 255;
+  const sc = reflow(scene, hz, o.front ? o.horizon : hz);
+  const wall = sc.plane('wall', { ambient: 0.06, haze: 0.1 });
+  wall.rect(0, 0, PW, hz, 'plaster', (x, y) => ((x % 60 === 0) ? -2 : 0));
+  // shelves to the ceiling
+  for (const sx of [CX - 420, CX - 300, CX + 180, CX + 300]) {
+    wall.rect(sx, 10, 110, hz - 10, 'wood', -2);
+    for (let sy = 24; sy < hz - 10; sy += 30) {
+      wall.rect(sx, sy + 24, 110, 4, 'wood', 1);
+      for (let x = sx + 4; x < sx + 104; x += 7) wall.rect(x, sy + 4 + Math.floor(R() * 6), 6, 20, ['leather', 'cloth', 'paper', 'green'][Math.floor(R() * 4)], 0);
+    }
+  }
+  // the stained window in the middle
+  wall.ellipse(CX, 70, 50, 50, 'stone', -1);
+  wall.rect(CX - 50, 70, 100, 110, 'stone', -1);
+  const pane = ['#3a5a8a', '#8a3a3a', '#c8a050', '#3a6a4a'];
+  for (let y = 30; y < 176; y += 12) for (let x = CX - 44; x < CX + 44; x += 12) {
+    const dx = x + 6 - CX; const dy = y + 6 - 70;
+    if (y < 70 && dx * dx + dy * dy > 44 * 44) continue;
+    wall.emitRect(x + 1, y + 1, 10, 10, pane[(Math.floor(x / 12) + Math.floor(y / 12)) % 4]);
+  }
+  const fl = sc.plane('floor');
+  fl.rect(0, hz, PW, H - hz, 'slate', (x, y) => (((Math.floor(x / 20) + Math.floor((y - hz) / 10)) % 2) ? 1 : -1), { floor: true, ny: -1 });
+  // reading desk and lamp
+  const fore = sc.plane('fore');
+  fore.rect(CX - 110, 262, 220, 10, 'wood', 1);
+  fore.rect(CX - 100, 272, 10, 40, 'wood', -1); fore.rect(CX + 90, 272, 10, 40, 'wood', -1);
+  for (let k = 0; k < 5; k++) fore.rect(CX - 80 + k * 22, 254 - k % 2 * 3, 18, 8, 'paper', 1);
+  fore.rect(CX + 60, 236, 4, 26, 'metal', 0);
+  fore.rect(CX + 52, 228, 20, 8, 'metal', 1);
+  fore.emitRect(CX + 56, 234, 12, 3, '#ffd894');
+  for (const id of ['wall', 'floor', 'fore']) sc.lamp({ x: CX + 62, y: 236, r: 220, power: 0.75, color: '#ffc070', plane: id, down: 1.4, squash: 1.8 });
+  if (o.front) front(scene);
+  return { dust: true };
+}
+
 /** Dark posts and chains at the screen edges, the nearest plane (battle and lobby). */
 function front(sc) {
   const f = sc.plane('front', { par: 1.2, ambient: 0.04 });
@@ -415,11 +558,11 @@ function front(sc) {
 
 /** Which painter a [배경] line uses, by keyword, first match wins. */
 const PLACES = [
-  ['검은 화면', 'black'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
+  ['검은 화면', 'black'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
   ['사무실 문', 'door'], ['사무실', 'office'], ['본거지', 'basement'], ['지하', 'basement'],
   ['시장', 'market'], ['공터', 'lot'], ['골목', 'alley'], ['큰길', 'street'], ['거리', 'street'],
 ];
-const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley };
+const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower };
 
 /** The painter id for a background. */
 export function placeOf(bg) {

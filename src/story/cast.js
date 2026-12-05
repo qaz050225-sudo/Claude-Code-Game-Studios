@@ -18,6 +18,8 @@ export const SUPPORTING = {
   '도망친 노예': { title: '계약이 끝난 노예', color: '#8a8070', silhouette: { height: 80, build: 0.85, hair: 'messy', coat: 'rags', acc: 'none' } },
   '용병': { title: '카이어웬트 용병단', color: '#9a5a3a', silhouette: { height: 94, build: 1.35, hair: 'short', coat: 'armor', acc: 'sword' } },
   '주정뱅이': { title: '술집 손님', color: '#8a7a68', silhouette: { height: 82, build: 1.2, hair: 'bald', coat: 'vest', acc: 'cup' } },
+  '선도대 조장': { title: '카얼리온 선도대 조장', color: '#b0603a', silhouette: { height: 92, build: 1.25, hair: 'short', coat: 'armor', acc: 'baton' } },
+  '가면 쓴 남자': { title: '???', color: '#d8d0e0', silhouette: { height: 90, build: 0.95, hair: 'hood', coat: 'longcoat', acc: 'shortsword' } },
   '국밥집 주인': { title: '시장 국밥집', color: '#a8906a', silhouette: { height: 80, build: 1.15, hair: 'cap', coat: 'overalls', acc: 'none' } },
 };
 

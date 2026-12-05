@@ -21,8 +21,8 @@ const self = (s, v) => st(s, v, 'self');
  */
 export const DIFFICULTY = {
   0: { hp: 1.15, dmg: 1.1 },
-  1: { hp: 1.7, dmg: 1.4 },
-  2: { hp: 2.2, dmg: 1.7 },
+  1: { hp: 2.0, dmg: 1.8 },
+  2: { hp: 2.6, dmg: 2.2 },
 };
 
 /** An enemy with its act's difficulty applied. Tutorials (noDeath) stay as written. */
@@ -163,6 +163,92 @@ export const ENEMIES = {
       { name: '내려베기', dmg: 13, status: { s: 'bleed', v: 2, target: 'hero' } },
     ],
   },
+  // 1-2 · the first descent: Fomor in the Avalon gate tunnel
+  slime: {
+    name: '갱도 슬라임', title: '아발론의 포모르', hp: 26, color: '#5f8a6a',
+    silhouette: { height: 46, build: 1.7, hair: 'bald', coat: 'cloak', acc: 'none' },
+    pattern: [
+      { name: '스며들기', dmg: 4, status: { s: 'erosion', v: 1, target: 'hero' } },
+      { name: '부풀기', guard: 8 },
+      { name: '덮치기', dmg: 8, san: 4 },
+    ],
+  },
+  crawler: {
+    name: '천장 벌레', title: '아발론의 포모르', hp: 18, color: '#6a6a4a',
+    silhouette: { height: 40, build: 1.5, hair: 'spiky', coat: 'rags', acc: 'none' },
+    pattern: [
+      { name: '떨어지기', dmg: 6, san: 4 },
+      { name: '다리 긁는 소리', san: 8 },
+      { name: '물기', dmg: 3, hits: 2, status: { s: 'bleed', v: 1, target: 'hero' } },
+    ],
+  },
+  // 1-3 · the Caerleon vanguard camp
+  vanChief: {
+    name: '선도대 조장', title: '카얼리온 선도대 조장', hp: 44, ...pick('선도대 조장'),
+    pattern: [
+      { name: '채찍', dmg: 5, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '앞으로 가라', san: 10, status: { s: 'strength', v: 1, target: 'self' } },
+      { name: '방패 들기', guard: 10 },
+      { name: '내리치기', dmg: 11 },
+    ],
+  },
+  vanA: {
+    name: '선도대원', title: '카얼리온 선도대', hp: 22, color: '#9a5636',
+    silhouette: { height: 88, build: 1.1, hair: 'cap', coat: 'armor', acc: 'sword' },
+    pattern: [
+      { name: '찌르기', dmg: 6 },
+      { name: '어깨로 밀기', dmg: 3, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '버티기', guard: 6 },
+    ],
+  },
+  vanB: {
+    name: '선도대 석궁수', title: '카얼리온 선도대', hp: 16, color: '#8a4c30',
+    silhouette: { height: 84, build: 0.95, hair: 'hood', coat: 'vest', acc: 'none' },
+    pattern: [
+      { name: '석궁', dmg: 7 },
+      { name: '조준', status: { s: 'vulnerable', v: 1, target: 'hero' }, san: 4 },
+    ],
+  },
+  // 1-4 · Rowena's tampered prototype and the ceiling turrets
+  proto: {
+    name: '폭주한 3호', title: '카이어웬트 시제품', hp: 70, color: '#6fa8d6',
+    silhouette: { height: 96, build: 1.5, hair: 'bald', coat: 'armor', acc: 'none' },
+    pattern: [
+      { name: '여섯 다리 짓밟기', dmg: 9 },
+      { name: '증기 분사', dmg: 4, status: { s: 'weak', v: 1, target: 'hero' } },
+      { name: '장갑 닫기', guard: 12 },
+      { name: '과열', status: { s: 'strength', v: 2, target: 'self' }, san: 6 },
+      { name: '들이받기', dmg: 13, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+  },
+  turret: {
+    name: '천장 포탑', title: '카이어웬트 정비창', hp: 14, color: '#7a8a9a',
+    silhouette: { height: 44, build: 1.1, hair: 'cap', coat: 'armor', acc: 'none' },
+    pattern: [
+      { name: '연사', dmg: 2, hits: 2 },
+      { name: '재장전', guard: 4 },
+    ],
+  },
+  // 1-5 · masked arsonists in the Kasar tower archive
+  maskA: {
+    name: '가면 쓴 하수인', title: '???', hp: 34, color: '#b8b0c0',
+    silhouette: { height: 86, build: 1.0, hair: 'hood', coat: 'longcoat', acc: 'shortsword' },
+    pattern: [
+      { name: '단검', dmg: 5, status: { s: 'bleed', v: 2, target: 'hero' } },
+      { name: '향수 뿌리기', san: 10 },
+      { name: '그림자로', guard: 8 },
+      { name: '목 노리기', dmg: 12 },
+    ],
+  },
+  maskB: {
+    name: '방화범', title: '???', hp: 22, color: '#a89aa8',
+    silhouette: { height: 82, build: 0.95, hair: 'hood', coat: 'rags', acc: 'bag' },
+    pattern: [
+      { name: '기름병', dmg: 3, status: { s: 'burn', v: 3, target: 'hero' } },
+      { name: '불씨 던지기', dmg: 6 },
+      { name: '숨기', guard: 6 },
+    ],
+  },
 };
 
 function pick(name) {
@@ -263,6 +349,23 @@ export const ENCOUNTERS = {
   '0-7': {
     title: '골목 패거리', hero: 'protagonist', companions: ['나모', '나 조원'],
     enemies: ['thugD', 'thugC', 'thugE'], scrolls: STAGE7_SCROLLS, seed: 7,
+  },
+  '1-2': {
+    title: '갱도의 포모르', hero: 'protagonist',
+    enemies: ['slime', 'crawler', 'slime'], scrolls: STARTER_SCROLLS, seed: 12,
+  },
+  '1-3': {
+    title: '카얼리온 선도대', hero: 'protagonist',
+    enemies: ['vanA', 'vanChief', 'vanB'], scrolls: STARTER_SCROLLS, seed: 13,
+  },
+  '1-4': {
+    title: '폭주한 시제품', hero: 'protagonist', companions: ['카이어웬트 정비공'],
+    enemies: ['turret', 'proto', 'turret'], scrolls: STARTER_SCROLLS, seed: 14,
+  },
+  '1-5': {
+    title: '가면 쓴 하수인', hero: 'protagonist', companions: ['카사르 서기관'],
+    enemies: ['maskB', 'maskA'], scrolls: STARTER_SCROLLS, seed: 15,
+    reinforce: [{ turn: 3, enemy: 'maskA' }],
   },
 };
 

@@ -9,7 +9,7 @@ const stages = parseScenario(md);
 const byId = Object.fromEntries(stages.map((s) => [s.id, s]));
 
 test('scenario parses every stage of act 0 and act 1 stage 1 in order', () => {
-  assert.deepEqual(stages.map((s) => s.id), ['0-1', '0-2', '0-3', '0-4', '0-5', '0-6', '0-7', '1-1']);
+  assert.deepEqual(stages.map((s) => s.id), ['0-1', '0-2', '0-3', '0-4', '0-5', '0-6', '0-7', '1-1', '1-2', '1-3', '1-4', '1-5']);
   assert.equal(byId['0-1'].title, '카멜롯으로 가는 길');
   assert.equal(byId['0-2'].title, '첫 임무');
 });
