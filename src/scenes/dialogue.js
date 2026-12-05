@@ -1,12 +1,14 @@
 // Dialogue: plays one stage of the scenario as a pixel visual novel.
 // Background, character busts whose expression follows the scenario's tags (or the
-// cue list for untagged lines), the protagonist's face beside the text box, silhouettes
-// for the supporting cast without art, typewriter text, BGM/SE captions, CG panels,
+// cue list for untagged lines), all standing on top of the text box: the protagonist fixed
+// at the left edge, everyone else on the right, and bust-shaped silhouettes for the
+// supporting cast without art. Typewriter text, BGM/SE captions, CG panels,
 // directions (blackout, shake, red flash, silence, name banners), the jump into the card
 // battle and back, log, auto and skip.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
+import { drawBustSilhouette } from '../art/bust-silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { option } from '../engine/save.js';
@@ -16,12 +18,14 @@ import { cueFor } from '../story/expression-cues.js';
 import { drawPortrait, expressionFor, PORTRAIT_BY_NAME, FADING_TAGS } from '../art/portraits.js';
 import { ENCOUNTERS } from '../data/encounters.js';
 
-const FOOT_Y = 384;
 const BOX = { x: 16, y: 262, w: 608, h: 90 };
-const LAYOUT = { 1: [320], 2: [228, 412], 3: [168, 320, 472] };
+/** Everyone but the protagonist stands on the right half. */
+const LAYOUT = { 1: [492], 2: [404, 540], 3: [356, 462, 566] };
 const FIRST_CLEAR_REWARD = 100; // 잔향석, provisional
-const BUST = { bottom: 300, height: 268 };   // stage busts, their lower edge hidden by the text box
-const SIDE = { x: 74, bottom: 352, height: 150, textX: 136 }; // protagonist's face beside the box
+/** Busts sit fully above the text box. */
+const BUST = { bottom: BOX.y, height: 236 };
+/** The protagonist's bust, fixed at the left edge. */
+const HERO = { x: 108 };
 
 /** Darkens a #rrggbb colour by a factor. */
 function shade(hex, f) {
@@ -53,7 +57,7 @@ export function dialogueScene(game) {
         bgm: null, captions: [], cg: null, banner: null, wait: 0, endAfter: false,
         black: 0, blackTarget: 0, shake: 0, shakeAmp: 0, flash: 0, battle: null, ended: false,
         auto: false, skip: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
-        heroFace: 'neutral', side: false,
+        heroFace: 'neutral', side: false, heroOn: false, heroAlpha: 0,
       });
       // Fast-forward (used by ?at= for testing): replay state without stopping.
       while (this.i < Math.min(at, this.stage.commands.length)) this.apply(this.stage.commands[this.i++], true);
@@ -70,7 +74,7 @@ export function dialogueScene(game) {
       ];
       this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: 400 + k * 58, y: 6, w: 54, h: 20, label, size: 10, onClick, selected }));
       if (this.battle) {
-        this.buttons.push(new Button({ x: 235, y: 236, w: 170, h: 30, label: '⚔ 전투 시작', size: 12, accent: PAL.blood,
+        this.buttons.push(new Button({ x: 235, y: 236, w: 170, h: 30, label: '전투 시작', size: 12, accent: PAL.blood,
           onClick: () => this.startBattle() }));
       }
       if (this.ended) {
@@ -99,7 +103,7 @@ export function dialogueScene(game) {
           this.cast.splice(k, 1);
         }
         const xs = LAYOUT[this.cast.length];
-        this.cast.forEach((x, n) => { x.targetX = xs[n]; if (x === c) x.x = xs[n] + (xs[n] < 320 ? -24 : 24); });
+        this.cast.forEach((x, n) => { x.targetX = xs[n]; if (x === c) x.x = xs[n] + 24; });
       }
       return c;
     },
@@ -113,6 +117,8 @@ export function dialogueScene(game) {
         case 'bg':
           this.bg = parseBackground(c.text);
           this.cast = [];
+          this.heroOn = false;
+          if (silent) this.heroAlpha = 0;
           this.blackTarget = 0;
           if (silent) this.black = 0;
           return false;
@@ -159,6 +165,7 @@ export function dialogueScene(game) {
             if (who.pid) { who.face = expressionFor(who.pid, cue || c.expr, who.face); who.fade = FADING_TAGS.has(c.expr); }
           }
           this.side = c.name === '주인공';
+          if (this.side) this.heroOn = true;
           if (this.side) this.heroFace = expressionFor('protagonist', cue || c.expr, this.heroFace);
           this.log.push({ name: c.name, expr: c.expr, text: c.text });
           if (silent) return false;
@@ -170,7 +177,7 @@ export function dialogueScene(game) {
           this.speaker = null;
           const cue = cueFor(this.stage.id, '', c.text);
           this.side = !!cue;
-          if (cue) this.heroFace = cue;
+          if (cue) { this.heroFace = cue; this.heroOn = true; }
           this.log.push({ name: '', text: c.text });
           if (silent) return false;
           this.line = { kind: 'narration', text: c.text, shown: 0 };
@@ -227,6 +234,7 @@ export function dialogueScene(game) {
         c.alpha = Math.min(1, c.alpha + dt * 4);
         c.age += dt;
       }
+      this.heroAlpha = this.heroOn ? Math.min(1, this.heroAlpha + dt * 4) : Math.max(0, this.heroAlpha - dt * 4);
       this.black += (this.blackTarget - this.black) * Math.min(1, dt * 3);
       if (this.bgm && this.bgm.t > 0) this.bgm.t -= dt;
       this.captions.forEach((c) => { c.t -= dt; });
@@ -265,16 +273,22 @@ export function dialogueScene(game) {
         const m = speaking ? exprMotion(c.expr, c.age) : { x: 0, y: 0 };
         ctx.save();
         ctx.globalAlpha = c.alpha;
-        const bust = c.pid && drawPortrait(ctx, c.pid, c.face, c.x + m.x, BUST.bottom + m.y + (speaking ? 0 : 6),
-          { height: BUST.height, dim: !speaking && !!this.speaker, fade: c.fade });
-        if (!bust) drawSilhouette(ctx, c.info.silhouette, speaking ? c.info.color : shade(c.info.color, 0.45), c.x + m.x, FOOT_Y + m.y + (speaking ? 0 : 4), 3);
+        const listener = !speaking && (!!this.speaker || this.side);
+        const bust = c.pid && drawPortrait(ctx, c.pid, c.face, c.x + m.x, BUST.bottom + Math.min(0, m.y),
+          { height: BUST.height, dim: listener, fade: c.fade });
+        if (!bust) drawBustSilhouette(ctx, c.info.silhouette, listener ? shade(c.info.color, 0.45) : c.info.color, c.x + m.x, BUST.bottom + Math.min(0, m.y));
         ctx.restore();
         if (speaking && c.expr && this.line && !c.pid) {
           const label = c.expr;
           const w = measure(ctx, label, 10) + 12;
-          panel(ctx, c.x - w / 2 + 30, 78, w, 18, { border: c.info.color });
-          text(ctx, label, c.x + 30, 87, { size: 10, align: 'center', baseline: 'middle', color: PAL.ink });
+          panel(ctx, c.x - w / 2 + 40, 40, w, 18, { border: c.info.color });
+          text(ctx, label, c.x + 40, 49, { size: 10, align: 'center', baseline: 'middle', color: PAL.ink });
         }
+      }
+      // the protagonist, fixed at the left edge once they are in the scene
+      if (this.heroAlpha > 0.01) {
+        const speaking = this.side && this.line;
+        drawPortrait(ctx, 'protagonist', this.heroFace, HERO.x, BUST.bottom, { height: BUST.height, dim: !speaking, alpha: this.heroAlpha });
       }
       ctx.restore();
       if (this.flash > 0) { ctx.fillStyle = `rgba(192,30,30,${Math.min(0.6, this.flash)})`; ctx.fillRect(0, 0, W, H); }
@@ -318,12 +332,11 @@ export function dialogueScene(game) {
     drawBox(ctx, t) {
       const l = this.line;
       panel(ctx, BOX.x, BOX.y, BOX.w, BOX.h, { fill: 'rgba(12,11,16,0.94)', alpha: 1 });
-      const side = this.side && drawPortrait(ctx, 'protagonist', this.heroFace, SIDE.x, SIDE.bottom, { height: SIDE.height, alpha: l.kind === 'say' ? 1 : 0.85 });
-      const tx = side ? SIDE.textX : BOX.x + 20;
+      const tx = BOX.x + 20;
       if (l.kind === 'say') {
         const label = l.expr ? `${l.name}  · ${l.expr}` : l.name;
         const w = Math.max(70, measure(ctx, label, 12, true) + 24);
-        const nx = side ? SIDE.textX - 12 : BOX.x + 10;
+        const nx = BOX.x + 10;
         panel(ctx, nx, BOX.y - 18, w, 22, { border: l.color });
         text(ctx, l.name, nx + 12, BOX.y - 12, { size: 12, bold: true, color: l.color });
         if (l.expr) text(ctx, `· ${l.expr}`, nx + 16 + measure(ctx, l.name, 12, true), BOX.y - 12, { size: 12, color: PAL.inkDim });

@@ -22,6 +22,12 @@ export const OPTIONS = {
     { id: 2, label: '2배' },
     { id: 3, label: '3배' },
   ],
+  volume: [
+    { id: 0, label: '끄기' },
+    { id: 0.35, label: '작게' },
+    { id: 0.7, label: '보통' },
+    { id: 1, label: '크게' },
+  ],
   shake: [
     { id: true, label: '켜기' },
     { id: false, label: '끄기' },
@@ -31,7 +37,7 @@ export const OPTIONS = {
 /** A fresh save. */
 export function defaultSave() {
   return {
-    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', shake: true },
+    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, shake: true },
     progress: { cleared: {} },
     lobbyCharacter: 'protagonist',
     currency: { echo: 0 },

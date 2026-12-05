@@ -1,24 +1,60 @@
-// Lobby: the chosen character under a street lamp (their bust, or a silhouette for the
-// originals without art yet), and the main menu. Clicking the character cycles the 10.
+// Lobby, redesigned with the unslop method (.claude/skills/unslop, CC BY 4.0, Damir Sokolovsky).
+//
+// Direction
+//   Product    a single-player story card RPG in a city where dusk never lifts
+//   Character  hushed, worn, lamp-warm
+//   World      wet cobbles, soot, sodium street lamps
+//   Moment     the lamp-lit street itself, the one bright element on the screen
+//   Signature  the chosen character waits under the lamp as a silhouette; the menu is
+//              plain text on the dark side of the street, one primary action
+//
+// No illustrations here (design/game-brief.md: busts are for dialogue only). Chrome stays
+// quiet: tinted neutrals, one amber accent, no glow, sentence case, a 4px grid.
 import { PAL } from '../art/palette.js';
-import { drawBackground } from '../art/backgrounds.js';
+import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
 import { drawSilhouette } from '../art/silhouettes.js';
-import { drawPortrait, PORTRAITS } from '../art/portraits.js';
-import { Button, panel, text, wrap } from '../engine/draw.js';
+import { text, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { CHARACTERS } from '../data/characters.js';
 
 /** Menu entries; `ready` marks what this build already has (build order steps). */
 const MENU = [
-  { id: 'story', label: '스토리', sub: '0막 ~ 1막', ready: true },
-  { id: 'gacha', label: '캐릭터 뽑기', sub: '7단계 예정', step: 7 },
-  { id: 'cards', label: '카드', sub: '5단계 예정', step: 5 },
-  { id: 'deck', label: '덱', sub: '5단계 예정', step: 5 },
-  { id: 'settings', label: '설정', sub: '화면 · 텍스트', ready: true },
+  { id: 'gacha', label: '캐릭터 뽑기', step: 7 },
+  { id: 'cards', label: '카드', step: 5 },
+  { id: 'deck', label: '덱', step: 5 },
+  { id: 'settings', label: '설정', ready: true },
 ];
+const LEFT = 36;
+const CHAR_X = 488;
+
+/** The one primary action: a solid amber block with dark text. */
+class PrimaryAction {
+  constructor(o) { Object.assign(this, { hover: false }, o); }
+  hit(p) { return p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h; }
+  draw(ctx) {
+    ctx.fillStyle = this.hover ? PAL.amberHi : PAL.amber;
+    ctx.fillRect(this.x, this.y, this.w, this.h);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(this.x, this.y + this.h, this.w, 1);
+    text(ctx, this.label, this.x + 16, this.y + this.h / 2, { size: 12, bold: true, color: '#1a120a', baseline: 'middle', shadow: false });
+    text(ctx, this.sub, this.x + this.w - 12, this.y + this.h / 2, { size: 10, color: '#4a3418', baseline: 'middle', align: 'right', shadow: false });
+  }
+}
+
+/** A quiet text row: no frame, a short rule on hover. */
+class TextRow {
+  constructor(o) { Object.assign(this, { hover: false }, o); }
+  hit(p) { return p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h; }
+  draw(ctx) {
+    const on = this.hover && this.ready;
+    if (on) { ctx.fillStyle = PAL.amber; ctx.fillRect(this.x - 12, this.y + 7, 6, 2); }
+    text(ctx, this.label, this.x, this.y + 2, { size: 12, color: this.ready ? (on ? PAL.ink : PAL.inkDim) : PAL.inkFaint });
+    if (!this.ready) text(ctx, '준비 중', this.x + measure(ctx, this.label, 12) + 8, this.y + 4, { size: 10, color: '#4a443e', shadow: false });
+  }
+}
 
 /**
- * @param {{save:object, persist:Function}} game shared save and its writer
+ * @param {{save:object, persist:Function, stages?:object[]}} game shared save and its writer
  */
 export function lobbyScene(game) {
   const scene = {
@@ -26,13 +62,17 @@ export function lobbyScene(game) {
     charIndex: 0,
     enter() {
       this.charIndex = Math.max(0, CHARACTERS.findIndex((c) => c.id === game.save.lobbyCharacter));
-      this.buttons = MENU.map((m, i) => new Button({
-        x: 448, y: 92 + i * 46, w: 172, h: 38, label: m.label, sub: m.sub, size: 14,
-        onClick: () => {
-          if (m.ready) this.director.go(m.id);
-          else this.director.notify(`${m.label}은(는) ${m.step}단계에서 만들어요`);
-        },
-      }));
+      if (!this.street) this.street = createBattleStage({ time: 'dusk', raw: '카멜롯 거리 · 해 질 녘' });
+      const cleared = Object.keys(game.save.progress.cleared || {}).length;
+      this.buttons = [
+        new PrimaryAction({ x: LEFT, y: 156, w: 184, h: 32, label: cleared ? '스토리 이어하기' : '스토리 시작', sub: '0막 · 1막',
+          onClick: () => this.director.go('story') }),
+        ...MENU.map((m, i) => new TextRow({ x: LEFT + 12, y: 204 + i * 24, w: 160, h: 20, label: m.label, ready: !!m.ready,
+          onClick: () => {
+            if (m.ready) this.director.go(m.id);
+            else this.director.notify(`${m.label}은(는) ${m.step}단계에서 만들어요`);
+          } })),
+      ];
     },
     cycle(dir) {
       this.charIndex = (this.charIndex + dir + CHARACTERS.length) % CHARACTERS.length;
@@ -40,44 +80,42 @@ export function lobbyScene(game) {
       game.persist();
     },
     draw(ctx, t) {
-      drawBackground(ctx, { place: '카멜롯 거리', time: 'dusk' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.35)';
-      ctx.fillRect(0, 0, W, H);
-
+      this.street.draw(ctx, t, 0, 0);
+      // the menu side of the street falls into shadow, in dithered steps, so text sits on calm space
+      for (let x = 0; x < 300; x += 4) {
+        const a = Math.max(0, 0.86 - (x / 300) * 0.86);
+        ctx.fillStyle = `rgba(6,5,8,${a.toFixed(3)})`;
+        ctx.fillRect(x, 0, 4, H);
+      }
       const c = CHARACTERS[this.charIndex];
-      const bob = Math.round(Math.sin(t * 1.5) * 1);
+      // the chosen character waits under the right-hand lamp
+      const breath = Math.floor((t * 1.2) % 2) ? 2 : 0;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.beginPath(); ctx.ellipse(150, 344, 60, 6, 0, 0, Math.PI * 2); ctx.fill();
-      const p = PORTRAITS[c.id];
-      const face = p ? (p.lobby || p.battle.win) : null;
-      if (!(p && drawPortrait(ctx, c.id, face, 140, 360 + bob, { height: 300 }))) drawSilhouette(ctx, c.silhouette, c.color, 150, 344 + bob, 3);
+      ctx.fillRect(CHAR_X - 28, FLOOR_Y - 2, 56, 4);
+      drawSilhouette(ctx, c.silhouette, c.color, CHAR_X, FLOOR_Y + 4 - breath, 2);
+      this.street.drawFront(ctx, t, 0);
 
-      // top bar
-      ctx.fillStyle = 'rgba(5,5,7,0.8)';
-      ctx.fillRect(0, 0, W, 30);
-      ctx.fillStyle = PAL.blood; ctx.fillRect(0, 30, W, 1);
-      text(ctx, 'CAMELOT', 12, 8, { size: 14, bold: true, color: PAL.amber });
-      text(ctx, '황혼이 지는 도시', 100, 10, { color: PAL.inkFaint });
-      text(ctx, `잔향석 ${game.save.currency.echo}`, W - 12, 10, { color: PAL.amberHi, align: 'right' });
+      // wordmark and the one line under it
+      text(ctx, '카멜롯', LEFT, 72, { size: 24, bold: true, color: PAL.ink });
+      text(ctx, '황혼이 끝나지 않는 도시', LEFT, 104, { size: 10, color: PAL.inkDim });
+      ctx.fillStyle = PAL.amber; ctx.fillRect(LEFT, 128, 24, 2);
+      text(ctx, `잔향석 ${game.save.currency.echo}`, W - 20, 16, { size: 10, color: PAL.inkDim, align: 'right' });
 
-      // character card
-      panel(ctx, 262, 92, 172, 168, { alpha: 0.92 });
-      text(ctx, '★'.repeat(c.rarity), 272, 100, { size: 10, color: PAL.amber });
-      text(ctx, c.name, 272, 114, { size: 16, bold: true, color: c.color });
-      text(ctx, c.title, 272, 136, { size: 10, color: PAL.inkDim });
-      text(ctx, c.role, 272, 150, { size: 10, color: PAL.amberHi });
-      const lines = wrap(ctx, c.bio, 152, 10);
-      lines.slice(0, 7).forEach((l, i) => text(ctx, l, 272, 168 + i * 12, { size: 10, color: PAL.ink, shadow: false }));
-      text(ctx, `◀ ${this.charIndex + 1} / ${CHARACTERS.length} ▶`, 348, 270, { size: 10, color: PAL.inkDim, align: 'center' });
-      text(ctx, '캐릭터를 눌러 대표 캐릭터 바꾸기', 150, 44, { size: 10, color: PAL.inkFaint, align: 'center' });
+      // who waits under the lamp
+      text(ctx, c.name, CHAR_X, FLOOR_Y + 16, { size: 12, bold: true, align: 'center', color: PAL.ink });
+      text(ctx, c.title, CHAR_X, FLOOR_Y + 36, { size: 10, align: 'center', color: PAL.inkDim });
+      text(ctx, '‹', CHAR_X - 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
+      text(ctx, '›', CHAR_X + 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
+      text(ctx, `${this.charIndex + 1} / ${CHARACTERS.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
     },
     click(p) {
-      if (p.x < 250 && p.y > 40) this.cycle(1);
-      else if (p.x >= 262 && p.x < 434 && p.y >= 262 && p.y < 282) this.cycle(p.x < 348 ? -1 : 1);
+      if (p.y > FLOOR_Y + 8 && p.y < FLOOR_Y + 60 && Math.abs(p.x - CHAR_X) < 96) this.cycle(p.x < CHAR_X ? -1 : 1);
+      else if (Math.abs(p.x - CHAR_X) < 48 && p.y > 40 && p.y <= FLOOR_Y + 8) this.cycle(1);
     },
     key(e) {
       if (e.key === 'ArrowLeft') this.cycle(-1);
       if (e.key === 'ArrowRight') this.cycle(1);
+      if (e.key === 'Enter') this.director.go('story');
     },
   };
   return scene;

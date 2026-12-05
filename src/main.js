@@ -12,6 +12,7 @@ import { storyScene } from './scenes/story.js';
 import { dialogueScene } from './scenes/dialogue.js';
 import { battleScene } from './scenes/battle.js';
 import { preloadPortraits } from './art/portraits.js';
+import { createSound } from './engine/sound.js';
 
 async function boot() {
   const save = loadSave();
@@ -20,6 +21,7 @@ async function boot() {
     stages: parseScenario(scenarioMd),
     persist: () => writeSave(save),
     screen: null,
+    sound: createSound(() => Number(save.settings.volume) || 0),
   };
   preloadPortraits();
   game.screen = createScreen(document.getElementById('game'), () => save.settings.scale);
@@ -31,7 +33,7 @@ async function boot() {
     ]);
   } catch { /* draw with the fallback font */ }
 
-  const director = createDirector(game.screen);
+  const director = createDirector(game.screen, game.sound);
   director.add('title', titleScene());
   director.add('lobby', lobbyScene(game));
   director.add('settings', settingsScene(game));

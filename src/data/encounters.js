@@ -77,6 +77,7 @@ function pick(name) {
 export const GUESTS = {
   namo: {
     id: 'namo', name: '나모', title: '황혼 제1단속팀 단속 1조', color: '#6fb7d6',
+    silhouette: SUPPORTING['나모'].silhouette,
     stats: { hp: 64, atk: 0, def: 0 },
     skills: [
       { id: 'namo_baton', name: '단속봉', cost: 1, type: 'attack', effects: [dmg(6)] },
@@ -119,10 +120,10 @@ const STAGE7_SCROLLS = ids([
  * speaker: portrait id; expr: that portrait's expression.
  */
 export const TUTORIAL_NAMO = {
-  start: { speaker: 'namo', expr: 'smile', text: '잘 보세요. 아래 왼쪽 주황 카드가 제 스킬, 오른쪽 푸른 카드가 스크롤이에요.' },
-  will: { speaker: 'namo', expr: 'serious', text: '카드 왼쪽 위 숫자가 의지 비용이에요. 의지는 턴마다 한 칸씩 늘어요.' },
+  start: { speaker: 'namo', expr: 'smile', text: '잘 보세요. 선 왼쪽 주황 카드가 제 스킬, 선 오른쪽 푸른 카드가 스크롤이에요.' },
+  will: { speaker: 'namo', expr: 'serious', text: '카드 왼쪽 위 숫자가 의지 비용, 왼쪽 아래 구슬이 남은 의지예요. 턴마다 한 칸씩 늘어요.' },
   select: { speaker: 'namo', expr: 'serious', text: '한 번 누르면 설명, 한 번 더 누르면 사용. 적을 누르면 그 적을 노려요.' },
-  played: { speaker: 'namo', expr: 'smile', text: '혼향 게이지 보이시죠? 카드를 쓰거나 맞으면 차요. 가득 차면 필살기예요.' },
+  played: { speaker: 'namo', expr: 'smile', text: '왼쪽 아래 구슬 테두리가 혼향이에요. 카드를 쓰거나 맞으면 차고, 가득 차면 필살기예요.' },
   scroll: { speaker: 'namo', expr: 'laugh', text: '스크롤은 저랑 상관없는 마법이에요. 덱은 마음대로 짜도 돼요.' },
   noWill: { speaker: 'namo', expr: 'awkward', text: '의지가 바닥났네요. 「턴 종료」를 누르면 상대 차례예요.' },
   intent: { speaker: 'namo', expr: 'serious', text: '상대가 뭘 할지는 아무도 몰라요. 의지가 남으면 방어막을 미리 세워 두는 게 좋아요.' },
@@ -131,7 +132,7 @@ export const TUTORIAL_NAMO = {
   behind: { speaker: 'protagonist', expr: 'surprised', text: '나모 씨, 뒤에 한 명 더 옵니다!' },
   behindReply: { speaker: 'namo', expr: 'surprised', text: '…고마워요! 역시 뒤를 맡기길 잘했네요.' },
   kill: { speaker: 'namo', expr: 'smile', text: '하나 정리. 적을 쓰러뜨리면 정신력이 조금 돌아와요.' },
-  ult: { speaker: 'namo', expr: 'laugh', text: '혼향이 가득 찼어요! 왼쪽 「혼향 해방」 버튼, 지금이에요!' },
+  ult: { speaker: 'namo', expr: 'laugh', text: '혼향이 가득 찼어요. 손패 끝에 붉은 필살 카드가 생겼죠? 지금이에요.' },
 };
 
 /**

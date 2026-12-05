@@ -1,4 +1,4 @@
-// Settings: text speed, auto speed, screen scale, screen shake, and data reset.
+// Settings: text speed, auto speed, screen scale, sound volume, screen shake, and data reset.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { Button, panel, text } from '../engine/draw.js';
@@ -9,6 +9,7 @@ const ROWS = [
   { key: 'textSpeed', label: '텍스트 속도', hint: '대사가 한 글자씩 나오는 속도' },
   { key: 'autoSpeed', label: '자동 진행', hint: '자동 모드에서 다음 대사까지 기다리는 시간' },
   { key: 'scale', label: '화면 배율', hint: '픽셀이 또렷하도록 정수 배율만 써요' },
+  { key: 'volume', label: '효과음', hint: '타격·드로우·회복·터치 소리 크기' },
   { key: 'shake', label: '화면 흔들림', hint: '연출의 흔들림과 번쩍임' },
 ];
 
@@ -26,18 +27,19 @@ export function settingsScene(game) {
         const opts = OPTIONS[row.key];
         opts.forEach((o, i) => {
           b.push(new Button({
-            x: 250 + i * 86, y: 76 + r * 52, w: 80, h: 26, label: o.label,
+            x: 250 + i * 86, y: 70 + r * 42, w: 80, h: 26, label: o.label,
             selected: game.save.settings[row.key] === o.id,
             onClick: () => {
               game.save.settings[row.key] = o.id;
               game.persist();
               if (row.key === 'scale') game.screen.resize();
+              if (row.key === 'volume' && game.sound) game.sound.play('touch');
               this.build();
             },
           }));
         });
       });
-      b.push(new Button({ x: 250, y: 278, w: 120, h: 26, label: '데이터 초기화', accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
+      b.push(new Button({ x: 250, y: 284, w: 120, h: 26, label: '데이터 초기화', accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
       b.push(new Button({ x: 20, y: 316, w: 100, h: 28, label: '← 로비', onClick: () => this.director.go('lobby') }));
       if (this.confirm) {
         this.buttons = [
@@ -62,13 +64,12 @@ export function settingsScene(game) {
       text(ctx, '설정', 20, 20, { size: 16, bold: true, color: PAL.amber });
       ctx.fillStyle = PAL.blood; ctx.fillRect(20, 44, 600, 1);
       ROWS.forEach((row, r) => {
-        const y = 76 + r * 52;
+        const y = 70 + r * 42;
         text(ctx, row.label, 30, y + 2, { size: 12, color: PAL.ink });
         text(ctx, row.hint, 30, y + 18, { size: 10, color: PAL.inkFaint });
       });
-      text(ctx, '데이터', 30, 280, { color: PAL.ink });
-      text(ctx, '진행도와 설정을 처음 상태로', 30, 296, { size: 10, color: PAL.inkFaint });
-      text(ctx, '음량 설정은 사운드를 넣을 때 추가돼요', W - 20, H - 18, { size: 10, color: PAL.inkFaint, align: 'right' });
+      text(ctx, '데이터', 30, 286, { color: PAL.ink });
+      text(ctx, '진행도와 설정을 처음 상태로', 30, 302, { size: 10, color: PAL.inkFaint });
     },
     drawOver(ctx) {
       if (!this.confirm) return;

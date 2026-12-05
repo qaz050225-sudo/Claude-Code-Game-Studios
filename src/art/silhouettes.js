@@ -6,8 +6,8 @@ import { PAL } from './palette.js';
 const GW = 56;
 const GH = 104;
 
-/** A boolean pixel grid with simple shape fills. */
-class Mask {
+/** A boolean pixel grid with simple shape fills (also used by the dialogue busts). */
+export class Mask {
   constructor(w, h) { this.w = w; this.h = h; this.d = new Uint8Array(w * h); }
   set(x, y, v = 1) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.d[y * this.w + x] = v; }
   get(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.d[y * this.w + x] : 0; }
@@ -144,26 +144,37 @@ const cache = new Map();
 export function silhouetteSprite(recipe, rim) {
   const key = JSON.stringify(recipe) + rim;
   if (cache.has(key)) return cache.get(key);
-  const m = buildMask(recipe);
+  const c = maskCanvas(buildMask(recipe), rim);
+  cache.set(key, c);
+  return c;
+}
+
+/**
+ * Paints a mask as a silhouette: near-black body, a 1px rim of light on the upper-right
+ * edges (the key light), a dim edge on the lower-left.
+ * @param {Mask} m
+ * @param {string} rim
+ * @returns {HTMLCanvasElement}
+ */
+export function maskCanvas(m, rim) {
   const c = document.createElement('canvas');
-  c.width = GW; c.height = GH;
+  c.width = m.w; c.height = m.h;
   const g = c.getContext('2d');
-  const img = g.createImageData(GW, GH);
+  const img = g.createImageData(m.w, m.h);
   const body = hex(PAL.silhouette);
   const edge = hex('#1a1820');
   const light = hex(rim);
-  for (let y = 0; y < GH; y++) {
-    for (let x = 0; x < GW; x++) {
+  for (let y = 0; y < m.h; y++) {
+    for (let x = 0; x < m.w; x++) {
       if (!m.get(x, y)) continue;
       let col = body;
       if (!m.get(x + 1, y) || !m.get(x, y - 1)) col = light;
       else if (!m.get(x - 1, y) || !m.get(x, y + 1)) col = edge;
-      const i = (y * GW + x) * 4;
+      const i = (y * m.w + x) * 4;
       img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);
-  cache.set(key, c);
   return c;
 }
 

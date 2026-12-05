@@ -7,7 +7,11 @@ import { W, H } from './screen.js';
  * A scene is a plain object with any of:
  *   enter(params), update(dt), draw(ctx, t), click(p), key(evt), wheel(dy), buttons: Button[]
  */
-export function createDirector(screen) {
+/**
+ * @param {object} screen
+ * @param {{play:Function}} [sound] plays the touch sound on every press
+ */
+export function createDirector(screen, sound) {
   const scenes = {};
   const d = {
     current: null, name: '', fade: 0, fadeDir: 0, pending: null, time: 0,
@@ -88,6 +92,7 @@ export function createDirector(screen) {
     if (busy() || !d.current) return;
     const p = screen.toLogical(e);
     const btn = (d.current.buttons || []).find((b) => b.hit(p));
+    if (sound) sound.play(btn ? 'select' : 'touch');
     if (btn) { btn.onClick(); return; }
     d.current.click && d.current.click(p);
   });

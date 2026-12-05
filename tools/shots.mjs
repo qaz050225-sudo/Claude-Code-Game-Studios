@@ -1,6 +1,6 @@
 // Opens the built game (dist/) in headless Chromium, visits each screen and saves a
 // screenshot to production/qa/evidence/. Prints any console errors.
-// Usage: npm run build && node tools/shots.mjs [step1-3|step4]
+// Usage: npm run build && node tools/shots.mjs [step1-3|step4|step4b]
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -47,6 +47,65 @@ const jump = (stageId, test, extra = 0) => `(() => {
 /** Waits until the battle is back on the player's turn (or over). */
 const settle = () => page.waitForFunction(() => { const b = window.__camelot.director.current.b; return b && b.phase !== 'enemy'; }, null, { timeout: 15000 });
 const battle = (code) => page.evaluate(`(() => { const sc = window.__camelot.director.current; const b = sc.b; ${code} })()`);
+
+if (set === 'step4b') {
+  // lobby without illustrations (unslop pass), dialogue busts above the box, silhouette battle
+  await shot('01-lobby-street', 'scene=lobby');
+  await shot('02-lobby-lancelot', 'scene=lobby', '(() => { const s = window.__camelot.director.current; for (let i = 0; i < 2; i++) s.cycle(1); })()');
+  await shot('03-settings-volume', 'scene=settings');
+  await shot('04-office-chief-silhouette', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('1조. 나모랑 다녀')"));
+  await shot('05-office-three-cast', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('귀찮으면 귀찮다고')"));
+  await shot('06-protagonist-left-nervous', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('무섭지 않다면')"));
+  await shot('07-alley-thug-silhouettes', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('강제로 내려놓게')"));
+  await shot('08-train-conductor-silhouette', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('몸조심하십쇼')"));
+  await shot('09-round-table', 'scene=dialogue&stage=1-1', jump('1-1', "c => c.text && c.text.includes('어떻게 알았어요')"));
+
+  await shot('10-battle-tutorial-start', 'scene=battle&stage=0-2', null, 1600);
+  await battle('sc.nextTip(); sc.nextTip(); sc.coach = null; sc.queue = []; sc.selectCard("skill", 2); sc.director.pointer = { x: 470, y: 330 };');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}/11-battle-selected-and-hover.png` }); console.log('shot 11');
+  await battle('sc.director.pointer = { x: -1, y: -1 }; sc.selectCard("skill", 2); sc.coach = null; sc.queue = [];');
+  await page.waitForTimeout(140);
+  await page.screenshot({ path: `${out}/12-battle-hit-effect.png` }); console.log('shot 12');
+  await settle();
+  await battle('sc.coach = null; sc.queue = []; sc.pressEnd();');
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `${out}/13-battle-enemy-turn.png` }); console.log('shot 13');
+  await settle();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${out}/14-battle-cards-drawn.png` }); console.log('shot 14');
+  await battle('sc.coach = null; sc.queue = []; const i = b.piles.scroll.hand.findIndex(c => c.card.effects.some(x => x.t === "heal")); b.hero.hp -= 20; b.hero.will = 9; if (i >= 0) sc.play("scroll", i, sc.target);');
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: `${out}/15-battle-heal-effect.png` }); console.log('shot 15');
+  await battle('sc.coach = null; sc.queue = []; b.hero.soul = b.rules.soulMax - 1; b.hero.sanity = 42; b.hero.will = 9; sc.play("skill", 0, sc.target); sc.coach = null; sc.queue = []; sc.sel = null;');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}/16-battle-ult-card-shaken.png` }); console.log('shot 16');
+  await battle('sc.play("ult", 0, sc.target);');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${out}/17-battle-ult-effect.png` }); console.log('shot 17');
+  await battle('b.enemies.forEach(e => { if (!e.dead) e.hp = 1; }); b.hero.will = 9; for (const e of b.enemies) if (!e.dead) { const i = b.piles.skill.hand.findIndex(c => c.card.effects.some(x => x.t === "dmg")); if (i >= 0) sc.play("skill", i, e.key); }');
+  await page.waitForTimeout(1400);
+  await page.screenshot({ path: `${out}/18-battle-won.png` }); console.log('shot 18');
+
+  await shot('19-battle-stage7-dusk', 'scene=battle&stage=0-7', null, 1600);
+  await shot('20-battle-stage7-debuffs', 'scene=battle&stage=0-7', '(() => { const sc = window.__camelot.director.current; sc.b.hero.will = 9; const i = sc.b.piles.scroll.hand.findIndex(c => c.card.category === "debuff"); if (i >= 0) sc.play("scroll", i, sc.target); sc.pressEnd(); })()', 1300);
+  await shot('21-battle-merlin', 'scene=battle&stage=0-7&hero=merlin', null, 1600);
+  await shot('22-battle-lost', 'scene=battle&stage=0-7', '(() => { const sc = window.__camelot.director.current; sc.b.hero.hp = 1; sc.pressEnd(); })()', 3500);
+
+  // a phone held upright: the canvas turns itself
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await phone.goto(`${base}?scene=battle&stage=0-7`);
+  await phone.waitForTimeout(1600);
+  await phone.screenshot({ path: `${out}/23-phone-portrait-battle.png` }); console.log('shot 23');
+  await phone.goto(`${base}?scene=lobby`);
+  await phone.waitForTimeout(1200);
+  await phone.screenshot({ path: `${out}/24-phone-portrait-lobby.png` }); console.log('shot 24');
+
+  await browser.close();
+  server.close();
+  console.log(errors.length ? `console errors:\n${errors.join('\n')}` : 'no console errors');
+  process.exit(0);
+}
 
 if (set === 'step4') {
   await shot('01-lobby-protagonist-bust', 'scene=lobby');
