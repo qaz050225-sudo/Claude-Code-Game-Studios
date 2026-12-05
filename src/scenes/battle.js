@@ -19,7 +19,7 @@ import { W, H } from '../engine/screen.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
 import { describeEffects } from '../data/describe.js';
 import { CATEGORY } from '../data/scrolls.js';
-import { ENCOUNTERS, ENEMIES, buildEncounter, fighterFor } from '../data/encounters.js';
+import { ENCOUNTERS, ENEMIES, buildEncounter, fighterFor, scaledEnemy } from '../data/encounters.js';
 import { createBattleFx, STATUS_FX } from '../battle/fx.js';
 import { activeDeck } from '../data/collection.js';
 import { getCharacter } from '../data/characters.js';
@@ -98,6 +98,9 @@ function intentLabel(b, e) {
 /**
  * @param {{save:object, persist:Function, screen?:object, sound?:{play:Function}}} game
  */
+/** Seconds the victory and its rewards stay up before the story continues by itself. */
+const WIN_HOLD = 2.6;
+
 export function battleScene(game) {
   const faces = new Map();
   const sfx = (name, o) => game.sound && game.sound.play(name, o);
@@ -141,7 +144,7 @@ export function battleScene(game) {
         sel: null, hover: null, target: aliveEnemies(this.b)[0].key, floaters: [], shake: 0, shakeAmp: 0,
         enemyTimer: 0, coach: null, seen: new Set(), queue: [], anim: { hero: { hit: 0, lunge: 0, flash: 0 } },
         joined: new Set(), banner: { text: `${this.b.turn}턴`, t: 1.2 }, lastPhase: 'player',
-        arrivals: new Map(), known: new Set(), flying: [], drawDelay: 0, playedUlt: false, t: 0,
+        arrivals: new Map(), known: new Set(), flying: [], drawDelay: 0, playedUlt: false, t: 0, wonT: 0, returning: false,
       });
       this.layoutEnemies();
       this.drainEvents();
@@ -176,8 +179,7 @@ export function battleScene(game) {
       this.endBtn = null;
       this.buttons = [new Button({ x: W - 52, y: 2, w: 48, h: 18, label: '포기', size: 10, kind: 'text', onClick: () => this.giveUp() })];
       if (b.phase === 'won') {
-        this.buttons.push(new Button({ x: W / 2 - 70, y: 214, w: 140, h: 28, label: '계속', kind: 'primary',
-          onClick: () => this.director.go('dialogue', { stageId: this.stageId, at: this.resumeAt }) }));
+        // no button: the story picks up by itself, or at once on a tap
       } else if (b.phase === 'lost') {
         this.buttons.push(new Button({ x: W / 2 - 114, y: 214, w: 110, h: 28, label: '다시 하기', kind: 'primary', onClick: () => this.start() }));
         this.buttons.push(new Button({ x: W / 2 + 4, y: 214, w: 110, h: 28, label: '스토리로', onClick: () => this.director.go('story') }));
@@ -353,7 +355,7 @@ export function battleScene(game) {
       for (const r of this.enc.reinforce || []) {
         if (r.turn === b.turn && !this.joined.has(r)) {
           this.joined.add(r);
-          addEnemy(b, { id: r.enemy, ...ENEMIES[r.enemy] });
+          addEnemy(b, { id: r.enemy, ...scaledEnemy(ENEMIES[r.enemy], this.stageId, this.enc) });
           const e = b.enemies[b.enemies.length - 1];
           e.joinedLate = true;
           this.layoutEnemies();
@@ -423,9 +425,17 @@ export function battleScene(game) {
       this.afterAction();
     },
 
+    /** Back to the story right after the battle's beat. */
+    returnToStory() {
+      if (this.returning) return;
+      this.returning = true;
+      this.director.go('dialogue', { stageId: this.stageId, at: this.resumeAt });
+    },
+
     update(dt) {
       const b = this.b;
       this.t += dt;
+      if (b.phase === 'won') { this.wonT += dt; if (this.wonT >= WIN_HOLD) this.returnToStory(); }
       this.fx.update(dt);
       this.floaters.forEach((f) => { f.t -= dt; f.y -= dt * 18; });
       this.floaters = this.floaters.filter((f) => f.t > 0);
@@ -809,9 +819,11 @@ export function battleScene(game) {
       if (won) {
         const a = this.award;
         const parts = [];
-        if (a && a.fighter) parts.push(`${this.fighter.name} 경험치 +${a.xp}${a.to > a.from ? ` · Lv ${a.to} 달성` : ''}`);
+        if (a && a.xp) parts.push(`경험치 +${a.xp}${a.to > a.from ? ` · 계정 Lv ${a.to} 달성` : ''}`);
         if (a && a.echo) parts.push(`잔향석 +${a.echo}`);
         text(ctx, parts.length ? parts.join(' · ') : '이야기가 이어져요', W / 2, 186, { size: 10, align: 'center', color: a && a.to > a.from ? PAL.amberHi : PAL.ink });
+        if (a && a.drop) text(ctx, `장비 · ${a.drop.name}${a.dropNew ? '' : ' (중복 · 잔향석으로)'}`, W / 2, 204, { size: 10, align: 'center', color: '#6fa8d6' });
+        text(ctx, '이야기로 돌아가요', W / 2, 232, { size: 10, align: 'center', color: PAL.inkFaint });
       }
     },
 
@@ -820,6 +832,7 @@ export function battleScene(game) {
     click(p) {
       const b = this.b;
       if (this.coach && p.x >= COACH.x && p.x < COACH.x + COACH.w && p.y >= COACH.y && p.y < COACH.y + (this.coachH || 50)) { this.nextTip(); return; }
+      if (b.phase === 'won' && this.wonT > 0.6) { this.returnToStory(); return; }
       if (b.phase !== 'player') return;
       const card = this.cardAt(p);
       if (card) { this.selectCard(card.kind, card.index); return; }

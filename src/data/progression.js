@@ -1,8 +1,11 @@
-// Character growth: owned roster, levels and experience, awakening from duplicates,
-// equipment, and the fighter a battle actually uses. All numbers are provisional and live
+// Character growth: owned roster, one shared account level (every owned character fights at
+// it; XP comes only from battles), awakening from duplicates, equipment, and the fighter a
+// battle actually uses. All numbers are provisional and live
 // in GROWTH so they can be tuned in one place.
 import { CHARACTERS, getCharacter } from './characters.js';
-import { ITEMS, activeSetBonus } from './equipment.js';
+import { activeSetBonus } from './equipment.js';
+import { GEAR } from './gear.js';
+import { getItem, canWear } from './items.js';
 import { SLOTS } from './statuses.js';
 import { ENCOUNTERS, GUESTS } from './encounters.js';
 
@@ -23,6 +26,14 @@ export const GROWTH = {
   winXpBase: 40, winXpPerStage: 10,
   /** 잔향석 for winning a battle you have already cleared. */
   replayEcho: 20,
+  /** General gear drops: always on a first clear, this often on a replay. */
+  replayDropChance: 0.4,
+  /** Chance a drop is for the fighter's own class. */
+  dropOwnClass: 0.6,
+  /** Stages per gear tier step inside an act (see dropTier). */
+  stagesPerTier: 3,
+  /** 잔향석 for a gear drop you already own. */
+  dupeGearEcho: 15,
 };
 
 const BATTLE_ORDER = Object.keys(ENCOUNTERS);
@@ -35,7 +46,12 @@ export function xpToNext(lv) {
 /** Makes sure roster, items and equipment exist on a save (older saves lack them). */
 export function ensureGrowth(save) {
   if (!save.roster || typeof save.roster !== 'object') save.roster = {};
-  for (const c of CHARACTERS) if (c.starter && !save.roster[c.id]) save.roster[c.id] = { level: 1, xp: 0, awaken: 0 };
+  for (const c of CHARACTERS) if (c.starter && !save.roster[c.id]) save.roster[c.id] = { awaken: 0 };
+  // one level for the whole account; an older save keeps its best character's level
+  if (!save.account || typeof save.account !== 'object') {
+    const best = Math.max(1, ...Object.values(save.roster).map((g) => g.level || 1));
+    save.account = { level: best, xp: 0 };
+  }
   if (!Array.isArray(save.items)) save.items = [];
   if (!save.equip || typeof save.equip !== 'object') save.equip = {};
   if (!save.gacha) save.gacha = { pity: 0, pulls: 0 };
@@ -49,19 +65,20 @@ export function ownedCharacters(save) {
   return CHARACTERS.filter((c) => save.roster[c.id]);
 }
 
-/** A character's growth record, or null when not owned. */
+/** A character's growth: the shared level and XP with its own awakening, or null when not owned. */
 export function growthOf(save, id) {
   ensureGrowth(save);
-  return save.roster[id] || null;
+  const r = save.roster[id];
+  return r ? { level: save.account.level, xp: save.account.xp, awaken: r.awaken || 0 } : null;
 }
 
 /**
- * Adds XP and levels up as far as it reaches.
+ * Adds XP to the account level and levels up as far as it reaches.
  * @returns {{gained:number, from:number, to:number}}
  */
-export function addXp(save, id, xp) {
-  const g = growthOf(save, id);
-  if (!g) return { gained: 0, from: 0, to: 0 };
+export function addXp(save, xp) {
+  ensureGrowth(save);
+  const g = save.account;
   const from = g.level;
   g.xp += xp;
   while (g.level < GROWTH.maxLevel && g.xp >= xpToNext(g.level)) { g.xp -= xpToNext(g.level); g.level += 1; }
@@ -118,8 +135,8 @@ export function holderOf(save, itemId) {
 export function equipItem(save, charId, slot, itemId) {
   const e = equipped(save, charId);
   if (!itemId) { const had = !!e[slot]; delete e[slot]; return had; }
-  const item = ITEMS.find((it) => it.id === itemId);
-  if (!item || item.slot !== slot || !save.items.includes(itemId)) return false;
+  const item = getItem(itemId);
+  if (!item || item.slot !== slot || !save.items.includes(itemId) || !canWear(getCharacter(charId), item)) return false;
   const holder = holderOf(save, itemId);
   if (holder) for (const [s, id] of Object.entries(save.equip[holder])) if (id === itemId) delete save.equip[holder][s];
   e[slot] = itemId;
@@ -143,15 +160,15 @@ export function fighterProfile(save, id) {
   };
   const ids = Object.values(equipped(save, id));
   for (const itemId of ids) {
-    const it = ITEMS.find((x) => x.id === itemId);
-    if (it) for (const [k, v] of Object.entries(it.stats)) stats[k] = (stats[k] || 0) + v;
+    const it = getItem(itemId);
+    if (it && canWear(c, it)) for (const [k, v] of Object.entries(it.stats)) stats[k] = (stats[k] || 0) + v;
   }
   const set = activeSetBonus(id, ids);
   for (const [k, v] of Object.entries(set.stats)) stats[k] = (stats[k] || 0) + v;
   stats.sanityRes = Math.min(60, stats.sanityRes);
   const upgrades = levelUpgrades(c, lv);
   const skills = c.skills.map((s) => set.skillOverrides[s.id] || upgrades[s.id] || s);
-  return { level: lv, stats, set, skills, ultimate: set.ultimate || c.soul.ultimate, upgrades };
+  return { level: lv, stats, set, skills, ultimate: set.ultimate || c.soul.ultimate, upgrades, passives: set.passives };
 }
 
 /**
@@ -167,21 +184,47 @@ export function fighterForStage(save, stageId) {
   return cleared ? save.fighter : enc.hero;
 }
 
+/** The general gear tier a stage drops: one step every stagesPerTier stages, two per act. */
+export function dropTier(stageId) {
+  const [act, num] = String(stageId).split('-').map(Number);
+  return Math.min(5, 1 + 2 * (act || 0) + Math.floor(((num || 1) - 1) / GROWTH.stagesPerTier));
+}
+
 /**
- * Rewards for winning a stage's battle: XP for the fighter (guests give none), and
- * 잔향석 when the stage was cleared before.
- * @returns {{fighter:string|null, xp:number, from:number, to:number, echo:number}}
+ * Rolls a general gear drop for a stage.
+ * @param {() => number} rnd
+ * @param {string} [cls] the fighter's class, favoured by dropOwnClass
  */
-export function awardBattle(save, stageId, fighterId) {
+export function rollDrop(stageId, rnd, cls) {
+  const tier = dropTier(stageId);
+  const classes = [...new Set(GEAR.map((g) => g.classes[0]))];
+  const pickCls = cls && rnd() < GROWTH.dropOwnClass ? cls : classes[Math.floor(rnd() * classes.length) % classes.length];
+  const pool = GEAR.filter((g) => g.tier === tier && g.classes[0] === pickCls);
+  return pool[Math.floor(rnd() * pool.length) % pool.length];
+}
+
+/**
+ * Rewards for winning a stage's battle: XP for the account (the only way to gain XP),
+ * a general gear drop (always on a first clear, sometimes on a replay), and 잔향석 on replays.
+ * @param {() => number} [rnd]
+ * @returns {{fighter:string|null, xp:number, from:number, to:number, echo:number, drop:object|null, dropNew:boolean}}
+ */
+export function awardBattle(save, stageId, fighterId, rnd = Math.random) {
   ensureGrowth(save);
   const idx = Math.max(0, BATTLE_ORDER.indexOf(stageId));
   const xp = GROWTH.winXpBase + GROWTH.winXpPerStage * idx;
   const replay = !!(save.progress && save.progress.cleared && save.progress.cleared[stageId]);
-  const echo = replay ? GROWTH.replayEcho : 0;
+  let echo = replay ? GROWTH.replayEcho : 0;
+  let drop = null;
+  let dropNew = false;
+  if (!replay || rnd() < GROWTH.replayDropChance) {
+    const c = getCharacter(fighterId);
+    drop = rollDrop(stageId, rnd, c && c.cls);
+    if (drop && !save.items.includes(drop.id)) { save.items.push(drop.id); dropNew = true; } else if (drop) echo += GROWTH.dupeGearEcho;
+  }
   save.currency.echo = (save.currency.echo || 0) + echo;
-  if (!save.roster[fighterId]) return { fighter: null, xp: 0, from: 0, to: 0, echo };
-  const r = addXp(save, fighterId, xp);
-  return { fighter: fighterId, xp, from: r.from, to: r.to, echo };
+  const r = addXp(save, xp);
+  return { fighter: save.roster[fighterId] ? fighterId : null, xp, from: r.from, to: r.to, echo, drop, dropNew };
 }
 
 export { SLOTS };

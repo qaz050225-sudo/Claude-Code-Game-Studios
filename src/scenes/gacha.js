@@ -6,7 +6,11 @@ import { drawSilhouette } from '../art/silhouettes.js';
 import { Button, panel, text, rule, wrap } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { getCharacter, CHARACTERS } from '../data/characters.js';
-import { ITEMS, SETS } from '../data/equipment.js';
+import { ITEMS } from '../data/equipment.js';
+import { GEAR } from '../data/gear.js';
+import { getItem, wearLabel, gradeLabel } from '../data/items.js';
+import { drawGearIcon } from '../ui/gear-icons.js';
+import { itemColor } from './deck-hero.js';
 import { SLOTS } from '../data/statuses.js';
 import { GACHA, pull } from '../data/gacha.js';
 import { ensureGrowth } from '../data/progression.js';
@@ -94,8 +98,8 @@ export function gachaScene(game, rnd = Math.random) {
       const owned = CHARACTERS.filter((c) => game.save.roster[c.id]).length;
       const lines = [
         ['캐릭터', `${owned} / ${CHARACTERS.length}명`],
-        ['장비', `${game.save.items.length} / ${ITEMS.length}개`],
-        ['확률', `5성 ${Math.round(GACHA.rate5 * 100)}% · 4성 ${Math.round(GACHA.rate4 * 100)}% · 장비 ${Math.round((1 - GACHA.rate5 - GACHA.rate4) * 100)}%`],
+        ['장비', `${game.save.items.length} / ${ITEMS.length + GEAR.length}개`],
+        ['확률', `5성 ${Math.round(GACHA.rate5 * 100)}% · 4성 ${Math.round(GACHA.rate4 * 100)}% · 장비 ${Math.round((1 - GACHA.rate5 - GACHA.rate4) * 100)}% (전용 세트 ${Math.round((1 - GACHA.rate5 - GACHA.rate4) * GACHA.setShare * 100)}%)`],
         ['확정', `${GACHA.pity - game.save.gacha.pity}회 안에 캐릭터 1명`],
       ];
       lines.forEach(([k, v], i) => {
@@ -121,7 +125,8 @@ export function gachaScene(game, rnd = Math.random) {
           return;
         }
         const color = RARITY_COLOR[r.rarity];
-        panel(ctx, x, y, TILE_W, TILE_H, { fill: r.kind === 'character' ? '#1a1410' : '#101620', border: color });
+        const border = r.kind === 'item' ? itemColor(getItem(r.id)).body : color;
+        panel(ctx, x, y, TILE_W, TILE_H, { fill: r.kind === 'character' ? '#1a1410' : '#101620', border });
         if (age < 0.2) { ctx.fillStyle = `rgba(255,240,210,${(1 - age / 0.2) * 0.8})`; ctx.fillRect(x, y, TILE_W, TILE_H); }
         if (r.kind === 'character') {
           const c = getCharacter(r.id);
@@ -130,14 +135,13 @@ export function gachaScene(game, rnd = Math.random) {
           text(ctx, '★'.repeat(r.rarity), x + TILE_W / 2, y + 4, { size: 10, align: 'center', color });
           text(ctx, c.name, x + TILE_W / 2, y + 106, { size: 12, bold: true, align: 'center', color: PAL.ink });
         } else {
-          const it = ITEMS.find((v) => v.id === r.id);
-          const set = SETS.find((s) => s.id === it.set);
-          text(ctx, SLOT_NAME[it.slot], x + TILE_W / 2, y + 8, { size: 10, align: 'center', color });
-          ctx.fillStyle = color; ctx.fillRect(x + TILE_W / 2 - 14, y + 28, 28, 28);
-          ctx.fillStyle = '#101620'; ctx.fillRect(x + TILE_W / 2 - 12, y + 30, 24, 24);
-          text(ctx, SLOT_NAME[it.slot].slice(0, 1), x + TILE_W / 2, y + 42, { size: 12, bold: true, align: 'center', baseline: 'middle', color });
-          wrap(ctx, it.name, TILE_W - 8, 10).slice(0, 2).forEach((ln, k) => text(ctx, ln, x + TILE_W / 2, y + 62 + k * 12, { size: 10, align: 'center', color: PAL.ink }));
-          text(ctx, `${getCharacter(set.owner).name} 세트`, x + TILE_W / 2, y + 96, { size: 10, align: 'center', color: PAL.inkFaint });
+          const it = getItem(r.id);
+          const ic = itemColor(it);
+          text(ctx, SLOT_NAME[it.slot], x + TILE_W / 2, y + 8, { size: 10, align: 'center', color: ic.body });
+          drawGearIcon(ctx, it.slot, x + TILE_W / 2 - 18, y + 24, 3, ic);
+          wrap(ctx, it.name, TILE_W - 8, 10).slice(0, 2).forEach((ln, k) => text(ctx, ln, x + TILE_W / 2, y + 66 + k * 12, { size: 10, align: 'center', color: PAL.ink }));
+          text(ctx, wearLabel(it, (id) => getCharacter(id).name), x + TILE_W / 2, y + 96, { size: 10, align: 'center', color: PAL.inkFaint });
+          text(ctx, it.owner ? '세트' : gradeLabel(it), x + TILE_W / 2, y + 108, { size: 10, align: 'center', color: ic.body });
         }
         text(ctx, r.note, x + TILE_W / 2, y + TILE_H - 14, { size: 10, align: 'center', color: r.isNew ? PAL.amberHi : PAL.inkDim });
       });

@@ -40,6 +40,7 @@ function shuffle(list, rnd) {
  * @param {{
  *   hero: {id:string, name:string, hp:number, atk?:number, def?:number, ultimate?:object, soulHitMult?:number, sanityRes?:number, soulMult?:number},
  *     sanityRes: % less sanity lost from blockable losses; soulMult: multiplies every 혼향 gain
+ *     passives: equipment synergies, see firePassive / passiveDamage
  *   skillDeck: object[], scrollDeck: object[],
  *   enemies: {id:string, name:string, hp:number, pattern:object[]}[],
  *   seed?: number, noDeath?: boolean, shuffle?: boolean, rules?: object
@@ -61,7 +62,7 @@ export function createBattle(opt) {
       id: h.id, name: h.name, maxHp: h.hp, hp: h.hp, atk: h.atk || 0, def: h.def || 0,
       sanity: rules.sanityMax, will: 0, willCap: 0, willNext: 0, soul: 0, statuses: {},
       panic: false, panicTurn: false, ultimate: h.ultimate || null, ultReady: false, soulHitMult: h.soulHitMult || 1,
-      sanityRes: h.sanityRes || 0, soulMult: h.soulMult || 1,
+      sanityRes: h.sanityRes || 0, soulMult: h.soulMult || 1, passives: h.passives || [],
     },
     piles: { skill: pile(opt.skillDeck, 'skill'), scroll: pile(opt.scrollDeck, 'scroll') },
     enemies: opt.enemies.map((e, key) => ({
@@ -74,11 +75,37 @@ export function createBattle(opt) {
   for (let i = 0; i < rules.startHandSkill; i++) drawCard(b, 'skill');
   for (let i = 0; i < rules.startHandScroll; i++) drawCard(b, 'scroll');
   b.enemies.forEach((e) => pickIntent(b, e));
+  firePassive(b, 'battleStart');
   startTurn(b, true);
   return b;
 }
 
 function emit(b, ev) { b.events.push(ev); }
+
+/**
+ * Runs the hero's equipment synergies for a moment:
+ * {t:'on', when:'battleStart'|'turnStart'|'scroll'|'cost0'|'debuff'|'kill', effects:[...]}.
+ * Synergies never trigger each other (a debuff from a synergy does not fire 'debuff').
+ */
+function firePassive(b, when) {
+  const h = b.hero;
+  if (!h.passives || !h.passives.length || b.inPassive) return;
+  const list = h.passives.filter((p) => p.t === 'on' && p.when === when);
+  if (!list.length) return;
+  b.inPassive = true;
+  for (const p of list) {
+    emit(b, { type: 'passive', text: p.label || '' });
+    for (const e of p.effects) applyEffect(b, e, undefined, { cardName: p.label || '' });
+  }
+  b.inPassive = false;
+}
+
+/** Flat damage the hero's synergies add to a hit: {t:'dmgBonus', v, if?}. */
+function passiveDamage(b, target) {
+  let v = 0;
+  for (const p of b.hero.passives || []) if (p.t === 'dmgBonus' && (!p.if || condition(b, p.if, target))) v += p.v;
+  return v;
+}
 
 /** Living enemies, left to right. */
 export function aliveEnemies(b) { return b.enemies.filter((e) => !e.dead); }
@@ -201,6 +228,7 @@ function killEnemy(b, e) {
   b.kills += 1;
   emit(b, { type: 'kill', target: e.key, name: e.name });
   gainSanity(b, b.rules.killSanity);
+  if (aliveEnemies(b).length) firePassive(b, 'kill');
   if (!aliveEnemies(b).length && b.phase !== 'lost') { b.phase = 'won'; emit(b, { type: 'won' }); }
 }
 
@@ -235,7 +263,7 @@ export function heroHitDamage(b, e, target, ctx = {}) {
   else if (sc && sc.scrollsUsed) v += b.scrollsTotal * sc.per;
   if (e.if && e.bonus && condition(b, e.if, target)) v += e.bonus;
   if (!ctx.ally) {
-    v += stacks(h, 'strength') + h.atk;
+    v += stacks(h, 'strength') + h.atk + passiveDamage(b, target);
     if (isShaken(b)) v -= b.rules.shakenPowerPenalty;
     if (stacks(h, 'weak')) v *= b.rules.weakMult;
     if (ctx.focus) v *= 2;
@@ -270,7 +298,12 @@ function applyEffect(b, e, targetKey, ctx) {
     case 'status':
       if (e.target === 'self') addStatus(b, h, e.s, e.v, 'hero');
       else if (e.target === 'all') aliveEnemies(b).forEach((t) => addStatus(b, t, e.s, e.v, t.key));
-      else { const t = pickTarget(b, targetKey); if (t) addStatus(b, t, e.s, e.v, t.key); }
+      else if (e.target === 'random') {
+        const alive = aliveEnemies(b);
+        const t = alive.length ? alive[Math.floor(b.rnd() * alive.length)] : null;
+        if (t) addStatus(b, t, e.s, e.v, t.key);
+      } else { const t = pickTarget(b, targetKey); if (t) addStatus(b, t, e.s, e.v, t.key); }
+      if (e.target !== 'self' && STATUSES[e.s] && STATUSES[e.s].kind === 'debuff') firePassive(b, 'debuff');
       break;
     case 'heal': healHero(b, e.v); break;
     case 'healFull': healHero(b, h.maxHp); break;
@@ -288,7 +321,12 @@ function applyEffect(b, e, targetKey, ctx) {
     case 'soul': addSoul(b, e.v); break;
     case 'companion':
     case 'turret':
-      b.allies.push({ name: ctx.cardName || '', kind: e.t, turns: e.turns, each: e.each });
+      {
+        // a turret synergy {t:'turret', turns, v} keeps turrets up longer and hitting harder
+        const boost = e.t === 'turret' ? (h.passives || []).find((p) => p.t === 'turret') : null;
+        const each = boost ? e.each.map((x) => (x.t === 'dmg' ? { ...x, v: x.v + boost.v } : x)) : e.each;
+        b.allies.push({ name: ctx.cardName || '', kind: e.t, turns: e.turns + (boost ? boost.turns : 0), each });
+      }
       emit(b, { type: 'ally', name: ctx.cardName || '' });
       break;
     default: break;
@@ -341,6 +379,8 @@ export function playCard(b, kind, index, targetKey) {
   resolveCard(b, c.card, targetKey, kind);
   if (kind === 'scroll') { b.scrollsThisTurn += 1; b.scrollsTotal += 1; }
   addSoul(b, b.rules.soulPerCard);
+  if (kind === 'scroll') firePassive(b, 'scroll');
+  if (c.card.cost === 0) firePassive(b, 'cost0');
   return true;
 }
 
@@ -377,6 +417,8 @@ export function startTurn(b, first = false) {
     h.hp = Math.min(h.hp, h.maxHp);
     loseSanity(b, stacks(h, 'erosion') * 2);
   }
+  if (b.phase === 'lost') return;
+  firePassive(b, 'turnStart');
   if (b.phase === 'lost') return;
   if (!first) {
     for (let i = 0; i < r.drawPerTurnSkill; i++) drawCard(b, 'skill');

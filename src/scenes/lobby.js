@@ -10,6 +10,7 @@
 //
 // No illustrations here (design/game-brief.md: busts are for dialogue only). Chrome stays
 // quiet: tinted neutrals, one amber accent, no glow, sentence case, a 4px grid.
+import { CLASSES } from '../data/characters.js';
 import { ownedCharacters, growthOf } from '../data/progression.js';
 import { PAL } from '../art/palette.js';
 import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
@@ -109,7 +110,7 @@ export function lobbyScene(game) {
 
       // who waits under the lamp
       text(ctx, c.name, CHAR_X, FLOOR_Y + 16, { size: 12, bold: true, align: 'center', color: PAL.ink });
-      text(ctx, `Lv ${growthOf(game.save, c.id).level} · ${c.title}`, CHAR_X, FLOOR_Y + 36, { size: 10, align: 'center', color: PAL.inkDim });
+      text(ctx, `${CLASSES[c.cls].name} · Lv ${growthOf(game.save, c.id).level} · ${c.title}`, CHAR_X, FLOOR_Y + 36, { size: 10, align: 'center', color: PAL.inkDim });
       text(ctx, '‹', CHAR_X - 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
       text(ctx, '›', CHAR_X + 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
       text(ctx, `${this.charIndex + 1} / ${this.list.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });

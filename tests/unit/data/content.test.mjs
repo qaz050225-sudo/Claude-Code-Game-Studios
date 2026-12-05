@@ -69,13 +69,37 @@ test('four set pieces give the stat bonus but keep the skills', () => {
   assert.deepEqual(b.skillOverrides, {});
 });
 
-test('five set pieces change two skills and the deck shows them', () => {
-  const ids = SETS[0].items.slice(0, 5).map((i) => i.id);
+test('combination A (머리 윗옷 반지 바지 신발) changes two skills and the deck shows them', () => {
+  const ids = ['head', 'top', 'ring', 'bottom', 'shoes'].map((sl) => `set_dusk_${sl}`);
   const b = activeSetBonus('protagonist', ids);
-  assert.deepEqual(b.tiers, [3, 5]);
+  assert.deepEqual(b.combos, ['A']);
+  assert.ok(b.passives.length > 0);
   const deck = buildSkillDeck(CHARACTERS[0], b.skillOverrides);
   assert.equal(deck.filter((k) => k.name === '단속봉 연타').length, 3);
   assert.equal(deck.filter((k) => k.name === '단속봉 타격').length, 0);
+});
+
+test('combination B (머리 무기 장갑 윗옷 반지) changes two other skills', () => {
+  const ids = ['head', 'weapon', 'gloves', 'top', 'ring'].map((sl) => `set_dusk_${sl}`);
+  const b = activeSetBonus('protagonist', ids);
+  assert.deepEqual(b.combos, ['B']);
+  assert.deepEqual(Object.keys(b.skillOverrides).sort(), ['pro_subdue', 'pro_warn']);
+});
+
+test('every set has two combinations that change different skills, each with a synergy', () => {
+  for (const s of SETS) {
+    const a = Object.keys(s.combos.A.skills); const bk = Object.keys(s.combos.B.skills);
+    assert.equal(a.length, 2, s.id); assert.equal(bk.length, 2, s.id);
+    assert.ok(!a.some((k) => bk.includes(k)), `${s.id} combos overlap`);
+    assert.ok(s.combos.A.passives.length && s.combos.B.passives.length, s.id);
+    assert.ok(s.combos.B.text, s.id);
+  }
+});
+
+test('all eight pieces turn on both combinations and the ultimate', () => {
+  const b = activeSetBonus('protagonist', SETS[0].items.map((i) => i.id));
+  assert.deepEqual(b.combos, ['A', 'B']);
+  assert.ok(b.ultimate);
 });
 
 test('another characters set pieces do not count', () => {
@@ -87,7 +111,8 @@ test('every status used by content exists', () => {
   const effects = [
     ...CHARACTERS.flatMap((c) => [...c.skills, c.soul.ultimate].flatMap((k) => allEffects(k.effects))),
     ...SCROLLS.flatMap((s) => allEffects(s.effects)),
-    ...SETS.flatMap((s) => [...Object.values(s.bonus5.skills), s.bonus8.ultimate].flatMap((k) => allEffects(k.effects))),
+    ...SETS.flatMap((s) => [...Object.values(s.combos.A.skills), ...Object.values(s.combos.B.skills), s.bonus8.ultimate].flatMap((k) => allEffects(k.effects))),
+    ...SETS.flatMap((s) => [...s.combos.A.passives, ...s.combos.B.passives].flatMap((p) => allEffects(p.effects || []))),
   ];
   for (const e of effects) {
     if (e.t === 'status') assert.ok(STATUSES[e.s], e.s);

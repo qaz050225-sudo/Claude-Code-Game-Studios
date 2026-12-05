@@ -1,8 +1,9 @@
-// Character draw (뽑기): spend 잔향석 for a character or an equipment piece.
+// Character draw (뽑기): spend 잔향석 for a character, a character set piece or general gear.
 // A duplicate character awakens (up to GROWTH.maxAwaken); a duplicate item turns back into
 // 잔향석. A character is guaranteed at least once every `pity` pulls. Rates are provisional.
 import { CHARACTERS } from './characters.js';
 import { ITEMS } from './equipment.js';
+import { GEAR } from './gear.js';
 import { GROWTH, ensureGrowth } from './progression.js';
 
 /** Draw tuning. */
@@ -14,6 +15,10 @@ export const GACHA = {
   rate5: 0.06,
   rate4: 0.16,
   pity: 10,
+  /** Of the equipment share: chance it is a character set piece (else general gear). */
+  setShare: 0.4,
+  /** General gear tiers from the draw, with weights. */
+  gearTiers: [[3, 0.5], [4, 0.35], [5, 0.15]],
   /** 잔향석 back for an item you already have, or a character past full awakening. */
   dupeItemEcho: 25,
   dupeMaxEcho: 60,
@@ -39,8 +44,11 @@ export function roll(rnd, forceCharacter = false) {
     if (forceCharacter && r >= r4 && rnd() < GACHA.rate5 / r4) return { kind: 'character', id: pick(POOL5, rnd).id, rarity: 5 };
     return { kind: 'character', id: pick(POOL4, rnd).id, rarity: 4 };
   }
-  const it = pick(ITEMS, rnd);
-  return { kind: 'item', id: it.id, rarity: 3 };
+  if (rnd() < GACHA.setShare) return { kind: 'item', id: pick(ITEMS, rnd).id, rarity: 4 };
+  let w = rnd();
+  let tier = GACHA.gearTiers[GACHA.gearTiers.length - 1][0];
+  for (const [t, p] of GACHA.gearTiers) { if (w < p) { tier = t; break; } w -= p; }
+  return { kind: 'item', id: pick(GEAR.filter((g) => g.tier === tier), rnd).id, rarity: tier >= 5 ? 4 : 3 };
 }
 
 /**
@@ -65,7 +73,7 @@ export function pull(save, count, rnd) {
     if (r.kind === 'character') {
       save.gacha.pity = 0;
       const g = save.roster[r.id];
-      if (!g) { save.roster[r.id] = { level: 1, xp: 0, awaken: 0 }; isNew = true; note = '새 캐릭터'; }
+      if (!g) { save.roster[r.id] = { awaken: 0 }; isNew = true; note = '새 캐릭터'; }
       else if (g.awaken < GROWTH.maxAwaken) { g.awaken += 1; note = `각성 ${g.awaken}`; }
       else { save.currency.echo += GACHA.dupeMaxEcho; note = `잔향석 +${GACHA.dupeMaxEcho}`; }
     } else {

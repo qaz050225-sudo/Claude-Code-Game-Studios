@@ -1,16 +1,18 @@
-// 10 equipment sets, one per character, each with a piece for all 8 slots
-// (머리, 목걸이, 윗옷, 바지, 반지, 신발, 장갑, 무기) = 80 items.
+// 10 character sets, one per character, each with a piece for all 8 slots
+// (머리, 목걸이, 윗옷, 바지, 반지, 신발, 장갑, 무기) = 80 items, worn only by their owner.
 //
-// Set bonuses are counted per set, and only on its own character:
-//   3 pieces: a stat bonus
-//   5 pieces: a synergy effect AND 2 of the character's skills change into new versions
-//   8 pieces: the 혼향 ultimate changes too (optional: 5 is enough for the synergy)
-// Any slot counts, so a player can mix 5 set pieces with 3 others.
+// One set, two combinations. Head, top and ring belong to both:
+//   A 방어구 조합: 머리 · 윗옷 · 반지 · 바지 · 신발 → synergy A and 2 skills change
+//   B 무장 조합:   머리 · 무기 · 장갑 · 윗옷 · 반지 → synergy B and 2 other skills change
+// Any 3 pieces: a stat bonus. All 8 pieces: both combinations, and the 혼향 ultimate changes.
+// Synergies are battle passives (see firePassive in battle/engine.js).
 import { SLOTS } from './statuses.js';
 
 const dmg = (v, extra = {}) => ({ t: 'dmg', v, ...extra });
 const st = (s, v, target = 'enemy') => ({ t: 'status', s, v, target });
 const self = (s, v) => st(s, v, 'self');
+const on = (when, effects, label) => ({ t: 'on', when, effects, label });
+const bonus = (v, cond) => ({ t: 'dmgBonus', v, if: cond });
 
 /** Base stats of a set piece by slot (provisional). */
 export const SLOT_BASE = {
@@ -24,8 +26,14 @@ export const SLOT_BASE = {
   weapon: { atk: 4 },
 };
 
-/** Pieces needed for each bonus tier. */
-export const SET_TIERS = [3, 5, 8];
+/** The two combinations of a set: which slots each needs. */
+export const COMBOS = {
+  A: { name: '방어구 조합', slots: ['head', 'top', 'ring', 'bottom', 'shoes'] },
+  B: { name: '무장 조합', slots: ['head', 'weapon', 'gloves', 'top', 'ring'] },
+};
+
+/** Pieces for the stat bonus and for the ultimate. */
+export const SET_TIERS = [3, 8];
 
 const RAW_SETS = [
   {
@@ -140,9 +148,81 @@ const RAW_SETS = [
   },
 ];
 
-/** The 10 sets, each with its 8 generated items. */
+/** Synergy A of each set, as battle passives (the text is bonus5.text). */
+const PASSIVES_A = {
+  set_dusk: [bonus(3, 'sanityBelow50')],
+  set_stage: [on('scroll', [{ t: 'soul', v: 10 }], '별 없는 무대')],
+  set_pillar: [bonus(4, 'guardUp')],
+  set_noon: [on('battleStart', [self('sunlight', 3)], '정오')],
+  set_squire: [on('cost0', [st('fear', 1, 'random')], '수다')],
+  set_pilgrim: [on('turnStart', [{ t: 'cleanse', s: 'erosion' }, { t: 'heal', v: 2 }], '성배')],
+  set_shadow: [bonus(3, 'targetBleeding')],
+  set_prototype: [{ t: 'turret', turns: 1, v: 2 }],
+  set_chain: [bonus(3, 'hpBelow50')],
+  set_audit: [on('debuff', [{ t: 'sanity', v: 3 }], '감찰')],
+};
+
+/** Synergy B of each set: a different passive and two different skills. */
+const COMBO_B = {
+  set_dusk: { text: '적을 쓰러뜨리면 의지 +1, 방어막 4.', passives: [on('kill', [{ t: 'will', v: 1 }, self('guard', 4)], '집행')],
+    skills: {
+      pro_warn: { id: 'pro_warn_b', name: '최후 경고', cost: 1, type: 'defense', effects: [st('weak', 2), st('vulnerable', 1), self('guard', 4)] },
+      pro_subdue: { id: 'pro_subdue_b', name: '완전 제압', cost: 2, type: 'attack', effects: [dmg(9), st('stun', 1)] },
+    } },
+  set_stage: { text: '턴 시작 시 스크롤 1장을 더 뽑고 정신력 2를 잃어요.', passives: [on('turnStart', [{ t: 'draw', kind: 'scroll', v: 1 }, { t: 'sanity', v: -2 }], '무대 조명')],
+    skills: {
+      mer_mirage: { id: 'mer_mirage_b', name: '거울 극장', cost: 1, type: 'defense', effects: [self('guard', 7), { t: 'draw', kind: 'scroll', v: 1 }] },
+      mer_command: { id: 'mer_command_b', name: '군주의 지휘', cost: 3, type: 'support', effects: [self('strength', 4), { t: 'draw', kind: 'scroll', v: 2 }, { t: 'will', v: 1 }] },
+    } },
+  set_pillar: { text: '모든 공격 피해 +2.', passives: [bonus(2)],
+    skills: {
+      lan_smash: { id: 'lan_smash_b', name: '산 부수기', cost: 2, type: 'attack', effects: [dmg(15, { pierce: true })] },
+      lan_break: { id: 'lan_break_b', name: '무너뜨리기 · 진', cost: 3, type: 'attack', effects: [dmg(22), st('vulnerable', 2)] },
+    } },
+  set_noon: { text: '턴 시작 시 일광 1, 체력 1 회복.', passives: [on('turnStart', [self('sunlight', 1), { t: 'heal', v: 1 }], '한낮')],
+    skills: {
+      gaw_pray: { id: 'gaw_pray_b', name: '정오의 기도', cost: 1, type: 'support', effects: [{ t: 'heal', v: 8 }, self('sunlight', 2)] },
+      gaw_grace: { id: 'gaw_grace_b', name: '태양의 가호', cost: 3, type: 'defense', effects: [self('guard', 14), self('regen', 3), self('sunlight', 1)] },
+    } },
+  set_squire: { text: '전투 시작 시 힘 2.', passives: [on('battleStart', [self('strength', 2)], '견습 기사')],
+    skills: {
+      gar_cutin: { id: 'gar_cutin_b', name: '끼어들기 · 연타', cost: 1, type: 'attack', effects: [dmg(3, { hits: 2 }), st('weak', 1)] },
+      gar_barrage: { id: 'gar_barrage_b', name: '질문 폭격', cost: 2, type: 'support', effects: [st('fear', 3, 'all'), st('weak', 1, 'all')] },
+    } },
+  set_pilgrim: { text: '적을 쓰러뜨리면 체력 6 회복.', passives: [on('kill', [{ t: 'heal', v: 6 }], '순례')],
+    skills: {
+      gal_call: { id: 'gal_call_b', name: '성배의 노래', cost: 2, type: 'support', effects: [{ t: 'heal', v: 12 }, { t: 'sanity', v: 5 }] },
+      gal_charge: { id: 'gal_charge_b', name: '성창 돌진', cost: 3, type: 'attack', effects: [dmg(16), { t: 'heal', v: 6 }] },
+    } },
+  set_shadow: { text: '적을 쓰러뜨리면 집중 1.', passives: [on('kill', [self('focus', 1)], '그림자')],
+    skills: {
+      mor_trap: { id: 'mor_trap_b', name: '가시 덫', cost: 2, type: 'support', effects: [st('bleed', 5), st('weak', 2)] },
+      mor_execute: { id: 'mor_execute_b', name: '그림자 처형', cost: 3, type: 'attack', effects: [dmg(4, { scale: { status: 'bleed', per: 3, on: 'target' } })] },
+    } },
+  set_prototype: { text: '스크롤을 쓸 때마다 방어막 3.', passives: [on('scroll', [self('guard', 3)], '시제품')],
+    skills: {
+      row_steam: { id: 'row_steam_b', name: '고압 증기 방패', cost: 1, type: 'defense', effects: [self('guard', 9)] },
+      row_cannon: { id: 'row_cannon_b', name: '마도 철포 · 개량', cost: 3, type: 'attack', effects: [dmg(12, { target: 'all' }), st('burn', 3, 'all')] },
+    } },
+  set_chain: { text: '턴 시작 시 체력 2를 잃고 의지 +1.', passives: [on('turnStart', [{ t: 'selfDmg', v: 2 }, { t: 'will', v: 1 }], '사슬')],
+    skills: {
+      til_lead: { id: 'til_lead_b', name: '선두 돌파', cost: 2, type: 'attack', effects: [dmg(11), { t: 'willNext', v: 1 }] },
+      til_spin: { id: 'til_spin_b', name: '사슬 폭풍', cost: 2, type: 'attack', effects: [dmg(7, { target: 'all' }), st('bleed', 2, 'all')] },
+    } },
+  set_audit: { text: '디버프가 걸린 적에게 주는 피해 +3.', passives: [bonus(3, 'targetDebuffed')],
+    skills: {
+      bas_order: { id: 'bas_order_b', name: '긴급 명령서', cost: 1, type: 'support', effects: [st('weak', 2), st('vulnerable', 1), { t: 'draw', kind: 'scroll', v: 1 }] },
+      bas_perfume: { id: 'bas_perfume_b', name: '탑의 향수 · 원액', cost: 3, type: 'support', effects: [st('fear', 3, 'all'), st('weak', 2, 'all'), { t: 'sanity', v: 20 }] },
+    } },
+};
+
+/** The 10 sets, each with its 8 generated items and its two combinations. */
 export const SETS = RAW_SETS.map((s) => ({
   ...s,
+  combos: {
+    A: { ...COMBOS.A, text: s.bonus5.text.split('"')[0].trim(), passives: PASSIVES_A[s.id] || [], skills: s.bonus5.skills },
+    B: { ...COMBOS.B, ...COMBO_B[s.id] },
+  },
   items: SLOTS.map((slot, i) => ({
     id: `${s.id}_${slot.id}`,
     name: s.pieces[i],
@@ -153,28 +233,31 @@ export const SETS = RAW_SETS.map((s) => ({
   })),
 }));
 
-/** All 80 items. */
+/** All 80 set items. */
 export const ITEMS = SETS.flatMap((s) => s.items);
 
 /**
- * Works out which set bonuses are active for a character's equipped items.
- * Only pieces of the character's own set count.
+ * Which set bonuses are on for a character's equipped items. Only its own set counts.
  * @param {string} characterId
- * @param {string[]} equippedItemIds item ids in any slots
- * @returns {{set:object|null, count:number, tiers:number[], stats:object, skillOverrides:Record<string, object>, ultimate:object|null}}
+ * @param {Record<string,string>|string[]} equippedItems slot → item id, or a list of ids
+ * @returns {{set:object|null, count:number, combos:string[], tiers:number[], stats:object, skillOverrides:Record<string, object>, passives:object[], ultimate:object|null}}
  */
-export function activeSetBonus(characterId, equippedItemIds) {
+export function activeSetBonus(characterId, equippedItems) {
   const set = SETS.find((s) => s.owner === characterId) || null;
-  const empty = { set, count: 0, tiers: [], stats: {}, skillOverrides: {}, ultimate: null };
+  const empty = { set, count: 0, combos: [], tiers: [], stats: {}, skillOverrides: {}, passives: [], ultimate: null };
   if (!set) return empty;
-  const count = new Set(equippedItemIds.filter((id) => id.startsWith(`${set.id}_`))).size;
+  const ids = Array.isArray(equippedItems) ? equippedItems : Object.values(equippedItems || {});
+  const slots = new Set(ids.filter((id) => id.startsWith(`${set.id}_`)).map((id) => id.slice(set.id.length + 1)));
+  const count = slots.size;
+  const combos = Object.keys(COMBOS).filter((k) => COMBOS[k].slots.every((sl) => slots.has(sl)));
   const tiers = SET_TIERS.filter((n) => count >= n);
+  const skillOverrides = {};
+  const passives = [];
+  for (const k of combos) { Object.assign(skillOverrides, set.combos[k].skills); passives.push(...set.combos[k].passives); }
   return {
-    set,
-    count,
-    tiers,
+    set, count, combos, tiers,
     stats: tiers.includes(3) ? { ...set.bonus3.stats } : {},
-    skillOverrides: tiers.includes(5) ? { ...set.bonus5.skills } : {},
+    skillOverrides, passives,
     ultimate: tiers.includes(8) ? set.bonus8.ultimate : null,
   };
 }

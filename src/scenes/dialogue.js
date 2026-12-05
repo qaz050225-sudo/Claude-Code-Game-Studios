@@ -50,6 +50,8 @@ function exprMotion(expr, age) {
 /**
  * @param {{save:object, persist:Function, stages:object[]}} game
  */
+/** Seconds the battle title card shows before the battle starts by itself. */
+const BATTLE_CARD = 1.4;
 /** Seconds the screen stays fully black between two backgrounds. */
 const BLACK_HOLD = 0.5;
 
@@ -63,7 +65,7 @@ export function dialogueScene(game) {
         i: 0, bg: { place: '검은 화면', time: 'none' }, cast: [], speaker: null, line: null, log: [],
         bgm: null, captions: [], bgSwap: null, cg: null, banner: null, wait: 0, endAfter: false,
         black: 0, blackTarget: 0, blackHold: 0, shake: 0, shakeAmp: 0, flash: 0, battle: null, ended: false,
-        auto: false, skip: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
+        auto: false, skip: false, leaving: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
         heroFace: 'neutral', side: false, heroOn: false, heroAlpha: 0,
       });
       // Fast-forward (used by ?at= for testing): replay state without stopping.
@@ -80,10 +82,6 @@ export function dialogueScene(game) {
         ['나가기', () => this.director.go('story'), false],
       ];
       this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: W - 4 * 52 - 8 + k * 52, y: 6, w: 48, h: 20, label, size: 10, onClick, selected, kind: 'text' }));
-      if (this.battle) {
-        this.buttons.push(new Button({ x: W / 2 - 80, y: 228, w: 160, h: 28, label: '전투 시작', kind: 'primary',
-          onClick: () => this.startBattle() }));
-      }
       if (this.ended) {
         this.buttons.push(new Button({ x: W / 2 - 80, y: 218, w: 160, h: 28, label: '스토리로', kind: 'primary', onClick: () => this.director.go('story') }));
       }
@@ -180,7 +178,7 @@ export function dialogueScene(game) {
           return true;
         case 'battle':
           if (silent) return false;
-          this.battle = { text: c.text };
+          this.battle = { text: c.text, t: 0 };
           this.line = null;
           this.skip = false;
           this.buildHud();
@@ -247,7 +245,7 @@ export function dialogueScene(game) {
     /** The player's "continue" (click, space, enter). */
     advance() {
       if (this.showLog) { this.showLog = false; this.buildHud(); return; }
-      if (this.battle) { this.startBattle(); return; }
+      if (this.battle) { if (!this.leaving) { this.leaving = true; this.startBattle(); } return; }
       if (this.ended) return;
       if (this.cg) { this.cg = null; this.next(); return; }
       if (this.wait > 0) return;
@@ -256,6 +254,11 @@ export function dialogueScene(game) {
     },
 
     update(dt) {
+      // the story runs straight into its battle after a short title card
+      if (this.battle && !this.leaving) {
+        this.battle.t += dt;
+        if (this.battle.t >= BATTLE_CARD) { this.leaving = true; this.startBattle(); }
+      }
       const cps = option(game.save, 'textSpeed').cps;
       if (this.line && !this.lineDone()) this.line.shown = this.skip ? this.line.text.length : Math.min(this.line.text.length, this.line.shown + cps * dt);
       for (const c of this.cast) {

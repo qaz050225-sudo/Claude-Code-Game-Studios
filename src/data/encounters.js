@@ -14,6 +14,28 @@ const self = (s, v) => st(s, v, 'self');
  * Enemy action: {name, dmg?, hits?, san? (sanity loss), guard?, heal?, status?:{s, v, target:'hero'|'self'}}
  * @type {Record<string, {name:string, title:string, hp:number, color:string, silhouette:object, pattern:object[]}>}
  */
+/**
+ * Difficulty per act, applied to every enemy of a story battle (reinforcements too).
+ * Act 0 assumes no equipment, only the level the act's own battles give; from act 1 the
+ * player is expected to wear general gear of the stage's drop tier. Provisional.
+ */
+export const DIFFICULTY = {
+  0: { hp: 1.15, dmg: 1.1 },
+  1: { hp: 1.7, dmg: 1.4 },
+  2: { hp: 2.2, dmg: 1.7 },
+};
+
+/** An enemy with its act's difficulty applied. Tutorials (noDeath) stay as written. */
+export function scaledEnemy(def, stageId, enc) {
+  const act = Number(String(stageId).split('-')[0]) || 0;
+  const d = enc && enc.noDeath ? { hp: 1, dmg: 1 } : DIFFICULTY[act] || DIFFICULTY[2];
+  return {
+    ...def,
+    hp: Math.round(def.hp * d.hp),
+    pattern: def.pattern.map((a) => (a.dmg ? { ...a, dmg: Math.round(a.dmg * d.dmg) } : a)),
+  };
+}
+
 export const ENEMIES = {
   thugA: {
     name: '패거리 A', title: '시장 패거리', hp: 24, ...pick('패거리 A'),
@@ -284,10 +306,11 @@ export function buildEncounter(stageId, opt = {}) {
       id: f.id, name: f.name, hp: st.hp, atk: st.atk, def: st.def,
       ultimate: pr ? pr.ultimate : f.soul.ultimate, soulHitMult: f.soul.hitMult || 1,
       sanityRes: (pr && st.sanityRes) || 0, soulMult: 1 + ((pr && st.soul) || 0) / 100,
+      passives: (pr && pr.passives) || [],
     },
     skillDeck: pr ? pr.skills.flatMap((s) => [s, s, s]) : buildSkillDeck(f),
     scrollDeck: scrollDeckFor(enc, opt.deck).map(getScroll),
-    enemies: enc.enemies.map((id) => ({ id, ...ENEMIES[id] })),
+    enemies: enc.enemies.map((id) => ({ id, ...scaledEnemy(ENEMIES[id], stageId, enc) })),
     seed: opt.seed ?? enc.seed ?? 1,
     noDeath: !!enc.noDeath,
   };

@@ -1,32 +1,47 @@
-// The deck screen's character tab: owned characters, the one sent into replays, their level,
-// stats and set bonus, and the 8 equipment slots. Mixed into deckScene.
+// The deck screen's character tab: owned characters (all at the shared account level), the one
+// sent into replays, stats, the set's two combinations, and the 8 equipment slots with a
+// picker that offers only what this character's class (or own set) may wear.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
 import { Button, panel, text, rule, wrap } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
-import { getCharacter } from '../data/characters.js';
-import { ITEMS, SETS } from '../data/equipment.js';
+import { getCharacter, CLASSES } from '../data/characters.js';
+import { SETS, COMBOS } from '../data/equipment.js';
 import { SLOTS, STATS } from '../data/statuses.js';
+import { getItem, canWear, gradeLabel } from '../data/items.js';
 import { ownedCharacters, growthOf, xpToNext, fighterProfile, equipped, equipItem, holderOf, GROWTH } from '../data/progression.js';
+import { drawGearIcon } from '../ui/gear-icons.js';
 
 const X = 24;
 const TOP = 52;
 const LIST_W = 112;
 const ROW = 26;
 const SLOT_H = 24;
-const itemById = (id) => ITEMS.find((it) => it.id === id);
+const SHORT = { hp: '체력', atk: '공격', def: '방어', sanityRes: '정신 저항', soul: '혼향' };
 const fmt = (k, v) => (k === 'sanityRes' || k === 'soul' ? `${v}%` : String(v));
+/** Colour of an item: amber for a character's own set, blue to gold by gear tier. */
+export function itemColor(it) {
+  if (it.owner) return { body: '#e8b46a', hi: '#ffe2b0', detail: '#fff4dc' };
+  return [
+    { body: '#7d776f', hi: '#a8a199', detail: '#c9c2b8' },
+    { body: '#8fa3b3', hi: '#c9d6e0', detail: '#e8eef4' },
+    { body: '#6fa8d6', hi: '#b8dcf6', detail: '#e8b46a' },
+    { body: '#b48cff', hi: '#ddcbff', detail: '#ffd894' },
+    { body: '#ffd894', hi: '#fff4dc', detail: '#e5533f' },
+  ][it.tier - 1];
+}
+const statLine = (stats) => Object.entries(stats).map(([k, v]) => `${SHORT[k]} +${fmt(k, v)}`).join(' · ');
 
 /**
  * @param {{save:object, persist:Function}} game
- * @returns {object} scene methods
+ * @returns {object} scene methods mixed into deckScene
  */
 export function heroTab(game) {
   return {
     slotLayout() {
       const two = W >= 700;
-      const w = two ? 132 : 112;
+      const w = two ? 140 : 116;
       const x0 = W - X - (two ? w * 2 + 6 : w);
       return { two, w, x0 };
     },
@@ -35,20 +50,23 @@ export function heroTab(game) {
       const list = ownedCharacters(game.save);
       if (!list.some((c) => c.id === this.heroSel)) this.heroSel = list[0].id;
       list.forEach((c, i) => {
-        const g = growthOf(game.save, c.id);
-        b.push(new Button({ x: X, y: TOP + 20 + i * ROW, w: LIST_W, h: ROW - 4, label: c.name, sub: '', size: 12, align: 'left',
+        b.push(new Button({ x: X, y: TOP + 20 + i * ROW, w: LIST_W, h: ROW - 4, label: c.name, size: 12, align: 'left',
           selected: this.heroSel === c.id, onClick: () => { this.heroSel = c.id; this.picker = null; this.build(); } }));
-        b[b.length - 1].lv = g.level;
+        b[b.length - 1].cls = CLASSES[c.cls].name;
       });
       const { two, w, x0 } = this.slotLayout();
       const eq = equipped(game.save, this.heroSel);
+      this.slotBtns = [];
       SLOTS.forEach((sl, i) => {
         const col = two ? i % 2 : 0;
         const row = two ? Math.floor(i / 2) : i;
-        const it = eq[sl.id] && itemById(eq[sl.id]);
-        b.push(new Button({ x: x0 + col * (w + 6), y: TOP + 20 + row * (two ? SLOT_H * 2 + 6 : SLOT_H + 4), w, h: two ? SLOT_H * 2 : SLOT_H,
-          label: two ? sl.name : `${sl.name} · ${it ? it.name : '-'}`, sub: two ? (it ? it.name : '비어 있음') : '', size: 10, align: 'left',
-          selected: !!it, onClick: () => { this.picker = sl.id; this.build(); } }));
+        const it = eq[sl.id] && getItem(eq[sl.id]);
+        const btn = new Button({ x: x0 + col * (w + 6), y: TOP + 20 + row * (two ? SLOT_H * 2 + 6 : SLOT_H + 4), w, h: two ? SLOT_H * 2 : SLOT_H,
+          label: it ? it.name : `${sl.name} · 비어 있음`, sub: two ? (it ? gradeLabel(it) : '') : '', size: 10, align: 'left', padLeft: two ? 32 : 24,
+          selected: !!it, onClick: () => { this.picker = sl.id; this.pickPage = 0; this.build(); } });
+        btn.slot = sl.id; btn.item = it;
+        this.slotBtns.push(btn);
+        b.push(btn);
       });
       const isFighter = game.save.fighter === this.heroSel;
       b.push(new Button({ x: W - X - 132, y: H - 42, w: 132, h: 26, label: isFighter ? '출전 중' : '출전으로 정하기', kind: 'primary', disabled: isFighter,
@@ -59,36 +77,47 @@ export function heroTab(game) {
     },
     buildPicker() {
       const slot = this.picker;
-      const mine = game.save.items.filter((id) => itemById(id).slot === slot);
-      const pw = 260; const px = Math.round((W - pw) / 2); const py = 64;
+      const c = getCharacter(this.heroSel);
+      const all = game.save.items.map(getItem).filter((it) => it && it.slot === slot);
+      // own set first, then best gear first
+      const mine = all.filter((it) => canWear(c, it)).sort((a, z) => (z.owner ? 9 : z.tier) - (a.owner ? 9 : a.tier));
+      this.pickHidden = all.length - mine.length;
+      const per = 6;
+      const pages = Math.max(1, Math.ceil(mine.length / per));
+      this.pickPage = Math.min(this.pickPage || 0, pages - 1);
+      const pw = Math.min(340, W - 40); const px = Math.round((W - pw) / 2); const py = 30;
       const b = [];
       const cur = equipped(game.save, this.heroSel)[slot];
-      mine.slice(0, 8).forEach((id, i) => {
-        const it = itemById(id);
-        const holder = holderOf(game.save, id);
-        const set = SETS.find((s) => s.id === it.set);
-        b.push(new Button({ x: px + 12, y: py + 34 + i * 24, w: pw - 24, h: 22, size: 10, align: 'left', selected: id === cur,
-          label: `${it.name} · ${getCharacter(set.owner).name} 세트${holder && holder !== this.heroSel ? ` · ${getCharacter(holder).name} 착용 중` : ''}`,
-          onClick: () => { equipItem(game.save, this.heroSel, slot, id); game.persist(); this.picker = null; this.build(); } }));
+      mine.slice(this.pickPage * per, this.pickPage * per + per).forEach((it, i) => {
+        const holder = holderOf(game.save, it.id);
+        const btn = new Button({ x: px + 12, y: py + 48 + i * 34, w: pw - 24, h: 30, size: 10, align: 'left', padLeft: 30, selected: it.id === cur,
+          label: `${it.name}${holder && holder !== this.heroSel ? ` · ${getCharacter(holder).name} 착용 중` : ''}`,
+          sub: `${gradeLabel(it)} · ${statLine(it.stats)}`,
+          onClick: () => { equipItem(game.save, this.heroSel, slot, it.id); game.persist(); this.picker = null; this.build(); } });
+        btn.item = it; btn.slot = slot;
+        b.push(btn);
       });
-      const by = py + 34 + Math.max(1, Math.min(8, mine.length)) * 24 + 8;
-      this.pickerBox = { x: px, y: py, w: pw, h: by + 34 - py, empty: !mine.length };
-      b.push(new Button({ x: px + 12, y: by, w: 110, h: 24, label: '해제', size: 10, disabled: !cur,
+      const by = py + 48 + per * 34 + 4;
+      this.pickerBox = { x: px, y: py, w: pw, h: by + 34 - py, empty: !mine.length, pages };
+      b.push(new Button({ x: px + 12, y: by, w: 72, h: 24, label: '해제', size: 10, disabled: !cur,
         onClick: () => { equipItem(game.save, this.heroSel, slot, null); game.persist(); this.picker = null; this.build(); } }));
-      b.push(new Button({ x: px + pw - 122, y: by, w: 110, h: 24, label: '닫기', size: 10, onClick: () => { this.picker = null; this.build(); } }));
+      if (pages > 1) {
+        b.push(new Button({ x: px + pw / 2 - 30, y: by, w: 26, h: 24, label: '‹', disabled: this.pickPage === 0, onClick: () => { this.pickPage -= 1; this.build(); } }));
+        b.push(new Button({ x: px + pw / 2 + 4, y: by, w: 26, h: 24, label: '›', disabled: this.pickPage >= pages - 1, onClick: () => { this.pickPage += 1; this.build(); } }));
+      }
+      b.push(new Button({ x: px + pw - 84, y: by, w: 72, h: 24, label: '닫기', size: 10, onClick: () => { this.picker = null; this.build(); } }));
       this.buttons = b;
     },
     drawHero(ctx, t) {
       drawBackground(ctx, { raw: '황혼 제1단속팀 사무실', time: 'night' }, t);
       ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
       text(ctx, '덱', X, 20, { size: 16, bold: true, color: PAL.ink });
-      if (W >= 640) text(ctx, '0막 첫 도전은 주인공만 · 클리어한 스테이지는 출전 캐릭터로', W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
+      const acc = game.save.account;
+      text(ctx, `계정 Lv ${acc.level} · 모든 캐릭터 공통`, W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
       rule(ctx, X, 44, W - X * 2);
       text(ctx, `보유 ${ownedCharacters(game.save).length}명`, X, TOP + 4, { size: 10, color: PAL.inkFaint });
-      // level next to each name, and who goes into replays
-      for (const btn of this.picker ? [] : this.buttons) {
-        if (btn.lv === undefined) continue;
-        text(ctx, `Lv ${btn.lv}`, btn.x + btn.w - 8, btn.y + btn.h / 2, { size: 10, align: 'right', baseline: 'middle', color: PAL.inkFaint });
+      if (!this.picker) {
+        for (const btn of this.buttons) if (btn.cls) btn.sub = '';
       }
       const c = getCharacter(this.heroSel);
       const g = growthOf(game.save, c.id);
@@ -97,53 +126,67 @@ export function heroTab(game) {
       const mx = X + LIST_W + 16;
       const mw = x0 - 12 - mx;
       ctx.fillStyle = PAL.line; ctx.fillRect(mx - 8, TOP + 20, 1, H - 70 - TOP);
-      ctx.fillStyle = PAL.line; ctx.fillRect(x0 - 8, TOP + 20, 1, H - 70 - TOP);
-      // silhouette and name
+      ctx.fillRect(x0 - 8, TOP + 20, 1, H - 70 - TOP);
+      // silhouette, name, class
       ctx.fillStyle = 'rgba(255,179,71,0.07)'; ctx.fillRect(mx, TOP + 104, 40, 4);
       drawSilhouette(ctx, c.silhouette, c.color, mx + 20, TOP + 108, 1);
       const sx = mx + 50;
+      const sw = mw - 50;
       text(ctx, c.name, sx, TOP + 18, { size: 14, bold: true, color: PAL.ink });
-      text(ctx, `${'★'.repeat(c.rarity)}${g.awaken ? ` · 각성 ${g.awaken}` : ''}${game.save.fighter === c.id ? ' · 출전' : ''}`, sx, TOP + 38, { size: 10, color: game.save.fighter === c.id ? PAL.amber : PAL.inkDim });
-      // level and XP bar
+      text(ctx, `${CLASSES[c.cls].name} · ${'★'.repeat(c.rarity)}${g.awaken ? ` · 각성 ${g.awaken}` : ''}`, sx, TOP + 38, { size: 10, color: PAL.amber });
       const atMax = g.level >= GROWTH.maxLevel;
       text(ctx, `Lv ${g.level}`, sx, TOP + 56, { size: 12, color: PAL.ink });
-      const bw = Math.max(40, mw - 50 - 42);
+      const bw = Math.max(30, sw - 42);
       ctx.fillStyle = '#1a171d'; ctx.fillRect(sx + 40, TOP + 61, bw, 4);
       ctx.fillStyle = PAL.amber; ctx.fillRect(sx + 40, TOP + 61, atMax ? bw : Math.round(bw * (g.xp / xpToNext(g.level))), 4);
       text(ctx, atMax ? '최대 레벨' : `${g.xp} / ${xpToNext(g.level)}`, sx + 40, TOP + 70, { size: 10, color: PAL.inkFaint });
-      // stats
-      const keys = ['hp', 'atk', 'def', 'sanityRes', 'soul'];
-      keys.forEach((k, i) => {
+      ['hp', 'atk', 'def', 'sanityRes', 'soul'].forEach((k, i) => {
         const y = TOP + 90 + i * 15;
         text(ctx, STATS[k].replace('(%)', ''), sx, y, { size: 10, color: PAL.inkFaint });
-        text(ctx, fmt(k, pr.stats[k] || 0), sx + mw - 50, y, { size: 10, align: 'right', color: PAL.ink });
+        text(ctx, fmt(k, pr.stats[k] || 0), sx + sw, y, { size: 10, align: 'right', color: PAL.ink });
       });
-      // set bonus and level upgrades
-      let y = TOP + 172;
+      // the set: two combinations, each lit when its five slots are filled with set pieces
+      let y = TOP + 170;
       const set = SETS.find((s) => s.owner === c.id);
       if (set) {
-        text(ctx, `${set.name} ${pr.set.count}/8`, mx, y, { size: 10, color: pr.set.count >= 3 ? PAL.amber : PAL.inkDim });
-        y += 14;
-        const tiers = [[3, set.bonus3.text], [5, set.bonus5.text.split('"')[0].trim()], [8, set.bonus8.text]];
-        for (const [n, tx] of tiers) {
-          const on = pr.set.tiers.includes(n);
-          for (const ln of wrap(ctx, `${n}세트 ${tx}`, mw, 10).slice(0, 2)) { text(ctx, ln, mx, y, { size: 10, color: on ? PAL.ink : PAL.inkFaint }); y += 13; }
+        text(ctx, W < 640 ? `${set.name} ${pr.set.count}/8` : `${set.name} ${pr.set.count}/8 · 3조각 ${set.bonus3.text}`, mx, y, { size: 10, color: pr.set.count >= 3 ? PAL.amber : PAL.inkDim });
+        y += 15;
+        for (const k of ['A', 'B']) {
+          const on = pr.set.combos.includes(k);
+          const combo = set.combos[k];
+          const slotNames = COMBOS[k].slots.map((sl) => SLOTS.find((x) => x.id === sl).name).join('·');
+          const head = W < 640 ? `${on ? '●' : '○'} ${combo.name}` : `${on ? '●' : '○'} ${combo.name} (${slotNames})`;
+          text(ctx, head, mx, y, { size: 10, color: on ? PAL.amberHi : PAL.inkDim }); y += 13;
+          const skills = Object.values(combo.skills).map((s) => s.name).join(', ');
+          for (const ln of wrap(ctx, W < 640 ? combo.text : `${combo.text} 스킬: ${skills}`, mw - 12, 10).slice(0, 2)) { if (y > H - 56) break; text(ctx, ln, mx + 10, y, { size: 10, color: on ? PAL.ink : PAL.inkFaint }); y += 13; }
+          y += 2;
         }
       }
-      const next = GROWTH.upgradeLevels.find((lv) => lv > g.level);
-      if (next) wrap(ctx, `Lv ${next}에 ${c.skills[GROWTH.upgradeLevels.indexOf(next)].name} 강화`, mw, 10).slice(0, 2).forEach((ln, k) => { if (y + 4 + k * 13 < H - 56) text(ctx, ln, mx, y + 4 + k * 13, { size: 10, color: PAL.inkFaint }); });
       text(ctx, `장비 ${game.save.items.length}개 보유`, x0, TOP + 4, { size: 10, color: PAL.inkFaint });
-      if (!game.save.items.length && W >= 640) text(ctx, '장비는 캐릭터 뽑기에서 나와요', x0, H - 60, { size: 10, color: PAL.inkFaint });
     },
     drawOver(ctx) {
-      if (this.tab !== 'hero' || !this.picker) return;
-      ctx.fillStyle = 'rgba(0,0,0,0.66)'; ctx.fillRect(0, 0, W, H);
+      if (this.tab !== 'hero') return;
+      if (!this.picker) {
+        for (const btn of this.slotBtns || []) {
+          const big = btn.h > SLOT_H;
+          const col = btn.item ? itemColor(btn.item) : { body: '#3b3842', hi: '#4a4448', detail: '#4a4448' };
+          drawGearIcon(ctx, btn.slot, btn.x + 6, btn.y + (big ? 12 : 3), big ? 2 : 1.5, { ...col, shadow: !!btn.item });
+          if (big && !btn.item) text(ctx, '비어 있음', btn.x + 32, btn.y + 30, { size: 10, color: PAL.inkFaint });
+        }
+        return;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, H);
       const bx = this.pickerBox;
       panel(ctx, bx.x, bx.y, bx.w, bx.h, {});
       const sl = SLOTS.find((s) => s.id === this.picker);
-      text(ctx, `${getCharacter(this.heroSel).name} · ${sl.name}`, bx.x + 12, bx.y + 12, { size: 12, bold: true });
-      if (bx.empty) text(ctx, '이 칸에 낄 장비가 아직 없어요', bx.x + 12, bx.y + 40, { size: 10, color: PAL.inkFaint });
-      for (const b of this.buttons) b.draw(ctx);
+      const c = getCharacter(this.heroSel);
+      text(ctx, `${c.name} · ${sl.name}`, bx.x + 12, bx.y + 12, { size: 12, bold: true });
+      text(ctx, `${CLASSES[c.cls].name} 장비와 ${c.name} 전용 세트만${this.pickHidden ? ` · 못 끼는 장비 ${this.pickHidden}개` : ''}`, bx.x + 12, bx.y + 30, { size: 10, color: PAL.inkFaint });
+      if (bx.empty) text(ctx, '이 칸에 낄 장비가 아직 없어요. 전투 보상과 뽑기에서 나와요', bx.x + 12, bx.y + 54, { size: 10, color: PAL.inkFaint });
+      for (const b of this.buttons) {
+        b.draw(ctx);
+        if (b.item) drawGearIcon(ctx, b.slot, b.x + 8, b.y + 6, 1.5, itemColor(b.item));
+      }
     },
   };
 }

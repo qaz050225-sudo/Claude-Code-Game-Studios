@@ -91,7 +91,7 @@ export function panel(ctx, x, y, w, h, { fill = PAL.panel, border = PAL.line, al
  */
 export class Button {
   /**
-   * @param {{x:number,y:number,w:number,h:number,label:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string,kind?:'primary'|'ghost'|'text',align?:'center'|'left'}} o
+   * @param {{x:number,y:number,w:number,h:number,label:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string,kind?:'primary'|'ghost'|'text',align?:'center'|'left',padLeft?:number}} o
    */
   constructor(o) {
     Object.assign(this, { size: 12, selected: false, disabled: false, accent: PAL.amber, hover: false, sub: '', kind: 'ghost', align: 'center' }, o);
@@ -106,7 +106,7 @@ export class Button {
   draw(ctx) {
     const { x, y, w, h } = this;
     const on = this.hover && !this.disabled;
-    const cx = this.align === 'left' ? x + 12 : x + w / 2;
+    const cx = this.align === 'left' ? x + (this.padLeft || 12) : x + w / 2;
     const cy = this.sub ? y + h / 2 - 6 : y + h / 2;
     let color;
     if (this.kind === 'primary') {

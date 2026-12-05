@@ -15,9 +15,19 @@ const self = (s, v) => st(s, v, 'self');
  */
 
 /** @type {object[]} */
+/** The six classes. General equipment names the classes that may wear it. */
+export const CLASSES = {
+  knight: { name: '기사', desc: '판금과 장검. 방어와 버팀' },
+  mage: { name: '마법사', desc: '로브와 지팡이. 혼향과 스크롤' },
+  rogue: { name: '도적', desc: '가죽과 단검. 출혈과 일격' },
+  brawler: { name: '격투가', desc: '도복과 너클. 체력과 힘' },
+  adventurer: { name: '모험가', desc: '여행 장비. 고른 능력치' },
+  priest: { name: '사제', desc: '제의와 메이스. 정신력과 회복' },
+};
+
 export const CHARACTERS = [
   {
-    id: 'protagonist', name: '주인공', title: '황혼의 신입', affiliation: '원탁 (전 황혼 제1단속팀)',
+    id: 'protagonist', cls: 'adventurer', name: '주인공', title: '황혼의 신입', affiliation: '원탁 (전 황혼 제1단속팀)',
     rarity: 4, role: '균형 · 버팀', color: '#e8b46a', starter: true,
     bio: '정부 단속반 시험에 합격해 카멜롯으로 발령받은 신입. 조용하지만 할 말은 하고, 겁은 있지만 해야 할 땐 한다.',
     stats: { hp: 72, atk: 0, def: 0 },
@@ -33,7 +43,7 @@ export const CHARACTERS = [
       ultimate: { id: 'pro_ult', name: '가장 깊은 곳', cost: 0, type: 'attack', effects: [dmg(20, { target: 'all' }), { t: 'cleanse', s: 'erosion' }, { t: 'sanity', v: 30 }] } },
   },
   {
-    id: 'merlin', name: '멀린', title: '원탁의 주인', affiliation: '원탁',
+    id: 'merlin', cls: 'mage', name: '멀린', title: '원탁의 주인', affiliation: '원탁',
     rarity: 5, role: '스크롤 연계 · 지휘', color: '#b48cff',
     bio: '가냘프지만 단단한 얼굴 뒤에 사람을 이끄는 힘이 있다. 싸움터에서는 눈을 떼기 어려울 만큼 화려하다. 과거를 아는 사람은 없다.',
     stats: { hp: 62, atk: 1, def: 0 },
@@ -49,7 +59,7 @@ export const CHARACTERS = [
       ultimate: { id: 'mer_ult', name: '대단원', cost: 0, type: 'attack', effects: [dmg(12, { target: 'all', scale: { scrollsUsed: true, per: 2 } })] } },
   },
   {
-    id: 'lancelot', name: '랜슬롯', title: '원탁의 기둥', affiliation: '원탁',
+    id: 'lancelot', cls: 'brawler', name: '랜슬롯', title: '원탁의 기둥', affiliation: '원탁',
     rarity: 5, role: '중장 · 일격', color: '#d9573b',
     bio: '원탁에서 가장 강한 사람. 투박한 주먹 앞에서 웃을 수 있는 자는 없다. 행동도 생각도 단순하지만… 의외로 귀엽다.',
     stats: { hp: 90, atk: 2, def: 1 },
@@ -65,7 +75,7 @@ export const CHARACTERS = [
       ultimate: { id: 'lan_ult', name: '일격', cost: 0, type: 'attack', effects: [dmg(40)] } },
   },
   {
-    id: 'gawain', name: '가웨인', title: '정오의 기사', affiliation: '원탁',
+    id: 'gawain', cls: 'knight', name: '가웨인', title: '정오의 기사', affiliation: '원탁',
     rarity: 5, role: '일광 축적 · 회복', color: '#f2d45c',
     bio: '로그레스 성공회의 독실한 신자. 해가 높을수록 강해지는 은총을 지녔지만, 빛 한 줄 들지 않는 아발론으로 내려간다.',
     stats: { hp: 80, atk: 1, def: 1 },
@@ -81,7 +91,7 @@ export const CHARACTERS = [
       ultimate: { id: 'gaw_ult', name: '태양 강림', cost: 0, type: 'support', effects: [self('sunlight', 10), st('burn', 5, 'all')] } },
   },
   {
-    id: 'gareth', name: '가레스', title: '말 많은 견습 기사', affiliation: '원탁',
+    id: 'gareth', cls: 'knight', name: '가레스', title: '말 많은 견습 기사', affiliation: '원탁',
     rarity: 4, role: '저비용 연타 · 공포', color: '#7fd1a8',
     bio: '가웨인의 동생. 말이 많다. 정말 많다. 랜슬롯을 진심으로 존경해서, 랜슬롯 이야기가 나오면 끝나지 않는다.',
     stats: { hp: 66, atk: 1, def: 0 },
@@ -97,7 +107,7 @@ export const CHARACTERS = [
       ultimate: { id: 'gar_ult', name: '대연설', cost: 0, type: 'support', effects: [st('stun', 1, 'all'), st('fear', 3, 'all')] } },
   },
   {
-    id: 'galahad', name: '갤러해드', title: '성배를 찾는 기사', affiliation: '원탁',
+    id: 'galahad', cls: 'priest', name: '갤러해드', title: '성배를 찾는 기사', affiliation: '원탁',
     rarity: 5, role: '정화 · 지속력', color: '#9fe3ff',
     bio: '카멜롯에서 이름을 모르는 사람이 드문 기사. 아발론 가장 깊은 곳에 잠든, 어떤 소원이든 들어주는 성배를 찾는다.',
     stats: { hp: 78, atk: 1, def: 1 },
@@ -113,7 +123,7 @@ export const CHARACTERS = [
       ultimate: { id: 'gal_ult', name: '소원', cost: 0, type: 'support', effects: [{ t: 'healFull' }, { t: 'sanity', v: 50 }] } },
   },
   {
-    id: 'mordred', name: '모드레드', title: '그림자 속의 기사', affiliation: '원탁',
+    id: 'mordred', cls: 'rogue', name: '모드레드', title: '그림자 속의 기사', affiliation: '원탁',
     rarity: 4, role: '출혈 · 처형', color: '#c43a5a',
     bio: '방 구석 그림자 속에 있는 사람. 눈이 마주치면 곧바로 고개를 돌린다. 낯을 많이 가린다.',
     stats: { hp: 64, atk: 2, def: 0 },
@@ -129,7 +139,7 @@ export const CHARACTERS = [
       ultimate: { id: 'mor_ult', name: '소리 없는 밤', cost: 0, type: 'support', effects: [st('bleed', 8, 'all'), st('vulnerable', 2, 'all')] } },
   },
   {
-    id: 'rowena', name: '로웨나', title: '카이어웬트의 시제품 기술자', affiliation: '카이어웬트 (원탁 협력)',
+    id: 'rowena', cls: 'mage', name: '로웨나', title: '카이어웬트의 시제품 기술자', affiliation: '카이어웬트 (원탁 협력)',
     rarity: 4, role: '설치 · 광역', color: '#ff9f43', original: true,
     bio: '카이어웬트 공방에서 쫓겨나다시피 나온 마공학 기술자. "진짜 선도란 길을 직접 만드는 것"이라는 말을 누구보다 문자 그대로 믿는다. 자기가 만든 포탑에 이름을 붙인다.',
     stats: { hp: 68, atk: 1, def: 0 },
@@ -145,7 +155,7 @@ export const CHARACTERS = [
       ultimate: { id: 'row_ult', name: '철마 돌진', cost: 0, type: 'attack', effects: [dmg(25, { target: 'all' })] } },
   },
   {
-    id: 'tilda', name: '틸다', title: '사슬을 끊은 탐색자', affiliation: '전 카얼리온 선도대 (원탁 협력)',
+    id: 'tilda', cls: 'brawler', name: '틸다', title: '사슬을 끊은 탐색자', affiliation: '전 카얼리온 선도대 (원탁 협력)',
     rarity: 4, role: '체력 소모 · 폭발', color: '#a3b18a', original: true,
     bio: '카얼리온이 끌어온 노예 출신으로, 선도대의 맨 앞에서 아발론에 내려갔다 혼자 살아 돌아왔다. 족쇄를 끊은 사슬을 그대로 낫에 감아 쓴다. 처음 번 동전을 아직 갖고 있다.',
     stats: { hp: 84, atk: 2, def: 0 },
@@ -161,7 +171,7 @@ export const CHARACTERS = [
       ultimate: { id: 'til_ult', name: '자유의 낫', cost: 0, type: 'attack', effects: [dmg(30), { t: 'heal', v: 15 }] } },
   },
   {
-    id: 'bas', name: '바스', title: '탑에서 내려온 감찰관', affiliation: '카사르 감찰국 (원탁 감시역)',
+    id: 'bas', cls: 'priest', name: '바스', title: '탑에서 내려온 감찰관', affiliation: '카사르 감찰국 (원탁 감시역)',
     rarity: 4, role: '디버프 · 정신력', color: '#8aa4c8', original: true,
     bio: '카사르가 원탁에 붙인 감찰관. 향수 냄새를 풍기며 늘 냉소적이지만, 썩은 탑 안에서 혼자 장부를 바로 맞추려다 밀려났다는 소문이 있다. 지팡이에 총을 숨겼다.',
     stats: { hp: 66, atk: 1, def: 1 },
