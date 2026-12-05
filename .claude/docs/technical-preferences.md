@@ -10,22 +10,22 @@
 
 ## Engine & Language
 
-- **Engine**: [TO BE CONFIGURED — run /setup-engine]
-- **Language**: [TO BE CONFIGURED]
-- **Rendering**: [TO BE CONFIGURED]
-- **Physics**: [TO BE CONFIGURED]
+- **Engine**: Web
+- **Language**: JavaScript
+- **Rendering**: HTML5 Canvas 2D, pixel art (640x360 internal, integer scaling)
+- **Physics**: None (turn-based card game)
 
 ## Input & Platform
 
 <!-- Written by /setup-engine. Read by /ux-design, /ux-review, /test-setup, /team-ui, and /dev-story -->
 <!-- to scope interaction specs, test helpers, and implementation to the correct input methods. -->
 
-- **Target Platforms**: [TO BE CONFIGURED — e.g., PC, Console, Mobile, Web]
-- **Input Methods**: [TO BE CONFIGURED — e.g., Keyboard/Mouse, Gamepad, Touch, Mixed]
-- **Primary Input**: [TO BE CONFIGURED — the dominant input for this game]
-- **Gamepad Support**: [TO BE CONFIGURED — Full / Partial / None]
-- **Touch Support**: [TO BE CONFIGURED — Full / Partial / None]
-- **Platform Notes**: [TO BE CONFIGURED — any platform-specific UX constraints]
+- **Target Platforms**: Web (desktop browser, landscape only)
+- **Input Methods**: Mouse (click, drag)
+- **Primary Input**: Mouse
+- **Gamepad Support**: None
+- **Touch Support**: Partial (tap works as click)
+- **Platform Notes**: Landscape only; pixel-crisp rendering (imageSmoothingEnabled = false)
 
 ## Naming Conventions
 
