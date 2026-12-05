@@ -1,6 +1,6 @@
 // Opens the built game (dist/) in headless Chromium, visits each screen and saves a
 // screenshot to production/qa/evidence/. Prints any console errors.
-// Usage: npm run build && node tools/shots.mjs [step1-3|step4|step4b]
+// Usage: npm run build && node tools/shots.mjs [step1-3|step4|step4b|step5]
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -48,14 +48,46 @@ const jump = (stageId, test, extra = 0) => `(() => {
 const settle = () => page.waitForFunction(() => { const b = window.__camelot.director.current.b; return b && b.phase !== 'enemy'; }, null, { timeout: 15000 });
 const battle = (code) => page.evaluate(`(() => { const sc = window.__camelot.director.current; const b = sc.b; ${code} })()`);
 
+if (set === 'step5') {
+  // Lit backgrounds (src/art/places.js), the screen width following the device, scale-1
+  // fighters, smaller busts, quiet UI and the rewritten lines, on several screen shapes.
+  const at = async (w, h, name, query, prep, wait) => { await page.setViewportSize({ width: w, height: h }); await shot(name, query, prep, wait); };
+  await at(1280, 720, '01-title', '');
+  await at(1280, 720, '02-lobby', 'scene=lobby');
+  await at(1280, 720, '03-story', 'scene=story');
+  await at(1280, 720, '04-settings-account', 'scene=settings');
+  await at(1280, 720, '05-train', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('몸조심하십쇼')"));
+  await at(1280, 720, '06-platform', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('웃는 쪽이')"));
+  await at(1280, 720, '07-street-dusk', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('생각보다 평범하다')"));
+  await at(1280, 720, '08-office-door', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('숨을 한 번')"));
+  await at(1280, 720, '09-office-three-cast', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('피곤하면 피곤하다고')"));
+  await at(1280, 720, '10-alley-thugs', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('강제로 내려놓게')"));
+  await at(1280, 720, '11-market-dusk', 'scene=dialogue&stage=0-7', jump('0-7', "c => c.text && c.text.includes('비켜 주십시오')"));
+  await at(1280, 720, '12-lot-night', 'scene=dialogue&stage=0-7', jump('0-7', "c => c.text && c.text.includes('왔네요')"));
+  await at(1280, 720, '13-round-table', 'scene=dialogue&stage=1-1', jump('1-1', "c => c.text && c.text.includes('어떻게 알았어요')"));
+  await at(1280, 720, '14-battle-0-2', 'scene=battle&stage=0-2', null, 1600);
+  await at(1280, 720, '15-battle-0-7', 'scene=battle&stage=0-7', 'window.__camelot.director.current.coach = null', 1600);
+  await at(844, 390, '16-phone-landscape-battle', 'scene=battle&stage=0-2', null, 1600);
+  await at(390, 844, '17-phone-portrait-battle', 'scene=battle&stage=0-7', 'window.__camelot.director.current.coach = null', 1600);
+  await at(844, 390, '18-phone-landscape-dialogue', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('피곤하면 피곤하다고')"));
+  await at(1024, 768, '19-tablet-lobby', 'scene=lobby');
+  await at(1024, 768, '20-tablet-battle', 'scene=battle&stage=0-2', null, 1600);
+  await at(1720, 720, '21-ultrawide-lobby', 'scene=lobby');
+  await at(1720, 720, '22-ultrawide-battle', 'scene=battle&stage=0-7', 'window.__camelot.director.current.coach = null', 1600);
+  await browser.close();
+  server.close();
+  console.log(errors.length ? `console errors:\n${errors.join('\n')}` : 'no console errors');
+  process.exit(0);
+}
+
 if (set === 'step4b') {
   // lobby without illustrations (unslop pass), dialogue busts above the box, silhouette battle
   await shot('01-lobby-street', 'scene=lobby');
   await shot('02-lobby-lancelot', 'scene=lobby', '(() => { const s = window.__camelot.director.current; for (let i = 0; i < 2; i++) s.cycle(1); })()');
   await shot('03-settings-volume', 'scene=settings');
   await shot('04-office-chief-silhouette', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('1조. 나모랑 다녀')"));
-  await shot('05-office-three-cast', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('귀찮으면 귀찮다고')"));
-  await shot('06-protagonist-left-nervous', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('무섭지 않다면')"));
+  await shot('05-office-three-cast', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('피곤하면 피곤하다고')"));
+  await shot('06-protagonist-left-nervous', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('안 무섭다면')"));
   await shot('07-alley-thug-silhouettes', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('강제로 내려놓게')"));
   await shot('08-train-conductor-silhouette', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('몸조심하십쇼')"));
   await shot('09-round-table', 'scene=dialogue&stage=1-1', jump('1-1', "c => c.text && c.text.includes('어떻게 알았어요')"));
@@ -110,9 +142,9 @@ if (set === 'step4b') {
 if (set === 'step4') {
   await shot('01-lobby-protagonist-bust', 'scene=lobby');
   await shot('02-lobby-gareth-bust', 'scene=lobby', '(() => { const s = window.__camelot.director.current; for (let i = 0; i < 4; i++) s.cycle(1); })()');
-  await shot('03-office-namo-najo-busts', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('귀찮으면 귀찮다고')"));
+  await shot('03-office-namo-najo-busts', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('피곤하면 피곤하다고')"));
   await shot('04-namo-awkward', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('황급히요')"));
-  await shot('05-protagonist-side-nervous', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('무섭지 않다면')"));
+  await shot('05-protagonist-side-nervous', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('안 무섭다면')"));
   await shot('06-protagonist-side-serious', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('강제로 내려놓게')"));
   await shot('07-battle-stop', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.type === 'battle'"));
   await shot('08-namo-fading', 'scene=dialogue&stage=0-7', jump('0-7', "c => c.text && c.text.includes('도망... 치세요')"));
@@ -167,7 +199,7 @@ await shot('06-cg-posting-order', 'scene=dialogue&stage=0-1', jump('0-1', "c => 
 await shot('07-train-conductor', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('몸조심하십쇼')"));
 await shot('08-street-dusk-narration', 'scene=dialogue&stage=0-1', jump('0-1', "c => c.text && c.text.includes('생각보다 평범하다')"));
 await shot('09-office-chief', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('1조. 나모랑 다녀')"));
-await shot('10-office-three-cast', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('귀찮으면 귀찮다고')"));
+await shot('10-office-three-cast', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('피곤하면 피곤하다고')"));
 await shot('11-alley-thugs', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.text && c.text.includes('강제로 내려놓게')"));
 await shot('12-battle-stop', 'scene=dialogue&stage=0-2', jump('0-2', "c => c.type === 'battle'"));
 await shot('13-cg-fallen', 'scene=dialogue&stage=0-7', jump('0-7', "c => c.type === 'cg'"));

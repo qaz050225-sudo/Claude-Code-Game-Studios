@@ -13,18 +13,34 @@ import { dialogueScene } from './scenes/dialogue.js';
 import { battleScene } from './scenes/battle.js';
 import { preloadPortraits } from './art/portraits.js';
 import { createSound } from './engine/sound.js';
+import { createAuth } from './engine/auth.js';
 
 async function boot() {
-  const save = loadSave();
   const game = {
-    save,
+    save: null,
     stages: parseScenario(scenarioMd),
-    persist: () => writeSave(save),
+    persist: () => writeSave(game.save, game.auth.account && game.auth.account.id),
     screen: null,
-    sound: createSound(() => Number(save.settings.volume) || 0),
+    sound: createSound(() => Number(game.save.settings.volume) || 0),
   };
+  // each Google account keeps its own save in this browser; a first sign-in carries the guest save over
+  game.auth = createAuth({
+    isRotated: () => !!(game.screen && game.screen.rotated),
+    onChange: (account) => {
+      const id = account && account.id;
+      let next = loadSave(id);
+      if (id && !Object.keys(next.progress.cleared).length && Object.keys(game.save.progress.cleared).length) next = game.save;
+      game.save = next;
+      game.persist();
+      if (game.director) {
+        game.director.notify(account ? `${account.name} 님으로 로그인했어요` : '로그아웃했어요');
+        if (['lobby', 'settings', 'story'].includes(game.director.name)) game.director.current.enter({});
+      }
+    },
+  });
+  game.save = loadSave(game.auth.account && game.auth.account.id);
   preloadPortraits();
-  game.screen = createScreen(document.getElementById('game'), () => save.settings.scale);
+  game.screen = createScreen(document.getElementById('game'));
 
   try {
     await Promise.race([
@@ -34,6 +50,7 @@ async function boot() {
   } catch { /* draw with the fallback font */ }
 
   const director = createDirector(game.screen, game.sound);
+  game.director = director;
   director.add('title', titleScene());
   director.add('lobby', lobbyScene(game));
   director.add('settings', settingsScene(game));

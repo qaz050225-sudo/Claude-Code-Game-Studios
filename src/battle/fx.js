@@ -19,7 +19,7 @@ import * as stunned from '../vendor/pixelfx/fx/status/stunned.js';
 import * as poof from '../vendor/pixelfx/fx/spawn/poof.js';
 import * as manaBurst from '../vendor/pixelfx/fx/arcane/mana-burst.js';
 import * as collectBurst from '../vendor/pixelfx/fx/pickups/collect-burst.js';
-import { W, H } from '../engine/screen.js';
+import { W_MAX as W, H } from '../engine/screen.js';
 
 const BLOOD = ['#12060a', '#3a0c12', '#6e141c', '#a8222a', '#d84a3c', '#f2907a', '#ffe0d0'];
 const AMBER = ['#140c06', '#3a2410', '#6e4618', '#b07028', '#e8b46a', '#ffe0a0', '#fffbe8'];
@@ -43,7 +43,7 @@ export const FX_KINDS = {
   fear: { mod: soulDrain, dy: -0.6, hold: 1.0 },
   kill: { mod: poof, dy: -0.1 },
   ult: { mod: manaBurst, dy: -0.2, opts: { palette: AMBER } },
-  draw: { mod: collectBurst, dy: 0 },
+  draw: { mod: collectBurst, dy: 0, opts: { palette: AMBER } },
 };
 
 /** Which effect a status shows when it lands. */

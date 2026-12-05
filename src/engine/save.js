@@ -3,6 +3,11 @@
 
 const KEY = 'camelot.save.v1';
 
+/** Storage key for a save: the guest save, or one per signed-in Google account. */
+export function saveKey(accountId) {
+  return accountId ? `${KEY}.g.${accountId}` : KEY;
+}
+
 /** Option lists shown in the settings screen. Values are provisional. */
 export const OPTIONS = {
   textSpeed: [
@@ -15,12 +20,6 @@ export const OPTIONS = {
     { id: 'slow', label: '느림', delay: 2.4 },
     { id: 'normal', label: '보통', delay: 1.4 },
     { id: 'fast', label: '빠름', delay: 0.7 },
-  ],
-  scale: [
-    { id: 'auto', label: '자동' },
-    { id: 1, label: '1배' },
-    { id: 2, label: '2배' },
-    { id: 3, label: '3배' },
   ],
   volume: [
     { id: 0, label: '끄기' },
@@ -58,18 +57,18 @@ export function mergeSave(stored) {
 }
 
 /** Loads the save, or a fresh one. */
-export function loadSave() {
+export function loadSave(accountId) {
   try {
-    return mergeSave(JSON.parse(localStorage.getItem(KEY) || 'null'));
+    return mergeSave(JSON.parse(localStorage.getItem(saveKey(accountId)) || 'null'));
   } catch {
     return defaultSave();
   }
 }
 
 /** Writes the save; returns false when storage is unavailable. */
-export function writeSave(save) {
+export function writeSave(save, accountId) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(save));
+    localStorage.setItem(saveKey(accountId), JSON.stringify(save));
     return true;
   } catch {
     return false;

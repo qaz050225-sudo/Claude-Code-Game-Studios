@@ -89,9 +89,10 @@ export function drawBustSilhouette(ctx, recipe, rim, x, bottom, opt = {}) {
   const key = JSON.stringify(recipe) + rim;
   let c = cache.get(key);
   if (!c) { c = maskCanvas(bustMask(recipe), rim); cache.set(key, c); }
-  const s = Math.max(1, Math.floor((opt.height || BH * PX) / BH));
+  // scaled to stand as tall as the illustrated busts beside it
+  const s = (opt.height || BH * PX) / BH;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(c, Math.round(x - (BW * s) / 2), Math.round(bottom - BH * s), BW * s, BH * s);
+  ctx.drawImage(c, Math.round(x - (BW * s) / 2), Math.round(bottom - BH * s), Math.round(BW * s), Math.round(BH * s));
   ctx.restore();
 }

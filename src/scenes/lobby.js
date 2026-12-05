@@ -25,7 +25,8 @@ const MENU = [
   { id: 'settings', label: '설정', ready: true },
 ];
 const LEFT = 36;
-const CHAR_X = 488;
+/** The chosen character stands this far from the right edge, under the lamp. */
+const CHAR_FROM_RIGHT = 152;
 
 /** The one primary action: a solid amber block with dark text. */
 class PrimaryAction {
@@ -74,6 +75,7 @@ export function lobbyScene(game) {
           } })),
       ];
     },
+    layout() { this.charX = W - CHAR_FROM_RIGHT; },
     cycle(dir) {
       this.charIndex = (this.charIndex + dir + CHARACTERS.length) % CHARACTERS.length;
       game.save.lobbyCharacter = CHARACTERS[this.charIndex].id;
@@ -84,22 +86,25 @@ export function lobbyScene(game) {
       // the menu side of the street falls into shadow, in dithered steps, so text sits on calm space
       for (let x = 0; x < 300; x += 4) {
         const a = Math.max(0, 0.86 - (x / 300) * 0.86);
+        // stepped, not smooth: four-px bands
         ctx.fillStyle = `rgba(6,5,8,${a.toFixed(3)})`;
         ctx.fillRect(x, 0, 4, H);
       }
       const c = CHARACTERS[this.charIndex];
+      const CHAR_X = this.charX || W - CHAR_FROM_RIGHT;
       // the chosen character waits under the right-hand lamp
       const breath = Math.floor((t * 1.2) % 2) ? 2 : 0;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(CHAR_X - 28, FLOOR_Y - 2, 56, 4);
-      drawSilhouette(ctx, c.silhouette, c.color, CHAR_X, FLOOR_Y + 4 - breath, 2);
+      ctx.fillRect(CHAR_X - 16, FLOOR_Y + 2, 32, 2);
+      drawSilhouette(ctx, c.silhouette, c.color, CHAR_X, FLOOR_Y + 4 - breath, 1);
       this.street.drawFront(ctx, t, 0);
 
       // wordmark and the one line under it
       text(ctx, '카멜롯', LEFT, 72, { size: 24, bold: true, color: PAL.ink });
       text(ctx, '황혼이 끝나지 않는 도시', LEFT, 104, { size: 10, color: PAL.inkDim });
       ctx.fillStyle = PAL.amber; ctx.fillRect(LEFT, 128, 24, 2);
-      text(ctx, `잔향석 ${game.save.currency.echo}`, W - 20, 16, { size: 10, color: PAL.inkDim, align: 'right' });
+      const acc = game.auth && game.auth.account;
+      text(ctx, `${acc ? acc.name : '게스트'} · 잔향석 ${game.save.currency.echo}`, W - 20, 16, { size: 10, color: PAL.inkDim, align: 'right' });
 
       // who waits under the lamp
       text(ctx, c.name, CHAR_X, FLOOR_Y + 16, { size: 12, bold: true, align: 'center', color: PAL.ink });
@@ -109,6 +114,7 @@ export function lobbyScene(game) {
       text(ctx, `${this.charIndex + 1} / ${CHARACTERS.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
     },
     click(p) {
+      const CHAR_X = this.charX || W - CHAR_FROM_RIGHT;
       if (p.y > FLOOR_Y + 8 && p.y < FLOOR_Y + 60 && Math.abs(p.x - CHAR_X) < 96) this.cycle(p.x < CHAR_X ? -1 : 1);
       else if (Math.abs(p.x - CHAR_X) < 48 && p.y > 40 && p.y <= FLOOR_Y + 8) this.cycle(1);
     },

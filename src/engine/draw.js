@@ -69,33 +69,32 @@ export function measure(ctx, str, size = 12, bold = false) {
 }
 
 /**
- * A framed pixel panel with notched corners and an inner bevel.
+ * A quiet panel (unslop): one flat tinted fill and a 1px hairline, no bevel, no glow.
+ * `border` is the hairline colour; pass an accent only for the one thing that matters.
  */
-export function panel(ctx, x, y, w, h, { fill = PAL.panel, border = PAL.border, hi = PAL.panelHi, alpha = 1 } = {}) {
+export function panel(ctx, x, y, w, h, { fill = PAL.panel, border = PAL.line, alpha = 1 } = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   ctx.save();
   ctx.globalAlpha *= alpha;
-  ctx.fillStyle = border;
-  ctx.fillRect(x + 2, y, w - 4, h);
-  ctx.fillRect(x, y + 2, w, h - 4);
-  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
   ctx.fillStyle = fill;
-  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-  ctx.fillStyle = hi;
-  ctx.fillRect(x + 2, y + 2, w - 4, 1);
-  ctx.fillRect(x + 2, y + 2, 1, h - 4);
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = border;
+  ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1);
+  ctx.fillRect(x, y + 1, 1, h - 2); ctx.fillRect(x + w - 1, y + 1, 1, h - 2);
   ctx.restore();
 }
 
 /**
  * A clickable button. Scenes keep a list of these; the scene manager handles hover and clicks.
+ * Kinds (unslop): 'primary' is the one solid amber action on a screen, 'ghost' is a hairline
+ * button, 'text' is a bare label with a short rule on hover. `selected` marks a chosen option.
  */
 export class Button {
   /**
-   * @param {{x:number,y:number,w:number,h:number,label:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string}} o
+   * @param {{x:number,y:number,w:number,h:number,label:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string,kind?:'primary'|'ghost'|'text',align?:'center'|'left'}} o
    */
   constructor(o) {
-    Object.assign(this, { size: 12, selected: false, disabled: false, accent: PAL.amber, hover: false, sub: '' }, o);
+    Object.assign(this, { size: 12, selected: false, disabled: false, accent: PAL.amber, hover: false, sub: '', kind: 'ghost', align: 'center' }, o);
   }
 
   /** True when a logical point is inside. */
@@ -105,18 +104,35 @@ export class Button {
 
   /** Draws the button. */
   draw(ctx) {
-    const on = this.selected || this.hover;
-    panel(ctx, this.x, this.y, this.w, this.h, {
-      fill: this.selected ? '#2a1d14' : on ? '#221c22' : PAL.panel,
-      border: this.disabled ? '#2a2620' : on ? this.accent : PAL.border,
-    });
-    if (on && !this.disabled) {
-      ctx.fillStyle = this.accent;
-      ctx.fillRect(this.x + 4, this.y + Math.floor(this.h / 2) - 2, 2, 4);
+    const { x, y, w, h } = this;
+    const on = this.hover && !this.disabled;
+    const cx = this.align === 'left' ? x + 12 : x + w / 2;
+    const cy = this.sub ? y + h / 2 - 6 : y + h / 2;
+    let color;
+    if (this.kind === 'primary') {
+      ctx.fillStyle = this.disabled ? PAL.smoke : on ? PAL.amberHi : this.accent;
+      ctx.fillRect(x, y, w, h);
+      color = '#1a120a';
+    } else if (this.kind === 'text') {
+      if (on || this.selected) { ctx.fillStyle = this.accent; ctx.fillRect(x, y + h - 2, Math.min(w, 16), 2); }
+      color = this.disabled ? PAL.inkFaint : this.selected ? PAL.ink : on ? PAL.ink : PAL.inkDim;
+    } else {
+      ctx.fillStyle = this.selected ? PAL.panelSel : on ? PAL.panelHi : 'rgba(14,12,18,0.72)';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = this.selected ? this.accent : on ? PAL.lineHi : PAL.line;
+      ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1);
+      ctx.fillRect(x, y + 1, 1, h - 2); ctx.fillRect(x + w - 1, y + 1, 1, h - 2);
+      color = this.disabled ? PAL.inkFaint : this.selected ? PAL.amberHi : on ? PAL.ink : PAL.inkDim;
     }
-    const color = this.disabled ? PAL.inkFaint : this.selected ? PAL.amberHi : on ? PAL.ink : PAL.inkDim;
-    const cy = this.sub ? this.y + this.h / 2 - 7 : this.y + this.h / 2;
-    text(ctx, this.label, this.x + this.w / 2, cy, { size: this.size, color, align: 'center', baseline: 'middle', bold: this.size >= 14 });
-    if (this.sub) text(ctx, this.sub, this.x + this.w / 2, cy + 13, { size: 10, color: PAL.inkFaint, align: 'center', baseline: 'middle' });
+    const align = this.align === 'left' ? 'left' : 'center';
+    const tx = this.kind === 'text' && align === 'left' ? x : cx;
+    text(ctx, this.label, tx, cy, { size: this.size, color, align, baseline: 'middle', bold: this.kind === 'primary' || this.size >= 14, shadow: this.kind !== 'primary' });
+    if (this.sub) text(ctx, this.sub, tx, cy + 12, { size: 10, color: this.kind === 'primary' ? '#4a3418' : PAL.inkFaint, align, baseline: 'middle', shadow: false });
   }
+}
+
+/** A 1px hairline rule. */
+export function rule(ctx, x, y, w, color = PAL.line) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), 1);
 }

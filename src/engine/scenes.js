@@ -27,6 +27,7 @@ export function createDirector(screen, sound) {
       d.name = name;
       d.current = scenes[name];
       d.current.enter && d.current.enter(params);
+      d.current.layout && d.current.layout();
       d.fade = instant ? 0 : 1;
       d.fadeDir = instant ? 0 : -1;
       return;
@@ -49,6 +50,7 @@ export function createDirector(screen, sound) {
         d.name = name;
         d.current = scenes[name];
         d.current.enter && d.current.enter(params);
+        d.current.layout && d.current.layout();
         d.fadeDir = -1;
       } else if (d.fadeDir < 0 && d.fade <= 0) {
         d.fade = 0;
@@ -82,6 +84,9 @@ export function createDirector(screen, sound) {
   };
 
   const busy = () => d.fadeDir > 0;
+
+  // the logical width follows the device; scenes that place things from it lay out again
+  if (screen.onResize) screen.onResize(() => d.current && d.current.layout && d.current.layout());
 
   screen.canvas.addEventListener('pointermove', (e) => {
     const p = screen.toLogical(e);

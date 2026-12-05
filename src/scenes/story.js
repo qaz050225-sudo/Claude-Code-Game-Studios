@@ -1,8 +1,14 @@
 // Story: pick an act and stage. Stages come straight from the scenario file.
+// Unslop: a plain list on the left, the chosen stage on the right as type on calm space,
+// one primary action, hairlines instead of frames, sentence case.
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
-import { Button, panel, text, wrap } from '../engine/draw.js';
+import { Button, text, wrap, rule } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
+
+const LIST_X = 24;
+const LIST_W = 232;
+const ROW_H = 36;
 
 /**
  * @param {{save:object, stages:object[]}} game
@@ -18,56 +24,59 @@ export function storyScene(game) {
       let prev = null;
       for (const s of game.stages) {
         if (prev && prev.act === s.act && s.num > prev.num + 1) {
-          rows.push({ locked: true, label: `${s.act}막 ${prev.num + 1}~${s.num - 1}스테이지`, title: '대본 준비 중' });
+          rows.push({ locked: true, label: `${s.act}막 ${prev.num + 1}–${s.num - 1}`, title: '대본 준비 중' });
         }
-        rows.push({ stage: s, label: `${s.act}막 ${s.num}스테이지`, title: s.title });
+        rows.push({ stage: s, label: `${s.act}막 ${s.num}`, title: s.title });
         prev = s;
       }
       this.rows = rows;
       this.selected = Math.max(0, rows.findIndex((r) => r.stage && !game.save.progress.cleared[r.stage.id]));
       this.build();
     },
+    layout() { if (this.rows.length) this.build(); },
     build() {
       this.buttons = this.rows.map((r, i) => new Button({
-        x: 20, y: 56 + i * 40, w: 280, h: 34, label: `${r.label} · ${r.title}`,
+        x: LIST_X, y: 60 + i * ROW_H, w: LIST_W, h: ROW_H - 4, label: r.title, sub: r.label, align: 'left',
         size: 12, disabled: !!r.locked, selected: i === this.selected,
         onClick: () => { this.selected = i; this.build(); },
       }));
       const r = this.rows[this.selected];
       if (r && r.stage) {
-        this.buttons.push(new Button({ x: 470, y: 306, w: 150, h: 34, label: '▶ 시작', size: 14,
+        const cleared = !!game.save.progress.cleared[r.stage.id];
+        this.buttons.push(new Button({ x: W - 24 - 152, y: H - 52, w: 152, h: 32, label: cleared ? '다시 보기' : '시작', kind: 'primary',
           onClick: () => this.director.go('dialogue', { stageId: r.stage.id }) }));
       }
-      this.buttons.push(new Button({ x: 20, y: 316, w: 100, h: 28, label: '← 로비', onClick: () => this.director.go('lobby') }));
+      this.buttons.push(new Button({ x: LIST_X - 4, y: H - 48, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
     },
     draw(ctx, t) {
-      drawBackground(ctx, { place: '가로등이 켜진 큰길', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.6)';
+      drawBackground(ctx, { raw: '가로등이 켜진 큰길', time: 'night' }, t);
+      ctx.fillStyle = 'rgba(5,5,7,0.74)';
       ctx.fillRect(0, 0, W, H);
-      text(ctx, '스토리', 20, 18, { size: 16, bold: true, color: PAL.amber });
-      text(ctx, '0막 · 범죄자의 도시', 90, 22, { color: PAL.inkDim });
-      ctx.fillStyle = PAL.blood; ctx.fillRect(20, 44, 600, 1);
+      text(ctx, '스토리', LIST_X, 20, { size: 16, bold: true, color: PAL.ink });
+      text(ctx, '0막 · 범죄자의 도시', LIST_X + 64, 24, { size: 10, color: PAL.inkDim });
+      rule(ctx, LIST_X, 46, W - LIST_X * 2);
 
       const r = this.rows[this.selected];
-      panel(ctx, 316, 56, 304, 240, { alpha: 0.94 });
       if (!r || !r.stage) return;
       const s = r.stage;
+      const x = LIST_X + LIST_W + 32;
+      const tw = W - x - 24;
       const cleared = !!game.save.progress.cleared[s.id];
-      text(ctx, r.label, 330, 68, { size: 10, color: PAL.inkDim });
-      text(ctx, s.title, 330, 82, { size: 16, bold: true, color: PAL.ink });
-      text(ctx, cleared ? '클리어' : '미클리어', 606, 70, { size: 10, color: cleared ? PAL.amber : PAL.inkFaint, align: 'right' });
+      text(ctx, `${r.label}스테이지`, x, 64, { size: 10, color: PAL.inkDim });
+      text(ctx, s.title, x, 80, { size: 16, bold: true, color: PAL.ink });
+      text(ctx, cleared ? '클리어' : '처음', W - 24, 66, { size: 10, color: cleared ? PAL.amber : PAL.inkFaint, align: 'right' });
       const lines = s.commands.filter((c) => c.type === 'say' || c.type === 'narration').length;
-      const info = `${s.hasBattle ? '스토리 + 전투' : '스토리만'} · 대사 ${lines}줄`;
-      text(ctx, info, 330, 106, { size: 10, color: PAL.amberHi });
+      text(ctx, `${s.hasBattle ? '이야기와 전투' : '이야기'} · 대사 ${lines}줄`, x, 106, { size: 10, color: PAL.inkDim });
+      rule(ctx, x, 124, 24, PAL.amber);
       const teaser = (s.commands.find((c) => c.type === 'narration') || {}).text || '';
-      wrap(ctx, `“${teaser}”`, 276, 12).slice(0, 4).forEach((l, i) => text(ctx, l, 330, 130 + i * 18, { color: PAL.inkDim, shadow: false }));
+      wrap(ctx, teaser, tw, 12).slice(0, 4).forEach((l, i) => text(ctx, l, x, 138 + i * 20, { color: PAL.ink, shadow: false }));
       const who = [...new Set(s.commands.filter((c) => c.type === 'say' && c.name !== '???').map((c) => c.name))];
-      text(ctx, '등장', 330, 214, { size: 10, color: PAL.inkFaint });
-      wrap(ctx, who.join(' · '), 276, 10).slice(0, 4).forEach((l, i) => text(ctx, l, 330, 230 + i * 13, { size: 10, color: PAL.ink, shadow: false }));
+      text(ctx, '등장', x, 230, { size: 10, color: PAL.inkFaint });
+      wrap(ctx, who.join(' · '), tw, 10).slice(0, 3).forEach((l, i) => text(ctx, l, x, 246 + i * 14, { size: 10, color: PAL.inkDim, shadow: false }));
     },
     drawOver(ctx) {
       this.rows.forEach((r, i) => {
-        if (r.stage && game.save.progress.cleared[r.stage.id]) text(ctx, '✓', 288, 56 + i * 40 + 11, { color: PAL.amber, align: 'right' });
+        if (r.stage && game.save.progress.cleared[r.stage.id]) text(ctx, '클리어', LIST_X + LIST_W - 10, 60 + i * ROW_H + 10, { size: 10, color: PAL.amber, align: 'right', shadow: false });
       });
     },
     key(e) {

@@ -26,10 +26,13 @@ import {
   aliveEnemies, isShaken, enemyHitDamage, addEnemy,
 } from '../battle/engine.js';
 
-/** Fighters are drawn at a whole-number scale so their pixels stay square. */
-const SCALE = 2;
-const HERO_X = 150;
-const ENEMY_X = { 1: [470], 2: [420, 540], 3: [380, 476, 572], 4: [366, 438, 510, 582] };
+/** Fighters are drawn at one art pixel per logical pixel, the same scale as the effects. */
+const SCALE = 1;
+/** Where the fighters stand, laid out from the screen width (layoutStage). */
+let HERO_X = 160;
+const ENEMY_GAP = 76;
+const ENEMY_OFFSETS = { 1: [0], 2: [-0.5, 0.5], 3: [-1, 0, 1], 4: [-1.5, -0.5, 0.5, 1.5] };
+let ENEMY_CX = 448;
 const ENEMY_STEP_DELAY = 0.7;
 /** Enemy intents stay hidden: design/game-brief.md, Out of scope ("적 행동 예고 · 넣지 않음"). */
 const SHOW_INTENT = false;
@@ -42,6 +45,16 @@ const FAN = { cx: 322, y: 306, maxStep: 44, span: 400, groupGap: 24, tilt: 0.001
 const ORB = { x: 44, y: 290, r: 21 };
 const PILES = { skill: { x: 10, y: 320 }, scroll: { x: 38, y: 320 }, discard: { x: 606, y: 320 } };
 const COACH = { x: 150, y: 24, w: 340 };
+
+/** Places everything that hangs off the screen edges for the current width. */
+function layoutStage() {
+  HERO_X = Math.round(W * 0.25);
+  ENEMY_CX = Math.round(W * 0.7);
+  FAN.cx = Math.round(W / 2) + 2;
+  FAN.span = Math.min(W - 240, 460);
+  PILES.discard.x = W - 34;
+  COACH.x = Math.round(W / 2 - COACH.w / 2);
+}
 const DRAW_TIME = 0.32;
 const DEFAULT_SIL = { height: 86, build: 1, hair: 'short', coat: 'jacket', acc: 'none' };
 
@@ -126,7 +139,14 @@ export function battleScene(game) {
       this.start();
     },
 
+    /** The screen width changed: fighters, fan, piles and buttons follow it. */
+    layout() {
+      layoutStage();
+      if (this.b) { this.layoutEnemies(); this.buildButtons(); }
+    },
+
     start() {
+      layoutStage();
       const opt = buildEncounter(this.stageId, { heroId: this.heroId });
       this.b = createBattle(opt);
       this.fighter = fighterFor(this.heroId || this.enc.hero);
@@ -145,9 +165,9 @@ export function battleScene(game) {
     },
 
     layoutEnemies() {
-      const xs = ENEMY_X[Math.min(4, this.b.enemies.length)];
+      const xs = ENEMY_OFFSETS[Math.min(4, this.b.enemies.length)];
       this.b.enemies.forEach((e, k) => {
-        e.x = xs[k];
+        e.x = Math.round(ENEMY_CX + xs[Math.min(k, xs.length - 1)] * ENEMY_GAP);
         if (this.anim[e.key] == null) this.anim[e.key] = { hit: 0, act: 0, fade: 1, flash: 0, join: e.joinedLate ? 1 : 0 };
       });
     },
@@ -168,15 +188,15 @@ export function battleScene(game) {
     buildButtons() {
       const b = this.b;
       this.endBtn = null;
-      this.buttons = [new Button({ x: 590, y: 2, w: 46, h: 17, label: '포기', size: 10, accent: PAL.bloodHi, onClick: () => this.giveUp() })];
+      this.buttons = [new Button({ x: W - 52, y: 2, w: 48, h: 18, label: '포기', size: 10, kind: 'text', onClick: () => this.giveUp() })];
       if (b.phase === 'won') {
-        this.buttons.push(new Button({ x: 250, y: 214, w: 140, h: 30, label: '계속 ▶', size: 12,
+        this.buttons.push(new Button({ x: W / 2 - 70, y: 214, w: 140, h: 28, label: '계속', kind: 'primary',
           onClick: () => this.director.go('dialogue', { stageId: this.stageId, at: this.resumeAt }) }));
       } else if (b.phase === 'lost') {
-        this.buttons.push(new Button({ x: 200, y: 214, w: 110, h: 30, label: '재도전', size: 12, onClick: () => this.start() }));
-        this.buttons.push(new Button({ x: 330, y: 214, w: 110, h: 30, label: '스토리로', size: 12, onClick: () => this.director.go('story') }));
+        this.buttons.push(new Button({ x: W / 2 - 114, y: 214, w: 110, h: 28, label: '다시 하기', kind: 'primary', onClick: () => this.start() }));
+        this.buttons.push(new Button({ x: W / 2 + 4, y: 214, w: 110, h: 28, label: '스토리로', onClick: () => this.director.go('story') }));
       } else {
-        this.endBtn = new Button({ x: 552, y: 270, w: 82, h: 26, label: '턴 종료', size: 12, accent: PAL.bloodHi, onClick: () => this.pressEnd() });
+        this.endBtn = new Button({ x: W - 88, y: W < 600 ? 238 : 270, w: 82, h: 26, label: '턴 종료', size: 12, kind: 'primary', onClick: () => this.pressEnd() });
         this.buttons.push(this.endBtn);
       }
     },
@@ -526,7 +546,7 @@ export function battleScene(game) {
       const hx = 196;
       drawIcon(ctx, ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], hx, 7, 1, PAL.bloodHi);
       text(ctx, `${h.hp}/${h.maxHp}`, hx + 11, 4, { size: 12, color: PAL.bloodHi });
-      text(ctx, `${this.enc.title} · ${this.b.turn}턴`, 430, 5, { size: 10, align: 'center', color: PAL.inkDim, shadow: false });
+      text(ctx, `${this.enc.title} · ${this.b.turn}턴`, W - 64, 5, { size: 10, align: 'right', color: PAL.inkDim, shadow: false });
       // companions and turrets ride along under the bar
       this.b.allies.forEach((a, k) => {
         const label = `${a.kind === 'turret' ? '포탑' : '동행'} ${a.name} ${a.turns}`;
@@ -552,7 +572,7 @@ export function battleScene(game) {
       const rim = a.flash > 0 ? '#ffffff' : b.hero.panic ? '#9a6ad6' : (this.fighter.color || PAL.amber);
       const won = b.phase === 'won' ? -SCALE : 0;
       drawSilhouette(ctx, rec, rim, x, FLOOR_Y + 4 - this.bob(t, 0) + won, SCALE);
-      if (a.flash > 0) { ctx.fillStyle = `rgba(200,30,30,${(a.flash * 1.5).toFixed(2)})`; ctx.fillRect(x - 40, FLOOR_Y - rec.height * SCALE - 4, 80, rec.height * SCALE + 4); }
+      if (a.flash > 0) { ctx.fillStyle = `rgba(200,30,30,${(a.flash * 1.5).toFixed(2)})`; ctx.fillRect(x - 24, FLOOR_Y - rec.height * SCALE - 4, 48, rec.height * SCALE + 4); }
     },
 
     drawEnemies(ctx, t) {
@@ -594,11 +614,11 @@ export function battleScene(game) {
       const b = this.b;
       const h = b.hero;
       const r = b.rules;
-      const hx = HERO_X - 48;
+      const hx = HERO_X - 40;
       if (h.statuses.guard) this.guardBadge(ctx, hx - 16, FLOOR_Y + 5, h.statuses.guard);
-      bar(ctx, hx, FLOOR_Y + 8, 96, 6, h.hp / h.maxHp, PAL.bloodHi);
+      bar(ctx, hx, FLOOR_Y + 8, 80, 6, h.hp / h.maxHp, PAL.bloodHi);
       text(ctx, `${h.hp}/${h.maxHp}`, HERO_X, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
-      bar(ctx, hx, FLOOR_Y + 18, 96, 3, h.sanity / r.sanityMax, h.sanity < r.sanityShaken ? '#9a6ad6' : '#b6a6e6');
+      bar(ctx, hx, FLOOR_Y + 18, 80, 3, h.sanity / r.sanityMax, h.sanity < r.sanityShaken ? '#9a6ad6' : '#b6a6e6');
       const sanLabel = `정신력 ${h.sanity}${h.panic ? ' 공황' : isShaken(b) ? ' 동요' : ''}`;
       text(ctx, sanLabel, hx, FLOOR_Y + 23, { size: 10, color: isShaken(b) ? '#b68ae6' : PAL.inkDim });
       const mine = { ...h.statuses }; delete mine.guard;
@@ -606,14 +626,14 @@ export function battleScene(game) {
       for (const e of b.enemies) {
         const a = this.anim[e.key];
         if (e.dead || !a || a.join > 0.2) continue;
-        const bw = 64;
+        const bw = 56;
         if (e.statuses.guard) this.guardBadge(ctx, e.x - bw / 2 - 16, FLOOR_Y + 5, e.statuses.guard);
         bar(ctx, e.x - bw / 2, FLOOR_Y + 8, bw, 6, e.hp / e.maxHp, PAL.bloodHi);
         text(ctx, `${e.hp}/${e.maxHp}`, e.x, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
         const targeted = e.key === this.target && b.phase === 'player';
         text(ctx, e.name, e.x, FLOOR_Y + 17, { size: 10, align: 'center', color: targeted ? PAL.amberHi : PAL.inkDim });
         const others = { ...e.statuses }; delete others.guard;
-        statusChips(ctx, others, e.x, FLOOR_Y + 29, 76, 'center');
+        statusChips(ctx, others, e.x, FLOOR_Y + 29, 72, 'center');
         if (SHOW_INTENT) text(ctx, intentLabel(b, e), e.x, FLOOR_Y - e.silhouette.height * SCALE - 18, { size: 10, align: 'center' });
       }
     },
@@ -811,25 +831,25 @@ export function battleScene(game) {
       const lines = wrap(ctx, c.text, w - 20, 10);
       const h = 26 + lines.length * 13;
       const accent = c.speaker === 'namo' ? '#6fb7d6' : PAL.amber;
-      panel(ctx, x, y, w, h, { fill: 'rgba(12,12,18,0.94)', border: accent });
-      ctx.fillStyle = accent; ctx.fillRect(x + 4, y + 6, 2, h - 12);
+      panel(ctx, x, y, w, h, { fill: 'rgba(10,9,13,0.92)' });
+      ctx.fillStyle = accent; ctx.fillRect(x, y, 24, 1);
       text(ctx, c.speaker === 'namo' ? '나모' : '주인공', x + 12, y + 5, { size: 10, bold: true, color: accent });
       let left = Math.floor(c.t * 40);
       lines.forEach((ln, k) => {
         text(ctx, ln.slice(0, Math.max(0, left)), x + 12, y + 19 + k * 13, { size: 10, color: PAL.ink });
         left -= ln.length;
       });
-      if (Math.floor(t * 2.5) % 2 === 0) text(ctx, this.queue.length ? '다음 ▶' : '닫기', x + w - 8, y + 5, { size: 10, align: 'right', color: PAL.inkFaint, shadow: false });
+      if (Math.floor(t * 2.5) % 2 === 0) text(ctx, this.queue.length ? '다음' : '닫기', x + w - 8, y + 5, { size: 10, align: 'right', color: PAL.inkFaint, shadow: false });
       this.coachH = h;
     },
 
     drawResult(ctx) {
       const won = this.b.phase === 'won';
-      ctx.fillStyle = won ? 'rgba(10,8,4,0.6)' : 'rgba(30,4,4,0.7)';
+      ctx.fillStyle = 'rgba(5,5,7,0.78)';
       ctx.fillRect(0, 0, W, H);
-      panel(ctx, 180, 112, 280, 146, { border: won ? PAL.amber : PAL.blood });
-      text(ctx, won ? '전투 승리' : '전투 패배', W / 2, 128, { size: 24, bold: true, align: 'center', color: won ? PAL.amberHi : PAL.bloodHi });
-      const sub = won ? `${this.b.turn}턴 · 카드 ${this.b.cardsPlayed}장 · 쓰러뜨린 적 ${this.b.kills}` : '다시 도전하거나 스토리로 돌아가요';
+      ctx.fillStyle = won ? PAL.amber : PAL.blood; ctx.fillRect(W / 2 - 12, 116, 24, 2);
+      text(ctx, won ? '승리' : '패배', W / 2, 128, { size: 24, bold: true, align: 'center', color: PAL.ink });
+      const sub = won ? `${this.b.turn}턴 · 카드 ${this.b.cardsPlayed}장 · 쓰러뜨린 적 ${this.b.kills}` : '다시 하거나 스토리로 돌아가요';
       text(ctx, sub, W / 2, 166, { size: 10, align: 'center', color: PAL.inkDim });
       if (won) text(ctx, '이야기가 이어져요', W / 2, 186, { size: 10, align: 'center', color: PAL.ink });
     },
@@ -843,7 +863,7 @@ export function battleScene(game) {
       const card = this.cardAt(p);
       if (card) { this.selectCard(card.kind, card.index); return; }
       for (const e of aliveEnemies(b)) {
-        if (Math.abs(p.x - e.x) < 40 && p.y > FLOOR_Y - e.silhouette.height * SCALE - 10 && p.y < FLOOR_Y + 40) {
+        if (Math.abs(p.x - e.x) < 32 && p.y > FLOOR_Y - e.silhouette.height * SCALE - 10 && p.y < FLOOR_Y + 40) {
           this.target = e.key;
           if (this.sel) this.play(this.sel.kind, this.sel.index, e.key);
           return;

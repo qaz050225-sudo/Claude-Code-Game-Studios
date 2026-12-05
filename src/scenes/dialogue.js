@@ -18,14 +18,16 @@ import { cueFor } from '../story/expression-cues.js';
 import { drawPortrait, expressionFor, PORTRAIT_BY_NAME, FADING_TAGS } from '../art/portraits.js';
 import { ENCOUNTERS } from '../data/encounters.js';
 
-const BOX = { x: 16, y: 262, w: 608, h: 90 };
-/** Everyone but the protagonist stands on the right half. */
-const LAYOUT = { 1: [492], 2: [404, 540], 3: [356, 462, 566] };
+/** The text box spans the screen, whatever its width (src/engine/screen.js). */
+const BOX = { x: 16, y: 270, w: 608, h: 82 };
+/** Everyone but the protagonist stands on the right; x is measured from the right edge. */
+const LAYOUT = { 1: [148], 2: [228, 108], 3: [290, 190, 90] };
+const layoutX = (n, k) => W - LAYOUT[n][k];
 const FIRST_CLEAR_REWARD = 100; // 잔향석, provisional
 /** Busts sit fully above the text box. */
-const BUST = { bottom: BOX.y, height: 236 };
+const BUST = { bottom: BOX.y, height: 190 };
 /** The protagonist's bust, fixed at the left edge. */
-const HERO = { x: 108 };
+const HERO = { x: 96 };
 
 /** Darkens a #rrggbb colour by a factor. */
 function shade(hex, f) {
@@ -72,13 +74,13 @@ export function dialogueScene(game) {
         ['스킵', () => { this.skip = !this.skip; this.auto = false; this.buildHud(); }, this.skip],
         ['나가기', () => this.director.go('story'), false],
       ];
-      this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: 400 + k * 58, y: 6, w: 54, h: 20, label, size: 10, onClick, selected }));
+      this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: W - 4 * 52 - 8 + k * 52, y: 6, w: 48, h: 20, label, size: 10, onClick, selected, kind: 'text' }));
       if (this.battle) {
-        this.buttons.push(new Button({ x: 235, y: 236, w: 170, h: 30, label: '전투 시작', size: 12, accent: PAL.blood,
+        this.buttons.push(new Button({ x: W / 2 - 80, y: 228, w: 160, h: 28, label: '전투 시작', kind: 'primary',
           onClick: () => this.startBattle() }));
       }
       if (this.ended) {
-        this.buttons.push(new Button({ x: 245, y: 222, w: 150, h: 30, label: '스토리로 ▶', size: 12, onClick: () => this.director.go('story') }));
+        this.buttons.push(new Button({ x: W / 2 - 80, y: 218, w: 160, h: 28, label: '스토리로', kind: 'primary', onClick: () => this.director.go('story') }));
       }
     },
 
@@ -89,6 +91,19 @@ export function dialogueScene(game) {
       this.director.go('battle', { stageId: this.stage.id, resumeAt: this.i, bg: this.bg });
     },
 
+    /** Places the cast from the right edge; a newcomer slides in from a little further right. */
+    relayout(newcomer) {
+      const n = this.cast.length;
+      this.cast.forEach((x, k) => { x.targetX = layoutX(n, k); if (x === newcomer) x.x = x.targetX + 24; });
+    },
+
+    /** The screen width changed: the box and the cast follow it. */
+    layout() {
+      BOX.w = W - 32;
+      if (this.cast) { this.relayout(null); this.cast.forEach((x) => { x.x = x.targetX; }); }
+      if (this.stage) this.buildHud();
+    },
+
     /** Puts a speaker on stage (if drawn) and lays the stage out again. */
     enterCast(name) {
       const info = castFor(name);
@@ -96,14 +111,13 @@ export function dialogueScene(game) {
       let c = this.cast.find((x) => x.key === info.key);
       if (!c) {
         const pid = PORTRAIT_BY_NAME[name] || null;
-        c = { key: info.key, info, pid, face: pid ? expressionFor(pid, null) : null, fade: false, x: 320, targetX: 320, alpha: 0, expr: null, age: 0 };
+        c = { key: info.key, info, pid, face: pid ? expressionFor(pid, null) : null, fade: false, x: W / 2, targetX: W / 2, alpha: 0, expr: null, age: 0 };
         this.cast.push(c);
         if (this.cast.length > 3) {
           const k = this.cast.findIndex((x) => x.key !== this.speaker && x !== c);
           this.cast.splice(k, 1);
         }
-        const xs = LAYOUT[this.cast.length];
-        this.cast.forEach((x, n) => { x.targetX = xs[n]; if (x === c) x.x = xs[n] + 24; });
+        this.relayout(c);
       }
       return c;
     },
@@ -276,13 +290,11 @@ export function dialogueScene(game) {
         const listener = !speaking && (!!this.speaker || this.side);
         const bust = c.pid && drawPortrait(ctx, c.pid, c.face, c.x + m.x, BUST.bottom + Math.min(0, m.y),
           { height: BUST.height, dim: listener, fade: c.fade });
-        if (!bust) drawBustSilhouette(ctx, c.info.silhouette, listener ? shade(c.info.color, 0.45) : c.info.color, c.x + m.x, BUST.bottom + Math.min(0, m.y));
+        if (!bust) drawBustSilhouette(ctx, c.info.silhouette, listener ? shade(c.info.color, 0.45) : c.info.color, c.x + m.x, BUST.bottom + Math.min(0, m.y), { height: BUST.height - 8 });
         ctx.restore();
         if (speaking && c.expr && this.line && !c.pid) {
           const label = c.expr;
-          const w = measure(ctx, label, 10) + 12;
-          panel(ctx, c.x - w / 2 + 40, 40, w, 18, { border: c.info.color });
-          text(ctx, label, c.x + 40, 49, { size: 10, align: 'center', baseline: 'middle', color: PAL.ink });
+          text(ctx, label, c.x, BUST.bottom - BUST.height - 4, { size: 10, align: 'center', color: PAL.inkDim });
         }
       }
       // the protagonist, fixed at the left edge once they are in the scene
@@ -307,13 +319,11 @@ export function dialogueScene(game) {
       text(ctx, `${this.stage.act}막 ${this.stage.num}스테이지 · ${this.stage.title}`, 12, 10, { size: 10, color: PAL.inkDim });
       if (this.bgm && this.bgm.t > 0) {
         const a = Math.min(1, this.bgm.t);
-        text(ctx, `♪ ${this.bgm.text}`, 12, 26, { size: 10, color: PAL.amber, alpha: a });
+        text(ctx, this.bgm.text, 12, 26, { size: 10, color: PAL.amber, alpha: a });
       }
       this.captions.forEach((c, k) => {
         const a = Math.min(1, c.t * 1.5);
-        const w = measure(ctx, c.text, 10) + 30;
-        panel(ctx, W / 2 - w / 2, 44 + k * 24, w, 20, { alpha: a * 0.9, border: PAL.smoke });
-        text(ctx, `[SE] ${c.text}`, W / 2, 54 + k * 24, { size: 10, align: 'center', baseline: 'middle', color: PAL.inkDim, alpha: a });
+        text(ctx, c.text, W / 2, 40 + k * 16, { size: 10, align: 'center', color: PAL.inkDim, alpha: a });
       });
     },
 
@@ -323,29 +333,29 @@ export function dialogueScene(game) {
       ctx.globalAlpha = a;
       ctx.fillStyle = 'rgba(5,5,7,0.82)';
       ctx.fillRect(0, 104, W, 54);
-      ctx.fillStyle = PAL.blood; ctx.fillRect(0, 104, W, 1); ctx.fillRect(0, 157, W, 1);
+      ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, 150, 24, 2);
       ctx.restore();
-      text(ctx, this.banner.name, W / 2, 112, { size: 24, bold: true, align: 'center', color: PAL.amberHi, alpha: a });
-      if (this.banner.title) text(ctx, this.banner.title, W / 2, 140, { size: 10, align: 'center', color: PAL.inkDim, alpha: a });
+      text(ctx, this.banner.name, W / 2, 112, { size: 24, bold: true, align: 'center', color: PAL.ink, alpha: a });
+      if (this.banner.title) text(ctx, this.banner.title, W / 2, 136, { size: 10, align: 'center', color: PAL.inkDim, alpha: a });
     },
 
     drawBox(ctx, t) {
       const l = this.line;
-      panel(ctx, BOX.x, BOX.y, BOX.w, BOX.h, { fill: 'rgba(12,11,16,0.94)', alpha: 1 });
+      // quiet box: flat fill, a hairline on top, the speaker's colour only on their name
+      ctx.fillStyle = 'rgba(10,9,13,0.92)';
+      ctx.fillRect(BOX.x, BOX.y, BOX.w, BOX.h);
+      ctx.fillStyle = PAL.line; ctx.fillRect(BOX.x, BOX.y, BOX.w, 1);
       const tx = BOX.x + 20;
       if (l.kind === 'say') {
-        const label = l.expr ? `${l.name}  · ${l.expr}` : l.name;
-        const w = Math.max(70, measure(ctx, label, 12, true) + 24);
-        const nx = BOX.x + 10;
-        panel(ctx, nx, BOX.y - 18, w, 22, { border: l.color });
-        text(ctx, l.name, nx + 12, BOX.y - 12, { size: 12, bold: true, color: l.color });
-        if (l.expr) text(ctx, `· ${l.expr}`, nx + 16 + measure(ctx, l.name, 12, true), BOX.y - 12, { size: 12, color: PAL.inkDim });
+        ctx.fillStyle = l.color; ctx.fillRect(BOX.x, BOX.y, 24, 1);
+        text(ctx, l.name, tx, BOX.y - 18, { size: 12, bold: true, color: l.color });
+        if (l.expr) text(ctx, l.expr, tx + measure(ctx, l.name, 12, true) + 8, BOX.y - 16, { size: 10, color: PAL.inkFaint });
       }
-      const shown = l.kind === 'say' ? `「${l.text.slice(0, Math.floor(l.shown))}${l.shown >= l.text.length ? '」' : ''}` : l.text.slice(0, Math.floor(l.shown));
-      const color = l.kind === 'say' ? PAL.ink : '#cfc4b0';
-      wrap(ctx, shown, BOX.x + BOX.w - 20 - tx, 12).slice(0, 4).forEach((ln, k) => text(ctx, ln, tx, BOX.y + 14 + k * 18, { color }));
-      if (this.lineDone() && Math.floor(t * 2.5) % 2 === 0) text(ctx, '▼', BOX.x + BOX.w - 18, BOX.y + BOX.h - 18, { size: 10, color: PAL.amber });
-      if (this.auto || this.skip) text(ctx, this.skip ? '스킵 중' : '자동', BOX.x + BOX.w - 30, BOX.y + BOX.h - 18, { size: 10, color: PAL.inkFaint, align: 'right' });
+      const shown = l.text.slice(0, Math.floor(l.shown));
+      const color = l.kind === 'say' ? PAL.ink : '#bdb3a2';
+      wrap(ctx, shown, BOX.w - 56, 12).slice(0, 3).forEach((ln, k) => text(ctx, ln, tx, BOX.y + 14 + k * 20, { color }));
+      if (this.lineDone() && Math.floor(t * 2.5) % 2 === 0) { ctx.fillStyle = PAL.amber; ctx.fillRect(BOX.x + BOX.w - 20, BOX.y + BOX.h - 14, 6, 2); }
+      if (this.auto || this.skip) text(ctx, this.skip ? '스킵 중' : '자동', BOX.x + BOX.w - 28, BOX.y + BOX.h - 18, { size: 10, color: PAL.inkFaint, align: 'right' });
     },
 
     drawCg(ctx, t) {
@@ -354,54 +364,57 @@ export function dialogueScene(game) {
       ctx.fillRect(0, 0, W, H);
       if (cg.lines.length) {
         // a document: the posting order
+        const ox = W / 2 - 320;
+        ctx.save(); ctx.translate(ox, 0);
         ctx.fillStyle = '#cbbd9c'; ctx.fillRect(170, 40, 300, 250);
         ctx.fillStyle = '#b3a482'; ctx.fillRect(170, 40, 300, 4); ctx.fillRect(170, 286, 300, 4);
         ctx.fillStyle = '#7a2a22'; ctx.fillRect(420, 230, 30, 30);
-        text(ctx, '발 령 장', W / 2, 62, { size: 16, bold: true, color: '#2a1e16', align: 'center', shadow: false });
+        text(ctx, '발 령 장', 320, 62, { size: 16, bold: true, color: '#2a1e16', align: 'center', shadow: false });
         ctx.fillStyle = '#6b5a44'; ctx.fillRect(200, 92, 240, 1);
         cg.lines.forEach((ln, k) => wrap(ctx, ln, 230, 12).forEach((w2, j) => text(ctx, w2, 206, 112 + k * 40 + j * 16, { color: '#2a1e16', shadow: false })));
         text(ctx, '로그레스 왕국 정부', 440, 266, { size: 10, color: '#4a3a2a', align: 'right', shadow: false });
+        ctx.restore();
       } else {
-        panel(ctx, 70, 34, 500, 230, { fill: '#08070b', border: PAL.blood });
+        panel(ctx, W / 2 - 250, 34, 500, 230, { fill: '#08070b' });
         if (cg.lying) {
           const info = castFor(cg.lying);
           ctx.fillStyle = 'rgba(120,10,10,0.45)';
-          ctx.beginPath(); ctx.ellipse(320, 214, 110, 14, 0, 0, Math.PI * 2); ctx.fill();
-          drawSilhouette(ctx, info.silhouette, shade(info.color, 0.7), 320, 206, 2, { lying: true });
+          ctx.beginPath(); ctx.ellipse(W / 2, 214, 110, 14, 0, 0, Math.PI * 2); ctx.fill();
+          drawSilhouette(ctx, info.silhouette, shade(info.color, 0.7), W / 2, 206, 1, { lying: true });
         }
-        text(ctx, `— ${cg.title} —`, W / 2, 276, { size: 12, color: PAL.inkDim, align: 'center' });
+        text(ctx, cg.title, W / 2, 276, { size: 12, color: PAL.inkDim, align: 'center' });
       }
-      if (Math.floor(t * 2.5) % 2 === 0) text(ctx, '클릭하여 계속', W / 2, 330, { size: 10, color: PAL.inkFaint, align: 'center' });
+      if (Math.floor(t * 2.5) % 2 === 0) text(ctx, '눌러서 계속', W / 2, 330, { size: 10, color: PAL.inkFaint, align: 'center' });
     },
 
     drawBattle(ctx) {
-      ctx.fillStyle = 'rgba(30,4,4,0.7)';
+      ctx.fillStyle = 'rgba(8,4,6,0.78)';
       ctx.fillRect(0, 0, W, H);
-      panel(ctx, 150, 90, 340, 190, { border: PAL.blood });
-      text(ctx, '전투 돌입', W / 2, 106, { size: 24, bold: true, color: PAL.bloodHi, align: 'center' });
+      ctx.fillStyle = PAL.blood; ctx.fillRect(W / 2 - 12, 96, 24, 2);
+      text(ctx, '전투', W / 2, 108, { size: 24, bold: true, color: PAL.ink, align: 'center' });
       const parts = this.battle.text.split('·').map((s) => s.trim());
       parts.forEach((p, k) => text(ctx, p, W / 2, 146 + k * 18, { color: k === 0 ? PAL.ink : PAL.inkDim, align: 'center' }));
       if (ENCOUNTERS[this.stage.id]) text(ctx, `${ENCOUNTERS[this.stage.id].title}`, W / 2, 212, { size: 10, color: PAL.amber, align: 'center' });
     },
 
     drawEnd(ctx) {
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillStyle = 'rgba(5,5,7,0.78)';
       ctx.fillRect(0, 0, W, H);
-      panel(ctx, 190, 110, 260, 156, { border: PAL.amber });
-      text(ctx, '스테이지 클리어', W / 2, 128, { size: 16, bold: true, color: PAL.amber, align: 'center' });
+      ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, 116, 24, 2);
+      text(ctx, '스테이지 클리어', W / 2, 128, { size: 16, bold: true, color: PAL.ink, align: 'center' });
       text(ctx, `${this.stage.act}막 ${this.stage.num}스테이지 · ${this.stage.title}`, W / 2, 158, { size: 10, color: PAL.inkDim, align: 'center' });
-      text(ctx, this.reward ? `첫 클리어 보상  잔향석 +${this.reward}` : '보상은 이미 받았어요', W / 2, 186, { color: PAL.amberHi, align: 'center' });
+      text(ctx, this.reward ? `첫 클리어 보상 · 잔향석 ${this.reward}` : '보상은 이미 받았어요', W / 2, 186, { color: PAL.amber, align: 'center' });
     },
 
     drawOver(ctx) {
       if (!this.showLog) return;
       ctx.fillStyle = 'rgba(5,5,7,0.92)';
       ctx.fillRect(0, 30, W, H - 30);
-      text(ctx, '대사 로그 (휠로 스크롤, 클릭하여 닫기)', 20, 38, { size: 10, color: PAL.inkFaint });
+      text(ctx, '대사 기록 · 휠로 넘기고 누르면 닫혀요', 20, 38, { size: 10, color: PAL.inkFaint });
       const rows = [];
       for (const e of this.log) {
-        const body = e.name ? `「${e.text}」` : e.text;
-        const lines = wrap(ctx, body, 470, 10);
+        const body = e.text;
+        const lines = wrap(ctx, body, W - 170, 10);
         lines.forEach((ln, k) => rows.push({ name: k === 0 ? e.name : '', ln, narr: !e.name }));
       }
       const maxRows = Math.floor((H - 70) / 14);
