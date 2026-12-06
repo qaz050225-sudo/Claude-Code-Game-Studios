@@ -17,34 +17,63 @@ import { gachaScene } from './scenes/gacha.js';
 import { preloadPortraits } from './art/portraits.js';
 import { createSound } from './engine/sound.js';
 import { createAuth } from './engine/auth.js';
+import { createCloudSave, pickSave } from './engine/cloud-save.js';
 import { createInstaller } from './engine/app-install.js';
 import { SCROLLS } from './data/scrolls.js';
 import { drawBackground } from './art/backgrounds.js';
+
+// when this device's save for an account last changed (ms), to compare with the cloud copy
+const stamp = (id, at) => { try { localStorage.setItem(`camelot.savedAt.${id}`, String(at)); } catch { /* private mode */ } };
+const stampOf = (id) => { try { return Number(localStorage.getItem(`camelot.savedAt.${id}`) || 0); } catch { return 0; } };
 
 async function boot() {
   const game = {
     save: null,
     stages: parseScenario(scenarioMd),
-    persist: () => writeSave(game.save, game.auth.account && game.auth.account.id),
+    persist: () => {
+      const id = game.auth.account && game.auth.account.id;
+      writeSave(game.save, id);
+      if (id) { stamp(id, Date.now()); game.cloud.schedule(game.save); }
+    },
     screen: null,
     sound: createSound(() => Number(game.save.settings.volume) || 0, () => Number(game.save.settings.music ?? 0.55) || 0),
   };
-  // each Google account keeps its own save in this browser; a first sign-in carries the guest save over
+  // cloud save in Firestore (saves/{uid}) for signed-in players
+  game.cloud = createCloudSave({ onError: (m) => game.director && game.director.notify(m, 3) });
+  const refresh = () => {
+    if (game.director && ['lobby', 'settings', 'story', 'cards', 'deck', 'gacha'].includes(game.director.name)) game.director.current.enter({});
+  };
+  // on sign-in pull the cloud save and keep whichever has more cleared stages (then the newer)
+  const syncCloud = async (id) => {
+    const remote = await game.cloud.pull(id);
+    if ((game.auth.account && game.auth.account.id) !== id) return;
+    const at = stampOf(id);
+    if (pickSave({ save: game.save, at }, remote) === 'remote') {
+      game.save = remote.save;
+      writeSave(game.save, id);
+      stamp(id, remote.at || Date.now());
+      if (game.director) game.director.notify('클라우드 저장을 불러왔어요');
+      refresh();
+    } else {
+      await game.cloud.pushNow(id, game.save);
+    }
+  };
+  // each account keeps its own save slot in this browser; a first sign-in carries the guest save over
   game.auth = createAuth({
-    isRotated: () => !!(game.screen && game.screen.rotated),
     onChange: (account) => {
       const id = account && account.id;
       let next = loadSave(id);
       if (id && !Object.keys(next.progress.cleared).length && Object.keys(game.save.progress.cleared).length) next = game.save;
       game.save = next;
-      game.persist();
-      if (game.director) {
-        game.director.notify(account ? `${account.name} 님으로 로그인했어요` : '로그아웃했어요');
-        if (['lobby', 'settings', 'story', 'cards', 'deck', 'gacha'].includes(game.director.name)) game.director.current.enter({});
-      }
+      game.cloud.use(id);
+      writeSave(game.save, id);
+      if (game.director) game.director.notify(account ? `${account.name} 님으로 로그인했어요` : '로그아웃했어요');
+      refresh();
+      if (id) syncCloud(id);
     },
   });
   game.save = loadSave(game.auth.account && game.auth.account.id);
+  if (game.auth.account) { game.cloud.use(game.auth.account.id); syncCloud(game.auth.account.id); }
   // installable app: service worker + the browser's install prompt (settings shows the button)
   game.installer = createInstaller({ onChange: () => { if (game.director && game.director.name === 'settings') game.director.current.build(); } });
   preloadPortraits();

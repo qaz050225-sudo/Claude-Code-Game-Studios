@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: saves
+// Document ID: the player's Firebase Auth uid (one cloud save per account)
+// Fields:
+//   - uid: string (required, immutable, == request.auth.uid) - owner of the save
+//   - save: string (required, 2..500000 chars) - the game save as JSON
+//           (src/engine/save.js: settings, progress, roster, items, deck ...)
+//   - cleared: int (required, 0..1000) - stages cleared, picks which save wins on sign-in
+//   - version: int (required, 1..1000) - save format version
+//   - updatedAt: timestamp (required, == request.time) - server time of the last write
+//
+// The save holds no email or other PII; even so only its owner may read it.
+// Everything else in the database is denied.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the user owns the document whose id is their uid
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update)
+    // ===============================================================
+
+    function isValidSave(userId) {
+      let d = request.resource.data;
+      let fields = ['uid', 'save', 'cleared', 'version', 'updatedAt'];
+      return hasOnlyAllowedFields(fields) &&
+             hasRequiredFields(fields) &&
+             d.uid is string && d.uid == userId && d.uid == request.auth.uid &&
+             d.save is string && d.save.size() >= 2 && d.save.size() <= 500000 &&
+             d.cleared is int && d.cleared >= 0 && d.cleared <= 1000 &&
+             d.version is int && d.version >= 1 && d.version <= 1000 &&
+             d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    // ===============================================================
+    // saves/{userId}: one cloud save per player, owner only
+    // ===============================================================
+    match /saves/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidSave(userId);
+      // uid never changes: isValidSave pins it to the document id and the caller
+      allow update: if isOwner(userId) && isValidSave(userId) &&
+                       resource.data.uid == request.resource.data.uid;
+      allow delete: if isOwner(userId);
+    }
+
+    // default deny: nothing else is readable or writable
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

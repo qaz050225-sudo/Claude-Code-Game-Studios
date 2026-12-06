@@ -1,0 +1,12 @@
+{
+  "appId": "com.leeheeseong.camelot",
+  "appName": "카멜롯",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#050507" },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}

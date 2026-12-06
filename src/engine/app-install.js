@@ -26,15 +26,17 @@ export function createInstaller({ onChange } = {}) {
   const w = globalThis.window;
   const inst = { deferred: null, onChange };
   const framed = (() => { try { return w.self !== w.top; } catch { return true; } })();
+  // the Android app (Capacitor) is already installed and ships its files inside the APK
+  const native = !!(w.Capacitor && typeof w.Capacitor.isNativePlatform === 'function' && w.Capacitor.isNativePlatform());
   const env = () => ({
-    standalone: !!(w.matchMedia && w.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) || w.navigator.standalone === true,
+    standalone: native || !!(w.matchMedia && w.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) || w.navigator.standalone === true,
     prompt: !!inst.deferred,
     ios: /iphone|ipad|ipod/i.test(w.navigator.userAgent) || (w.navigator.platform === 'MacIntel' && w.navigator.maxTouchPoints > 1),
     framed,
   });
   inst.mode = () => installMode(env());
 
-  if (!framed && 'serviceWorker' in w.navigator && /^https?:$/.test(w.location.protocol)) {
+  if (!framed && !native && 'serviceWorker' in w.navigator && /^https?:$/.test(w.location.protocol)) {
     w.addEventListener('load', () => { w.navigator.serviceWorker.register('sw.js').catch(() => { /* plays online only */ }); });
   }
   w.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst.deferred = e; if (inst.onChange) inst.onChange(); });

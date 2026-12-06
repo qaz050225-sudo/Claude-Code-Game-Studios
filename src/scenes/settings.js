@@ -1,4 +1,4 @@
-// Settings: account (Google sign-in), text speed, auto speed, effects and music volume, screen shake, data reset.
+// Settings: account (Google or email sign-in, cloud save), text speed, auto speed, effects and music volume, screen shake, data reset.
 // Unslop: rows of plain labels with segmented options on a hairline grid, one accent for
 // the chosen option, nothing framed that does not need to be.
 import { PAL } from '../art/palette.js';
@@ -6,6 +6,7 @@ import { drawBackground } from '../art/backgrounds.js';
 import { Button, panel, text, rule } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { OPTIONS, defaultSave } from '../engine/save.js';
+import { openEmailSheet } from '../engine/email-sheet.js';
 
 const ROWS = [
   { key: 'textSpeed', label: '텍스트 속도', hint: '대사가 한 글자씩 나오는 속도' },
@@ -18,6 +19,9 @@ const X = 24;
 const TOP = 104;
 const ROW = 38;
 const OPT_W = 64;
+const CLOUD = { idle: '클라우드 저장 켜짐', pending: '클라우드에 저장하는 중', synced: '클라우드에 저장됨', error: '클라우드 저장 실패 · 이 기기에는 저장돼요', off: '이 기기에 저장돼요' };
+/** The account line's save status. */
+const cloudLine = (game) => CLOUD[(game.cloud && game.cloud.status) || 'off'] || CLOUD.off;
 
 /**
  * @param {{save:object, persist:Function, screen:object, auth:object, sound?:object}} game
@@ -32,15 +36,22 @@ export function settingsScene(game) {
       const ox = Math.max(220, W - 24 - 4 * (OPT_W + 4));
       const b = [];
       const acc = game.auth && game.auth.account;
-      b.push(new Button({ x: W - 24 - 132, y: 56, w: 132, h: 28, label: acc ? '로그아웃' : '구글로 로그인', kind: acc ? 'ghost' : 'primary',
-        onClick: () => {
-          if (acc) { game.auth.signOut(); return; }
-          game.auth.signIn().then((ok) => { if (!ok) this.director.notify(game.auth.message, 3.2); });
-        } }));
+      let ax = W - 24;
+      if (acc) {
+        ax -= 96;
+        b.push(new Button({ x: ax, y: 56, w: 96, h: 28, label: '로그아웃', kind: 'ghost', onClick: () => game.auth.signOut() }));
+      } else {
+        ax -= 112;
+        b.push(new Button({ x: ax, y: 56, w: 112, h: 28, label: '구글로 로그인', kind: 'primary',
+          onClick: () => game.auth.signIn().then((ok) => { if (!ok) this.director.notify(game.auth.message, 3.2); }) }));
+        ax -= 8 + 88;
+        b.push(new Button({ x: ax, y: 56, w: 88, h: 28, label: '이메일', kind: 'ghost',
+          onClick: () => openEmailSheet({ auth: game.auth, rotated: !!(game.screen && game.screen.rotated) }) }));
+      }
       // installable app: the browser's own dialog, or the iPhone steps
       const mode = game.installer ? game.installer.mode() : 'none';
       if (mode === 'prompt' || mode === 'ios') {
-        b.push(new Button({ x: W - 24 - 132 - 8 - 104, y: 56, w: 104, h: 28, label: '앱으로 설치', kind: 'ghost',
+        b.push(new Button({ x: ax - 8 - 104, y: 56, w: 104, h: 28, label: '앱으로 설치', kind: 'ghost',
           onClick: () => {
             if (mode === 'ios') { this.director.notify('공유 버튼 → 홈 화면에 추가를 눌러 주세요', 3.6); return; }
             game.installer.install().then((r) => { if (r === 'accepted') this.director.notify('홈 화면에 카멜롯을 설치했어요'); });
@@ -85,7 +96,7 @@ export function settingsScene(game) {
       rule(ctx, X, 46, W - X * 2);
       const acc = game.auth && game.auth.account;
       text(ctx, '계정', X, 58, { size: 12, color: PAL.ink });
-      text(ctx, acc ? `${acc.name} · 이 기기에 계정별로 저장돼요` : '게스트 · 로그인하면 계정별로 따로 저장돼요', X, 76, { size: 10, color: acc ? PAL.amber : PAL.inkFaint });
+      text(ctx, acc ? `${acc.name} · ${cloudLine(game)}` : '게스트 · 로그인하면 클라우드에 저장돼요', X, 76, { size: 10, color: acc ? PAL.amber : PAL.inkFaint });
       rule(ctx, X, 94, W - X * 2);
       ROWS.forEach((row, r) => {
         const y = TOP + r * ROW;

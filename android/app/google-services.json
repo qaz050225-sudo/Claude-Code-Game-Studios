@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "821824640066",
+    "project_id": "leeheeseong-cc0e3",
+    "storage_bucket": "leeheeseong-cc0e3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:821824640066:android:d267d60d2fd0dd1698c9db",
+        "android_client_info": {
+          "package_name": "com.leeheeseong.camelot"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "821824640066-e4ujbgsqc6b4pc4s997clopu46t58sv3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.leeheeseong.camelot",
+            "certificate_hash": "ee1439ab891fa93f0f9acb4172f78ff2b688fb05"
+          }
+        },
+        {
+          "client_id": "821824640066-4p4rmk57vvd9k62qs45d6801f6d0rtgg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAEGfreNCGqtq1bf2gkAAAAcR3d7L2odqk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "821824640066-4p4rmk57vvd9k62qs45d6801f6d0rtgg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

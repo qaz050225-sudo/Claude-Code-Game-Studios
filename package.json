@@ -10,12 +10,18 @@
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "catalog": "node tools/content-catalog.mjs",
     "deploy": "npm run build && npx firebase-tools deploy --only hosting",
-    "icons": "python3 tools/app-icons.py"
+    "icons": "python3 tools/app-icons.py",
+    "android": "npm run build && npx cap sync android",
+    "android:icons": "python3 tools/android-icons.py"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "esbuild": "0.28.2"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "firebase": "^12.19.0"
   }
 }
