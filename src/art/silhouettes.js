@@ -1,6 +1,12 @@
 // Pixel silhouettes built from a recipe (height, build, hair, coat, accessory), so every
 // character reads apart by outline alone. Drawn on a 56×104 grid, lit by a 1px rim of
 // the character's colour from the upper right, then scaled up by whole numbers.
+//
+// Attack motion: every silhouette has 9 attack frames (ATTACK_FRAMES). A person's arms,
+// held item, stride, lean and crouch are rebuilt per frame in one of four styles chosen
+// by what it holds (slash, punch, shoot, cast); a creature leans and squashes. Posed
+// frames sit on a padded grid (POSE_PAD) so a raised weapon is not cut off; the feet stay
+// on the bottom row and the body on the centre line, so drawing does not move.
 import { PAL } from './palette.js';
 
 const GW = 56;
@@ -8,9 +14,9 @@ const GH = 104;
 
 /** A boolean pixel grid with simple shape fills (also used by the dialogue busts). */
 export class Mask {
-  constructor(w, h) { this.w = w; this.h = h; this.d = new Uint8Array(w * h); }
-  set(x, y, v = 1) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.d[y * this.w + x] = v; }
-  get(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.d[y * this.w + x] : 0; }
+  constructor(w, h) { this.w = w; this.h = h; this.d = new Uint8Array(w * h); this.ox = 0; this.oy = 0; }
+  set(x, y, v = 1) { x = Math.round(x) + this.ox; y = Math.round(y) + this.oy; if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.d[y * this.w + x] = v; }
+  get(x, y) { x += this.ox; y += this.oy; return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.d[y * this.w + x] : 0; }
   rect(x, y, w, h, v = 1) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, v); }
   ellipse(cx, cy, rx, ry, v = 1) {
     for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
@@ -46,9 +52,12 @@ export class Mask {
  * Builds the silhouette mask for a recipe.
  * @param {{height:number, build:number, hair:string, coat:string, acc:string}} r
  */
-function buildMask(r) {
-  if (r.shape && MONSTERS[r.shape]) return MONSTERS[r.shape](r);
-  const m = new Mask(GW, GH);
+function buildMask(r, frame = null, pose = 'attack') {
+  if (r.shape && MONSTERS[r.shape]) return frame == null ? MONSTERS[r.shape](r) : poseCreature(MONSTERS[r.shape](r), frame);
+  const posed = frame != null;
+  const landing = posed && pose === 'land';
+  const m = posed ? new Mask(GW + POSE_PAD.x * 2, GH + POSE_PAD.y) : new Mask(GW, GH);
+  if (posed) { m.ox = POSE_PAD.x; m.oy = POSE_PAD.y; }
   const cx = 28;
   const ground = GH - 2;
   const Ht = Math.min(98, r.height || 86);
@@ -67,12 +76,20 @@ function buildMask(r) {
   m.poly([[cx - sw, sh], [cx + sw, sh], [cx + hw, hip], [cx - hw, hip]]);
   m.ellipse(cx - sw + 1, sh + 2, 2.5, 2.5);
   m.ellipse(cx + sw - 1, sh + 2, 2.5, 2.5);
-  m.poly([[cx - sw - 2, sh + 1], [cx - sw + 1, sh + 1], [cx - hw, hand], [cx - hw - 4, hand]]);
-  m.poly([[cx + sw - 1, sh + 1], [cx + sw + 2, sh + 1], [cx + hw + 4, hand], [cx + hw, hand]]);
-  m.poly([[cx - hw, hip - 1], [cx - 1, hip - 1], [cx - 1, ground], [cx - hw + 1, ground]]);
-  m.poly([[cx + 1, hip - 1], [cx + hw, hip - 1], [cx + hw - 1, ground], [cx + 1, ground]]);
-  m.rect(cx - hw, ground - 1, hw, 2);
-  m.rect(cx + 1, ground - 1, hw, 2);
+  const style = attackStyle(r);
+  const P = landing ? LAND : posed ? POSES[style] : null;
+  const stride = posed ? P.stride[frame] : 0;
+  const kneel = landing && frame === 0;
+  if (!posed) {
+    m.poly([[cx - sw - 2, sh + 1], [cx - sw + 1, sh + 1], [cx - hw, hand], [cx - hw - 4, hand]]);
+    m.poly([[cx + sw - 1, sh + 1], [cx + sw + 2, sh + 1], [cx + hw + 4, hand], [cx + hw, hand]]);
+  }
+  if (!kneel) {
+    m.poly([[cx - hw, hip - 1], [cx - 1, hip - 1], [cx - 1 - stride, ground], [cx - hw + 1 - stride, ground]]);
+    m.poly([[cx + 1, hip - 1], [cx + hw, hip - 1], [cx + hw - 1 + stride, ground], [cx + 1 + stride, ground]]);
+    m.rect(cx - hw - stride, ground - 1, hw, 2);
+    m.rect(cx + 1 + stride, ground - 1, hw, 2);
+  }
 
   // coat
   switch (r.coat) {
@@ -115,6 +132,37 @@ function buildMask(r) {
   // accessories
   const rh = cx + hw + 3; // right hand x
   const lh = cx - hw - 3;
+  if (posed) {
+    // arms at this frame's angles (0 = hanging, 90 = forward, 180 = straight up); the
+    // attacking arm carries the item
+    const left = LEFT_HAND.has(r.acc);
+    const shR = [cx + sw - 1, sh + 2];
+    const shL = [cx - sw + 1, sh + 2];
+    const L = hand - sh - 2;
+    const arm = ([x, y], deg) => {
+      const a = (deg * Math.PI) / 180;
+      const hx = x + Math.sin(a) * L; const hy = y + Math.cos(a) * L;
+      m.line(x, y, hx, hy, 3); m.ellipse(hx, hy, 1.8, 1.8);
+      return [hx, hy, a];
+    };
+    const atk = arm(left ? shL : shR, P.a[frame]);
+    arm(left ? shR : shL, P.b[frame]);
+    if (r.acc === 'cannon') held(m, 0, 0, 0, 'cannon', { cx, sh });
+    else if (!landing || r.acc !== 'fists') held(m, atk[0], atk[1], atk[2], r.acc);
+    // landing: the body drops until the hanging hand meets the ground
+    const crouch = landing ? Math.round(Math.max(0, ground - hand - 2) * P.crouch[frame]) : P.crouch[frame];
+    const out = leanMask(m, P.lean[frame], crouch, { top: top + m.oy, hip: hip + m.oy, ground: ground + m.oy });
+    if (kneel) {
+      // superhero landing: front knee up, back knee on the ground, foot stretched behind
+      const o = (x, y) => [x + m.ox, y + m.oy];
+      const h0 = hip + crouch;
+      const legs = [[o(cx + 2, h0), o(cx + hw + 6, ground - 9), o(cx + hw + 7, ground)], [o(cx - 2, h0), o(cx - hw - 3, ground - 1), o(cx - hw - 14, ground - 2)]];
+      for (const [a, k, f] of legs) { out.line(...a, ...k, hw); out.line(...k, ...f, hw - 1); }
+      out.rect(cx + hw + 4 + m.ox, ground - 1 + m.oy, hw + 1, 2);
+    }
+    return out;
+  }
+  if (HELD_ONLY.has(r.acc)) { held(m, rh, hand, (20 * Math.PI) / 180, r.acc); return m; }
   switch (r.acc) {
     case 'baton': m.line(rh, hand, rh + 6, hand + 12, 2); break;
     case 'staff': m.line(rh + 2, top - 4, rh + 2, ground, 2); m.ellipse(rh + 2, top - 6, 3, 3); m.rect(rh - 1, top - 1, 7, 1); break;
@@ -138,6 +186,160 @@ function buildMask(r) {
     default: break;
   }
   return m;
+}
+
+/** Frames in one attack, how long each is held, and the frame the blow lands on. */
+export const ATTACK_FRAMES = 9;
+export const FRAME_TIME = 0.05;
+export const IMPACT_FRAME = 5;
+/** Room around a posed frame for a raised weapon. */
+const POSE_PAD = { x: 24, y: 36 };
+/** Items held in the left hand (the attacking arm is then the left one). */
+const LEFT_HAND = new Set(['shortsword', 'spear', 'scythe', 'bag']);
+/** Items with no hand-drawn resting pose: drawn by `held` at rest too. */
+const HELD_ONLY = new Set(['broom', 'pickaxe', 'lantern', 'book', 'hammer', 'wrench', 'bow', 'lute']);
+const STYLE_BY_ACC = {
+  fists: 'punch', none: 'punch', bag: 'punch', papers: 'punch', cup: 'punch', spear: 'punch',
+  crossbow: 'shoot', cannon: 'shoot', bow: 'shoot',
+  staff: 'cast', book: 'cast', lantern: 'cast', lute: 'cast',
+};
+
+/**
+ * The attack style of a recipe: 'slash' (swung weapons), 'punch' (fists and thrusts),
+ * 'shoot', 'cast', or 'creature' for shapes that are not people.
+ */
+export function attackStyle(r) {
+  if (r.shape) return 'creature';
+  return STYLE_BY_ACC[r.acc || 'none'] || 'slash';
+}
+
+/**
+ * Per frame: a/b attacking and other arm angle (degrees), lean (px of shear at the head),
+ * crouch (px the body sinks), stride (px each foot moves out), lunge (px the whole figure
+ * moves toward the target, applied by the battle scene).
+ * Frames: 0 ready · 1 anticipation · 2 wind-up · 3 step · 4 swing · 5 impact · 6 follow-through · 7 recover · 8 settle.
+ */
+const POSES = {
+  slash: {
+    a: [15, -30, -120, -175, -230, -285, -315, -340, -350], b: [-10, 10, 30, 30, -10, -30, -30, -20, -10],
+    lean: [0, -1, -2, -2, 1, 4, 4, 2, 0], crouch: [0, 1, 2, 2, 1, 3, 2, 1, 0], stride: [0, 0, 0, 1, 3, 4, 4, 2, 0],
+    lunge: [0, -2, -3, 0, 7, 13, 12, 6, 2],
+  },
+  punch: {
+    a: [15, -20, -45, -35, 40, 90, 85, 45, 15], b: [-10, 30, 70, 70, -10, -35, -30, -15, -10],
+    lean: [0, -1, -2, -2, 2, 4, 3, 1, 0], crouch: [0, 1, 2, 2, 1, 2, 2, 1, 0], stride: [0, 0, 0, 1, 3, 4, 4, 2, 0],
+    lunge: [0, -2, -3, -1, 8, 14, 12, 5, 1],
+  },
+  shoot: {
+    a: [15, 40, 75, 90, 90, 110, 100, 60, 15], b: [-10, 30, 70, 85, 85, 95, 90, 40, -10],
+    lean: [0, 0, 0, 0, 0, -3, -2, -1, 0], crouch: [0, 0, 1, 1, 1, 1, 1, 0, 0], stride: [0, 0, 1, 1, 1, 1, 1, 1, 0],
+    lunge: [0, 0, 0, 0, 0, -3, -2, -1, 0],
+  },
+  cast: {
+    a: [15, 60, 140, 170, 175, 100, 90, 50, 15], b: [-10, -20, -30, -30, -20, -40, -30, -15, -10],
+    lean: [0, -1, -1, -2, -1, 3, 3, 1, 0], crouch: [0, 0, 1, 1, 0, 2, 2, 1, 0], stride: [0, 0, 0, 0, 1, 3, 3, 1, 0],
+    lunge: [0, -1, -1, -1, 2, 5, 5, 2, 0],
+  },
+  creature: {
+    lean: [0, -2, -4, -3, 3, 7, 6, 3, 0], squash: [1, 0.92, 0.86, 0.95, 1.08, 1, 0.96, 0.98, 1],
+    lunge: [0, -2, -4, 0, 8, 14, 12, 6, 2],
+  },
+};
+
+/**
+ * The superhero landing a companion makes when it appears (pose 'land'): frame 0 kneels
+ * with a fist on the ground, frames 1–3 stand up. crouch is a share of the drop that puts
+ * the hanging hand on the ground.
+ */
+export const LAND_FRAMES = 4;
+const LAND = {
+  a: [28, 22, 17, 15], b: [-45, -35, -20, -12], lean: [5, 3, 1, 0],
+  crouch: [1, 0.6, 0.3, 0.08], stride: [0, 4, 2, 1],
+};
+
+/** How far a recipe's figure moves toward its target on an attack frame (px, before scaling). */
+export function attackLunge(r, frame) {
+  return POSES[attackStyle(r)].lunge[Math.max(0, Math.min(ATTACK_FRAMES - 1, frame))];
+}
+
+/**
+ * Draws an item in a hand at (hx, hy), pointing along the arm (angle a, radians, 0 = down).
+ * Also the resting pose of the items in HELD_ONLY.
+ */
+function held(m, hx, hy, a, acc, body = {}) {
+  const ux = Math.sin(a); const uy = Math.cos(a);
+  const px = Math.cos(a); const py = -Math.sin(a);
+  const P = (t, n = 0) => [hx + ux * t + px * n, hy + uy * t + py * n];
+  const seg = (t0, n0, t1, n1, th = 1, v = 1) => { const [x0, y0] = P(t0, n0); const [x1, y1] = P(t1, n1); m.line(x0, y0, x1, y1, th, v); };
+  switch (acc) {
+    case 'baton': seg(0, 0, 13, 0, 2); break;
+    case 'bat': seg(-1, 0, 17, 0, 2); m.ellipse(...P(16), 2, 2); break;
+    case 'cane': seg(0, 0, 14, 0, 1); break;
+    case 'sword': seg(-4, 0, 30, 0, 2); seg(0, -3, 0, 3, 1); break;
+    case 'shortsword': seg(-2, 0, 14, 0, 2); seg(0, -2, 0, 2, 1); break;
+    case 'staff': seg(-22, 0, 26, 0, 2); m.ellipse(...P(29), 3, 3); break;
+    case 'spear': seg(-20, 0, 30, 0, 1); m.poly([P(30, -3), P(30, 3), P(37, 0)]); break;
+    case 'scythe': seg(-14, 0, 26, 0, 1); m.poly([P(26, 0), P(21, -15), P(24, -15), P(28, -2)]); break;
+    case 'broom': seg(-6, 0, 20, 0, 1); m.poly([P(20, -3), P(20, 3), P(27, 5), P(27, -5)]); break;
+    case 'hammer': seg(0, 0, 15, 0, 2); seg(15, -5, 15, 5, 4); break;
+    case 'pickaxe': seg(0, 0, 16, 0, 1); seg(12, -8, 16, 0, 2); seg(16, 0, 12, 8, 2); break;
+    case 'wrench': seg(0, 0, 12, 0, 2); m.ellipse(...P(13), 2.5, 2.5); m.ellipse(...P(14.5), 1, 1, 0); break;
+    case 'lantern': m.line(hx, hy, hx, hy + 4, 1); m.ellipse(hx, hy + 7, 2.5, 3); break;
+    case 'book': m.poly([P(-2, -4), P(5, -4), P(5, 4), P(-2, 4)]); break;
+    case 'bag': m.rect(hx - 4, hy - 2, 6, 7); break;
+    case 'papers': m.rect(hx - 1, hy - 6, 5, 7); break;
+    case 'cup': m.rect(hx - 1, hy - 3, 3, 4); break;
+    case 'crossbow': seg(0, 0, 12, 0, 2); seg(10, -6, 10, 6, 1); break;
+    case 'bow': seg(2, -10, 5, -4); seg(5, -4, 5, 4); seg(5, 4, 2, 10); seg(2, -10, 2, 10); break;
+    case 'lute': m.ellipse(hx, hy, 4, 5); seg(0, 0, 2, -12, 1); break;
+    case 'fists': m.ellipse(hx, hy, 3.5, 3.5); break;
+    case 'claws': seg(0, 0, 12, 0, 2); seg(12, 0, 14, 4, 1); break;
+    case 'cannon': { const { cx, sh } = body; m.rect(cx + 2, sh - 5, 20, 6); m.rect(cx + 20, sh - 6, 3, 8); m.ellipse(cx + 4, sh - 2, 4, 4); break; }
+    default: break;
+  }
+}
+
+/**
+ * Leans the body above the hip forward (shear, `lean` px at the top) and sinks it by
+ * `crouch` px, squeezing the legs to keep the feet on the ground. Works on raw cells.
+ */
+function leanMask(m, lean, crouch, { top, hip, ground }) {
+  if (!lean && !crouch) { const flat = new Mask(m.w, m.h); flat.d.set(m.d); return flat; }
+  const out = new Mask(m.w, m.h);
+  const legs = ground - hip;
+  for (let y = 0; y < m.h; y++) {
+    let ys; let shift = 0;
+    if (y > ground) ys = y;
+    else if (y < hip + crouch) { ys = y - crouch; shift = Math.round((lean * (hip - ys)) / Math.max(1, hip - top)); }
+    else ys = Math.round(hip + ((y - hip - crouch) * legs) / Math.max(1, legs - crouch));
+    if (ys < 0) continue;
+    for (let x = 0; x < m.w; x++) {
+      const xs = x - shift;
+      if (xs >= 0 && xs < m.w && m.d[ys * m.w + xs]) out.d[y * m.w + x] = 1;
+    }
+  }
+  return out;
+}
+
+/** A creature's attack frame: padded, leaning toward the target and squashed. */
+function poseCreature(src, frame) {
+  const P = POSES.creature;
+  const pad = POSE_PAD.x;
+  const out = new Mask(src.w + pad * 2, src.h + POSE_PAD.y);
+  const lean = P.lean[frame]; const sq = P.squash[frame];
+  const bottom = src.h - 1;
+  for (let y = 0; y < out.h; y++) {
+    const fromBottom = out.h - 1 - y;
+    const ys = Math.round(bottom - fromBottom / sq);
+    if (ys < 0 || ys > bottom) continue;
+    const shift = Math.round((lean * (bottom - ys)) / Math.max(1, src.h * 0.5));
+    const wide = 1 + (1 - sq) * 0.6; // squashed is a little wider
+    for (let x = 0; x < out.w; x++) {
+      const xs = Math.round(src.w / 2 + (x - pad - shift - src.w / 2) / wide);
+      if (src.get(xs, ys)) out.d[y * out.w + x] = 1;
+    }
+  }
+  return out;
 }
 
 /**
@@ -233,10 +435,10 @@ const cache = new Map();
  * @param {object} recipe silhouette recipe
  * @param {string} rim rim-light colour
  */
-export function silhouetteSprite(recipe, rim) {
-  const key = JSON.stringify(recipe) + rim;
+export function silhouetteSprite(recipe, rim, frame = null, pose = 'attack') {
+  const key = JSON.stringify(recipe) + rim + (frame == null ? '' : `#${pose}${frame}`);
   if (cache.has(key)) return cache.get(key);
-  const c = maskCanvas(buildMask(recipe), rim);
+  const c = maskCanvas(buildMask(recipe, frame, pose), rim);
   cache.set(key, c);
   return c;
 }
@@ -282,10 +484,13 @@ function hex(h) {
 /**
  * Draws a silhouette with its feet at (x, footY), scaled by a whole number.
  * @param {CanvasRenderingContext2D} ctx
- * @param {{flip?:boolean, lying?:boolean}} [opt]
+ * @param {{flip?:boolean, lying?:boolean, frame?:number|null, pose?:'attack'|'land'}} [opt]
+ *   frame: attack frame 0..8, or landing frame 0..3 with pose 'land' (people only)
  */
 export function drawSilhouette(ctx, recipe, rim, x, footY, scale = 3, opt = {}) {
-  const spr = silhouetteSprite(recipe, rim);
+  const land = opt.pose === 'land' && !recipe.shape;
+  const last = land ? LAND_FRAMES - 1 : ATTACK_FRAMES - 1;
+  const spr = silhouetteSprite(recipe, rim, opt.frame == null ? null : Math.max(0, Math.min(last, opt.frame)), land ? 'land' : 'attack');
   const w = spr.width * scale; const h = spr.height * scale;
   ctx.save();
   ctx.imageSmoothingEnabled = false;

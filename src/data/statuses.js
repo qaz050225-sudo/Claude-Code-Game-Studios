@@ -87,6 +87,11 @@ export const BATTLE_RULES = {
   enemySanityMax: 50,    // 사람인 적의 정신력
   enemyBreakAt: 0.7,     // 이 비율 이하로 떨어지면 다음 턴 기절
   enemyBrokenTaken: 0.1, // 기절한 동안 받는 피해 증가
+  allyMax: 2,            // 필드에 함께 설 수 있는 동료 수
+  allyTurns: 5,          // 동료가 머무는 턴 (행동 횟수)
+  allyFinalMult: 1.5,    // 마지막 턴 강화 스킬의 수치 배율
+  allyFinalStacks: 1,    // 마지막 턴 강화 스킬의 상태 이상 추가 스택
+  allyTargetChance: 0.3, // 적의 공격이 동료에게 향할 확률 (도발 중이면 항상)
 };
 
 /** Equipment slots in display order. */

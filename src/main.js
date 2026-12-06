@@ -17,6 +17,7 @@ import { gachaScene } from './scenes/gacha.js';
 import { preloadPortraits } from './art/portraits.js';
 import { createSound } from './engine/sound.js';
 import { createAuth } from './engine/auth.js';
+import { SCROLLS } from './data/scrolls.js';
 
 async function boot() {
   const game = {
@@ -72,7 +73,7 @@ async function boot() {
   const stageId = q.get('stage') || (start === 'battle' ? '0-2' : '0-1');
   director.go(start, { stageId, at: Number(q.get('at') || 0), resumeAt: Number(q.get('at') || 0), heroId: q.get('hero') || undefined }, true);
 
-  window.__camelot = { director, game };
+  window.__camelot = { director, game, scrolls: SCROLLS };
 
   let last = performance.now();
   const frame = (now) => {

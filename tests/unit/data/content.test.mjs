@@ -4,7 +4,7 @@ import { CHARACTERS, buildSkillDeck } from '../../../src/data/characters.js';
 import { SCROLLS } from '../../../src/data/scrolls.js';
 import { SETS, ITEMS, activeSetBonus } from '../../../src/data/equipment.js';
 import { STATUSES, SLOTS } from '../../../src/data/statuses.js';
-import { describeEffects, describeEffect } from '../../../src/data/describe.js';
+import { describeEffects, describeEffect, statusGlossary } from '../../../src/data/describe.js';
 
 const allEffects = (effects) => effects.flatMap((e) => [e, ...(e.each ? allEffects(e.each) : [])]);
 
@@ -124,5 +124,25 @@ test('descriptions read as korean rules text', () => {
   assert.equal(describeEffects([{ t: 'dmg', v: 6 }]), '피해 6');
   assert.equal(describeEffects([{ t: 'dmg', v: 4, hits: 2 }, { t: 'status', s: 'disillusion', v: 1, target: 'enemy' }]), '피해 4 × 2, 환멸 1 부여');
   assert.equal(describeEffects([{ t: 'mind', v: 10, target: 'all' }]), '모든 적의 정신력 10 감소 (사람만)');
-  assert.equal(describeEffects([{ t: 'companion', turns: 2, each: [{ t: 'heal', v: 3 }] }]), '동행 2턴: 매 턴 체력 3 회복');
+  assert.equal(describeEffects([{ t: 'turret', turns: 2, each: [{ t: 'dmg', v: 3 }] }]), '설치 2턴: 매 턴 피해 3');
+});
+
+test('companion cards summon people who never appear in the story', () => {
+  const comps = SCROLLS.filter((s) => s.category === 'companion');
+  const story = ['나모', '나 조원', '가 팀장', '차장', '멀린', '랜슬롯', '가웨인', '가레스', '갤러해드', '모드레드', '아서'];
+  for (const c of comps) {
+    const [e] = c.effects;
+    assert.equal(e.t, 'summon', c.name);
+    assert.equal(e.ally.skills.length, 3, c.name);
+    assert.ok(!story.some((n) => c.name.includes(n)), c.name);
+  }
+  assert.equal(new Set(comps.map((c) => c.effects[0].ally.id)).size, 15);
+});
+
+test('a companion card text names the three skills and the enhanced last turn', () => {
+  const owen = SCROLLS.find((s) => s.name === '대장장이 오웬');
+  const lines = statusGlossary(owen.effects);
+  assert.ok(lines[0].startsWith('① 망치질'));
+  assert.ok(lines[3].includes('1→2→3→1→2'));
+  assert.ok(lines[3].includes('달군 쇠는 강화: 피해 75, 후회 3 부여'), lines[3]);
 });

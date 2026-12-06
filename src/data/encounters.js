@@ -294,9 +294,9 @@ export const STARTER_SCROLLS = ids([
   '쪽지', '수첩', '예비 탄창',
 ]);
 
-/** Stage 0-7: 나모 and 나 조원 are beside the protagonist, so their companion cards join the deck. */
+/** Stage 0-7: the starter deck with two companion cards in it, so the field fights are seen early. */
 const STAGE7_SCROLLS = ids([
-  '불씨', '나 조원', '가로등 섬광', '칼바람', '나모',
+  '불씨', '대장장이 오웬', '가로등 섬광', '칼바람', '약초꾼 오나',
   '붕대', '식은 커피',
   '쇠사슬', '녹물', '깨진 유리',
   '각오', '철판',
@@ -335,24 +335,24 @@ export const ENCOUNTERS = {
     reinforce: [{ turn: 3, enemy: 'sneak', lines: ['behind', 'behindReply'] }],
   },
   '0-3': {
-    title: '칼잡이 패거리', hero: 'protagonist', companions: ['나모'],
+    title: '칼잡이 패거리', hero: 'protagonist',
     enemies: ['knifeA', 'knifeBoss'], scrolls: STARTER_SCROLLS, seed: 3,
   },
   '0-4': {
-    title: '카얼리온 감독관 일행', hero: 'protagonist', companions: ['나모'],
+    title: '카얼리온 감독관 일행', hero: 'protagonist',
     enemies: ['guardA', 'overseer', 'guardB'], scrolls: STARTER_SCROLLS, seed: 4,
   },
   '0-5': {
-    title: '새어 나온 포모르', hero: 'protagonist', companions: ['나모'],
+    title: '새어 나온 포모르', hero: 'protagonist',
     enemies: ['seep'], scrolls: STARTER_SCROLLS, seed: 5,
     reinforce: [{ turn: 3, enemy: 'seepling' }, { turn: 5, enemy: 'seepling' }],
   },
   '0-6': {
-    title: '술 취한 용병', hero: 'protagonist', companions: ['나모'],
+    title: '술 취한 용병', hero: 'protagonist',
     enemies: ['merc'], scrolls: STARTER_SCROLLS, seed: 6,
   },
   '0-7': {
-    title: '골목 패거리', hero: 'protagonist', companions: ['나모', '나 조원'],
+    title: '골목 패거리', hero: 'protagonist',
     enemies: ['thugD', 'thugC', 'thugE'], scrolls: STAGE7_SCROLLS, seed: 7,
   },
   '1-2': {
@@ -410,20 +410,14 @@ export const ENCOUNTERS = {
 };
 
 /**
- * The scroll deck for a battle: the player's deck (deck screen) when there is one, with
- * the encounter's companions swapped in for the last cards so the people beside the
- * protagonist in the story are in the hand too. A guest fighter keeps the scripted deck.
+ * The scroll deck for a battle: the player's deck (deck screen) when there is one, else the
+ * encounter's. A guest fighter keeps the scripted deck. Companion cards are never forced in:
+ * the people of the story do not fight as cards (design/game-brief.md, Companions).
  * @param {object} enc
  * @param {string[]} [playerDeck] scroll ids
  */
 export function scrollDeckFor(enc, playerDeck) {
-  const base = !enc.guest && playerDeck && playerDeck.length === 15 ? [...playerDeck] : [...enc.scrolls];
-  const want = ids(enc.companions || []).filter((id) => !base.includes(id));
-  // replace from the end, never a companion card already in the deck
-  for (let k = base.length - 1; k >= 0 && want.length; k--) {
-    if (getScroll(base[k]).category !== 'companion') base[k] = want.shift();
-  }
-  return base;
+  return !enc.guest && playerDeck && playerDeck.length === 15 ? [...playerDeck] : [...enc.scrolls];
 }
 
 /** The fighter for an encounter: a playable character, or a guest. */

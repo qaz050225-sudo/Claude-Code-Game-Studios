@@ -1,8 +1,9 @@
+import { ALLIES } from './allies.js';
 // The 100 scroll cards: magic that has nothing to do with the fielded character.
 // Players build their 15-card scroll deck freely from these.
 //   attack 25 · heal 15 · debuff 15 · buff 15 · utility 15 · companion 15 = 100
-// Companion (동료) cards call a supporting character for a moment: an effect now,
-// and some stay beside you for a few turns (동행).
+// Companion (동료) cards bring someone from outside the story onto the field: they fight
+// beside the hero for five turns (src/data/allies.js, BATTLE_RULES.ally*).
 // Rarity: 1 일반 · 2 희귀 · 3 영웅 · 4 전설. Values are provisional.
 
 const dmg = (v, extra = {}) => ({ t: 'dmg', v, ...extra });
@@ -14,7 +15,6 @@ const san = (v) => ({ t: 'sanity', v });
 const draw = (kind, v) => ({ t: 'draw', kind, v });
 const will = (v) => ({ t: 'will', v });
 const soul = (v) => ({ t: 'soul', v });
-const comp = (turns, each) => ({ t: 'companion', turns, each });
 const mind = (v, target = 'enemy') => ({ t: 'mind', v, target });
 
 // [name, cost, rarity, effects, flavor]
@@ -118,23 +118,30 @@ const UTILITY = [
   ['성배의 조각', 4, 4, [soul(100)], '어떤 소원이든 들어준다는 잔의 파편.'],
 ];
 
+// [ally id, cost, rarity, flavor]: each card brings one companion of src/data/allies.js onto the field
 const COMPANION = [
-  ['나모', 2, 3, [comp(3, [dmg(40), san(3)])], '「잘 보시고, 제 뒤만 조금 봐 주세요.」'],
-  ['나 조원', 2, 2, [dmg(50), comp(2, [self('guard', 40)])], '「동료가 뭐야, 친구라고 해야지.」'],
-  ['가 팀장', 3, 3, [st('regret', 2), mind(10), comp(3, [draw('scroll', 1)])], '「……설명은 네가 해.」'],
-  ['차장', 1, 1, [draw('skill', 1), san(5)], '「몸조심하십쇼.」'],
-  ['호송반', 2, 1, [st('regret', 1), comp(2, [dmg(30)])], '패거리는 호송반에 넘긴다.'],
-  ['카이어웬트 정비공', 2, 2, [self('guard', 60), comp(3, [self('guard', 30)])], '「그 장비, 저희 손을 거쳤죠.」'],
-  ['카얼리온 선도대원', 2, 2, [dmg(70), comp(2, [dmg(30)])], '「남들이 망설일 때 우리는 나아간다.」'],
-  ['카사르 서기관', 1, 2, [st('despair', 1), draw('scroll', 1)], '향수를 조금 더 뿌린 장부.'],
-  ['시장 약재상', 1, 1, [heal(50), comp(2, [heal(30)])], '「이거 바르면 금방 낫수.」'],
-  ['골목 꼬마 정보원', 0, 1, [draw('skill', 1), draw('scroll', 1)], '「동전 한 닢이면 다 알려 줄게.」'],
-  ['탐색자 길잡이', 2, 2, [comp(3, [soul(10)])], '「제2관문까지는 내가 안내하지.」'],
-  ['성공회 수녀', 2, 2, [{ t: 'cleanse' }, comp(3, [heal(30), san(3)])], '「신의 빛이 닿지 않는 곳에도.」'],
-  ['술집 주인', 1, 1, [san(12)], '「오늘 밤은 한 잔 하고 가.」'],
-  ['기송관 배달부', 1, 1, [draw('scroll', 1), will(1)], '「신고 통 왔습니다!」'],
-  ['사람을 닮은 포모르', 3, 4, [all(80), comp(3, [st('disillusion', 1, 'all'), san(-3)])], '…어쩌면 이미 우리 곁에 있을지도.'],
+  ['tibby', 2, 1, '「굴뚝 하나 청소하는 거나 이거나.」'],
+  ['pia', 2, 1, '「받는 사람이 살아 있어야 배달이 끝나요.」'],
+  ['doan', 2, 1, '「무너지는 건 익숙해. 버티는 것도.」'],
+  ['elin', 2, 1, '「불빛 보이면 그쪽으로 와요.」'],
+  ['ona', 2, 1, '「쓴 게 몸에 좋아. 참고 마셔.」'],
+  ['noah', 2, 1, '「기도는 짧게 할게요. 급하니까요.」'],
+  ['owen', 3, 2, '「쇠는 두드려야 단단해지지.」'],
+  ['ross', 3, 2, '「압력 올립니다. 귀 막으세요!」'],
+  ['kadel', 3, 2, '「한 발이면 돼. 두 발은 사치고.」'],
+  ['seren', 3, 2, '「신청곡 받습니다. 공짜로.」'],
+  ['bas', 3, 2, '「뒤로 세 걸음. 아니, 다섯 걸음.」'],
+  ['ivy', 2, 2, '「돈 쓰 돈 쓰. 다 들려요.」'],
+  ['idris', 4, 3, '「은퇴는 했는데 손이 기억하더군.」'],
+  ['tess', 4, 3, '「삼 초만 벌어 드릴게요. 넉넉하죠?」'],
+  ['evan', 5, 4, '「갑옷은 녹슬어도 맹세는 안 녹슬어.」'],
 ];
+
+/** A companion row as a card row: its name is the companion's title and name. */
+function companionCard([id, cost, rarity, flavor]) {
+  const a = ALLIES[id];
+  return [`${a.title} ${a.name}`, cost, rarity, [{ t: 'summon', ally: a }], flavor];
+}
 
 const CATEGORY = {
   attack: '공격', heal: '회복', debuff: '디버프', buff: '버프', utility: '보조', companion: '동료',
@@ -150,7 +157,7 @@ const groups = [
 
 /** @type {{id:string, name:string, cost:number, rarity:number, category:string, effects:object[], flavor:string}[]} */
 export const SCROLLS = groups.flatMap(([category, rows]) =>
-  rows.map(([name, cost, rarity, effects, flavor], i) => ({
+  rows.map((row) => (category === 'companion' ? companionCard(row) : row)).map(([name, cost, rarity, effects, flavor], i) => ({
     id: `${category}_${String(i + 1).padStart(2, '0')}`,
     name, cost, rarity, category, effects, flavor,
   })));

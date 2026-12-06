@@ -177,14 +177,65 @@ test('a full soul gauge readies the ultimate, which costs no will', () => {
   assert.equal(b.hero.ultReady, false);
 });
 
-test('a companion acts at the end of each hero turn for its turns', () => {
-  const b = battle({ scrollDeck: deck(card('friend', 0, [{ t: 'companion', turns: 2, each: [{ t: 'dmg', v: 4 }] }])) });
+// A companion that hits for 10, 20 and 30 in turn, so each action can be told apart.
+const pal = (over = {}) => ({
+  id: 'pal', name: 'pal', title: 't', hp: 100, color: '#fff', silhouette: {},
+  skills: [
+    { name: 's1', fx: [{ t: 'dmg', v: 10 }] },
+    { name: 's2', fx: [{ t: 'dmg', v: 20 }] },
+    { name: 's3', fx: [{ t: 'dmg', v: 30 }] },
+  ],
+  ...over,
+});
+const summon = (ally = pal()) => card('call', 0, [{ t: 'summon', ally }]);
+const fullTurn = (b) => { endTurn(b); runEnemyPhase(b); };
+
+test('a companion uses its skills 1, 2, 3, 1 and an enhanced 2, then leaves', () => {
+  const b = battle({ scrollDeck: deck(summon()), enemies: [idle(1000)] });
   playCard(b, 'scroll', 0);
-  endTurn(b); runEnemyPhase(b);
-  endTurn(b); runEnemyPhase(b);
-  endTurn(b); runEnemyPhase(b);
-  assert.equal(b.enemies[0].hp, 50 - 8);
+  for (let k = 0; k < 5; k++) fullTurn(b);
+  // 10 + 20 + 30 + 10 + 20 × 1.5
+  assert.equal(b.enemies[0].hp, 1000 - (10 + 20 + 30 + 10 + 30));
   assert.equal(b.allies.length, 0);
+});
+
+test('companions act before the enemies when the turn ends', () => {
+  const b = battle({ scrollDeck: deck(summon()), enemies: [idle(1000, [{ name: 'hit', dmg: 1 }])] });
+  playCard(b, 'scroll', 0);
+  b.events.length = 0;
+  fullTurn(b);
+  const order = b.events.filter((e) => e.type === 'allyAct' || e.type === 'act').map((e) => e.type);
+  assert.deepEqual(order, ['allyAct', 'act']);
+});
+
+test('the first companion stands right of the hero, the second left, then any free slot', () => {
+  const frail = pal({ hp: 1 });
+  const b = battle({ scrollDeck: deck(summon(frail)), enemies: [idle(1000)] });
+  playCard(b, 'scroll', 0);
+  playCard(b, 'scroll', 0);
+  assert.deepEqual(b.allies.map((a) => a.slot), [0, 1]);
+  b.allies = b.allies.filter((a) => a.slot === 1); // the right one is gone
+  playCard(b, 'scroll', 0);
+  assert.deepEqual(b.allies.map((a) => a.slot), [0, 1]);
+});
+
+test('no more than two companions take the field', () => {
+  const b = battle({ scrollDeck: deck(summon()), enemies: [idle(1000)] });
+  assert.ok(playCard(b, 'scroll', 0));
+  assert.ok(playCard(b, 'scroll', 0));
+  assert.equal(playCard(b, 'scroll', 0), false);
+  assert.equal(b.allies.length, BATTLE_RULES.allyMax);
+});
+
+test('a companion at zero HP leaves the field', () => {
+  const b = battle({
+    scrollDeck: deck(summon(pal({ hp: 5, skills: [{ name: 'a', fx: [{ t: 'taunt' }] }, { name: 'b', fx: [] }, { name: 'c', fx: [] }] }))),
+    enemies: [idle(1000, [{ name: 'hit', dmg: 9 }])],
+  });
+  playCard(b, 'scroll', 0);
+  fullTurn(b);
+  assert.equal(b.allies.length, 0);
+  assert.equal(b.hero.hp, 60, 'the taunting companion took the hit');
 });
 
 test('enemies act one step at a time', () => {

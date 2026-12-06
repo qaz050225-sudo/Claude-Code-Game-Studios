@@ -13,7 +13,9 @@
 // Portrait illustrations are never used here: they belong to dialogue only.
 import { PAL } from '../art/palette.js';
 import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
-import { drawSilhouette } from '../art/silhouettes.js';
+import {
+  drawSilhouette, attackLunge, ATTACK_FRAMES, FRAME_TIME, IMPACT_FRAME, LAND_FRAMES,
+} from '../art/silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
@@ -27,7 +29,7 @@ import { fighterForStage, fighterProfile, awardBattle } from '../data/progressio
 import { CARD_W, CARD_H, KIND_COLOR, ICONS, drawIcon, paintCardFace, cardHint } from '../ui/card-face.js';
 import {
   createBattle, playCard, playUltimate, endTurn, stepEnemy, canPlay, cardCost, needsTarget,
-  aliveEnemies, isShaken, enemyHitDamage, addEnemy,
+  aliveEnemies, isShaken, enemyHitDamage, addEnemy, stepAlly, nextAllySkill, allyKey, fieldFull, summons,
 } from '../battle/engine.js';
 
 /** Fighters are drawn at one art pixel per logical pixel, the same scale as the effects. */
@@ -56,6 +58,18 @@ function layoutStage() {
   COACH.x = Math.round(W / 2 - COACH.w / 2);
 }
 const DRAW_TIME = 0.32;
+/** One attack (9 frames) and the moment in it the blow lands, when its numbers show. */
+const ATK_TIME = ATTACK_FRAMES * FRAME_TIME;
+const HIT_DELAY = IMPACT_FRAME * FRAME_TIME;
+/** Companions stand this far right (slot 0) or left (slot 1) of the hero. */
+const ALLY_DX = 76;
+const ALLY_STEP_DELAY = 0.75;
+/**
+ * A companion's entrance: it dives in from the air leaving afterimages (dash), lands in a
+ * superhero kneel and holds it (kneel), then stands up over LAND_FRAMES - 1 frames (rise each).
+ */
+const SUMMON = { dash: 0.3, kneel: 0.42, rise: 0.08, fromX: -70, fromY: -170, trail: 5, trailGap: 0.035 };
+const SUMMON_TIME = SUMMON.dash + SUMMON.kneel + SUMMON.rise * (LAND_FRAMES - 1);
 const DEFAULT_SIL = { height: 86, build: 1, hair: 'short', coat: 'jacket', acc: 'none' };
 
 const ease = (k) => 1 - (1 - k) ** 3;
@@ -191,7 +205,8 @@ export function battleScene(game) {
       this.fx.clear();
       Object.assign(this, {
         sel: null, hover: null, target: aliveEnemies(this.b)[0].key, floaters: [], shake: 0, shakeAmp: 0,
-        enemyTimer: 0, coach: null, seen: new Set(), queue: [], anim: { hero: { hit: 0, lunge: 0, flash: 0 } },
+        enemyTimer: 0, coach: null, seen: new Set(), queue: [], anim: { hero: { hit: 0, flash: 0, atk: -1 } },
+        allyTimer: 0, allyWindup: false, enemyWindup: false, holdDrain: 0, pendingUlt: false, allyObjs: new Map(), ghosts: [],
         joined: new Set(), banner: { text: `${this.b.turn}턴`, t: 1.2 }, lastPhase: 'player',
         arrivals: new Map(), known: new Set(), flying: [], drawDelay: 0, playedUlt: false, t: 0, wonT: 0, returning: false,
       });
@@ -212,7 +227,7 @@ export function battleScene(game) {
           if (e === big) e.x = ENEMY_CX;
           else { const n = side++; e.x = Math.round(ENEMY_CX + (n % 2 ? 1 : -1) * (1.3 + Math.floor(n / 2) * 0.9) * ENEMY_GAP); }
         } else e.x = Math.round(ENEMY_CX + xs[Math.min(k, xs.length - 1)] * ENEMY_GAP);
-        if (this.anim[e.key] == null) this.anim[e.key] = { hit: 0, act: 0, fade: 1, flash: 0, join: e.joinedLate ? 1 : 0 };
+        if (this.anim[e.key] == null) this.anim[e.key] = { hit: 0, act: 0, fade: 1, flash: 0, atk: -1, join: e.joinedLate ? 1 : 0 };
       });
     },
 
@@ -253,8 +268,15 @@ export function battleScene(game) {
 
     heroFoot() { return { x: HERO_X, y: FLOOR_Y, h: (this.fighter.silhouette || DEFAULT_SIL).height * SCALE }; },
 
+    /** Where a companion in a field slot stands. */
+    allyX(slot) { return HERO_X + (slot === 0 ? ALLY_DX : -ALLY_DX); },
+
     unitPos(target) {
       if (target === 'hero') return this.heroFoot();
+      if (typeof target === 'string' && target[0] === 'a') {
+        const a = this.allyObjs.get(target);
+        return a ? { x: this.allyX(a.slot), y: FLOOR_Y, h: a.silhouette.height * SCALE } : null;
+      }
       const e = this.b.enemies[target];
       return e ? { x: e.x, y: FLOOR_Y, h: e.silhouette.height * SCALE } : null;
     },
@@ -317,15 +339,20 @@ export function battleScene(game) {
           case 'dmg': {
             if (!pos) break;
             const heroHit = ev.target === 'hero';
-            this.float(head, ev.v ? `-${ev.v}` : (ev.blocked ? '막음' : '0'), heroHit ? PAL.bloodHi : PAL.ink, ev.v >= 14);
+            const allyHit = typeof ev.target === 'string' && ev.target[0] === 'a';
+            this.float(head, ev.v ? `-${ev.v}` : (ev.blocked ? '막음' : '0'), heroHit || allyHit ? PAL.bloodHi : PAL.ink, ev.v >= 14);
             if (ev.blocked && ev.v) this.float({ x: head.x, y: head.y + 14 }, `방어 ${ev.blocked}`, '#6fa8d6');
-            const flip = !heroHit;
+            const flip = !heroHit && !allyHit;
             if (!ev.v && ev.blocked) { this.fx.spawn('block', pos.x, pos.y, { height: pos.h, flip }); sfx('block'); break; }
             const kind = this.playedUlt || ev.v >= 14 ? 'crit' : ev.v >= 7 ? 'hit' : 'spark';
             this.fx.spawn(kind, pos.x, pos.y, { height: pos.h, flip });
             if (heroHit) {
               this.anim.hero.hit = 0.32; this.anim.hero.flash = 0.2;
               sfx('hurt'); this.kick(0.25, 3);
+            } else if (allyHit) {
+              const a = this.anim[ev.target];
+              if (a) { a.hit = 0.32; a.flash = 0.2; }
+              sfx('hurt', { pitch: 1.15 });
             } else {
               const a = this.anim[ev.target];
               if (a) { a.hit = 0.32; a.flash = 0.18; }
@@ -371,7 +398,7 @@ export function battleScene(game) {
           case 'mindBreak': if (head) { this.float({ x: head.x, y: head.y - 28 }, '넋이 나갔다', '#d68af0', true); sfx('sanity'); } break;
           case 'mindRestore': if (head) this.float({ x: head.x, y: head.y - 14 }, '정신 차림', '#b6a6e6'); break;
           case 'dazed': { const hp = this.heroFoot(); this.float({ x: hp.x, y: hp.y - hp.h - 34 }, '멍함 · 공격력 −30%', '#9a6ad6'); break; }
-          case 'act': if (this.anim[ev.target]) this.anim[ev.target].act = 0.38; break;
+          case 'act': { const a = this.anim[ev.target]; if (a && a.atk < 0) a.act = 0.38; break; }
           case 'phase': {
             // the boss rises again: new look, summons step in beside it
             this.b.enemies.forEach((x) => { if (this.anim[x.key] == null) x.joinedLate = true; });
@@ -395,7 +422,29 @@ export function battleScene(game) {
           case 'burn': this.director.notify(`손패가 가득 차서 「${ev.name}」이(가) 불탔어요`); break;
           case 'emptyDeck': this.director.notify(`${ev.kind === 'skill' ? '스킬' : '스크롤'} 덱이 비었어요 · 정신력 −${BATTLE_RULES.emptyDeckSanityLoss}`); break;
           case 'ultReady': { const hp = this.heroFoot(); this.tip('ult'); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '혼향 가득', PAL.amberHi); sfx('buff', { pitch: 0.8 }); break; }
-          case 'ally': case 'allyAct': { const hp = this.heroFoot(); this.float({ x: hp.x + 56, y: hp.y - hp.h + 20 }, ev.name, '#8ac6e6'); break; }
+          case 'turret': case 'turretAct': { const hp = this.heroFoot(); this.float({ x: hp.x + 56, y: hp.y - hp.h + 20 }, ev.name, '#8ac6e6'); break; }
+          case 'ally': {
+            const a = b.allies.find((x) => allyKey(x) === ev.target);
+            if (a) this.allyObjs.set(ev.target, a);
+            this.anim[ev.target] = { hit: 0, act: 0, flash: 0, atk: -1, summon: 0, landed: false };
+            sfx('summon');
+            break;
+          }
+          case 'allyAct': {
+            const a = this.allyObjs.get(ev.target);
+            if (head && a) this.float({ x: head.x, y: head.y - 10 }, ev.final ? `강화 · ${ev.skill}` : ev.skill, ev.final ? PAL.amberHi : a.color, ev.final);
+            if (ev.final) sfx('buff', { pitch: 1.3 });
+            break;
+          }
+          case 'taunt': if (head) this.float({ x: head.x, y: head.y - 24 }, '도발', '#e6a64a'); break;
+          case 'allyDown': case 'allyLeave': {
+            const a = this.allyObjs.get(ev.target);
+            if (!a) break;
+            if (head) this.float({ x: head.x, y: head.y - 10 }, ev.type === 'allyDown' ? '쓰러졌다' : '임무 끝', ev.type === 'allyDown' ? PAL.bloodHi : PAL.inkDim);
+            this.ghosts.push({ key: ev.target, ally: a, kind: ev.type, t: 0 });
+            if (ev.type === 'allyDown') sfx('kill', { pitch: 1.2 });
+            break;
+          }
           case 'turn': this.banner = { text: `${ev.turn}턴`, t: 1.1 }; sfx('turn'); break;
           case 'won': sfx('win'); this.giveAward(); break;
           case 'lost': sfx('lose'); break;
@@ -478,7 +527,9 @@ export function battleScene(game) {
       if (!ok) {
         this.playedUlt = false;
         sfx('back');
-        this.director.notify(b.hero.panicTurn ? '공황 상태라 이번 턴엔 카드를 못 써요' : '의지가 모자라요');
+        const full = kind !== 'ult' && summons(c.card) && fieldFull(b);
+        this.director.notify(b.hero.panicTurn ? '공황 상태라 이번 턴엔 카드를 못 써요'
+          : full ? `동료는 필드에 ${b.rules.allyMax}명까지만 설 수 있어요` : '의지가 모자라요');
         return;
       }
       const attack = c.card.effects.some((e) => e.t === 'dmg');
@@ -487,7 +538,7 @@ export function battleScene(game) {
         to: tgt ? { x: tgt.x, y: tgt.y - tgt.h / 2 } : { x: from.x, y: from.y - 90 }, t: 0 });
       this.sel = null;
       this.hover = null;
-      if (attack) this.anim.hero.lunge = 0.36;
+      if (attack) this.startAttack('hero');
       if (kind === 'ult') {
         const hp = this.heroFoot();
         this.fx.spawn('ult', hp.x, hp.y, { height: hp.h });
@@ -495,8 +546,35 @@ export function battleScene(game) {
       }
       this.tip('played');
       if (kind === 'scroll') this.tip('scroll');
-      this.afterAction();
+      // an attack's numbers wait for the frame the blow lands on
+      if (attack) { this.holdDrain = HIT_DELAY; this.pendingUlt = kind === 'ult'; } else this.afterAction();
       this.playedUlt = false;
+    },
+
+    /** Starts a fighter's 9-frame attack (hero, enemy key or companion key). */
+    startAttack(key) {
+      const a = this.anim[key];
+      if (a) { a.atk = 0; a.act = 0; }
+    },
+
+    /** The attack frame a fighter shows now, or null when it is not attacking. */
+    attackFrame(a) { return a && a.atk >= 0 ? Math.min(ATTACK_FRAMES - 1, Math.floor(a.atk / FRAME_TIME)) : null; },
+
+    /** The next living enemy to act, and whether its action is a blow it can land. */
+    nextEnemy() {
+      const b = this.b;
+      for (let k = b.enemyCursor; k < b.enemies.length; k++) {
+        const e = b.enemies[k];
+        if (!e.dead) return { e, strikes: !!(e.intent && e.intent.dmg) && !e.statuses.stun && e.broken !== 1 };
+      }
+      return null;
+    },
+
+    /** Seconds until the last companion's entrance is over. */
+    summonLeft() {
+      let left = 0;
+      for (const a of this.b.allies) { const an = this.anim[allyKey(a)]; if (an) left = Math.max(left, SUMMON_TIME - an.summon); }
+      return left;
     },
 
     pressEnd() {
@@ -504,8 +582,13 @@ export function battleScene(game) {
       if (b.phase !== 'player') return;
       this.sel = null;
       this.tip('intent');
+      this.holdDrain = 0;
       endTurn(b);
+      // companions go first, once they have finished landing
+      this.allyTimer = Math.max(0.45, this.summonLeft() + 0.35);
+      this.allyWindup = false;
       this.enemyTimer = 0.45;
+      this.enemyWindup = false;
       this.afterAction();
     },
 
@@ -528,18 +611,57 @@ export function battleScene(game) {
       if (this.shake > 0) { this.shake -= dt; if (this.shake <= 0) this.shakeAmp = 0; }
       if (this.banner) { this.banner.t -= dt; if (this.banner.t <= 0) this.banner = null; }
       if (this.coach) this.coach.t += dt;
-      for (const a of Object.values(this.anim)) {
-        for (const k of ['hit', 'act', 'lunge', 'flash']) if (a[k]) a[k] = Math.max(0, a[k] - dt);
-        if (a.join) a.join = Math.max(0, a.join - dt * 2.5);
+      if (this.holdDrain > 0) {
+        this.holdDrain -= dt;
+        if (this.holdDrain <= 0) { this.playedUlt = this.pendingUlt; this.afterAction(); this.playedUlt = false; }
       }
+      for (const [key, a] of Object.entries(this.anim)) {
+        for (const k of ['hit', 'act', 'flash']) if (a[k]) a[k] = Math.max(0, a[k] - dt);
+        if (a.join) a.join = Math.max(0, a.join - dt * 2.5);
+        if (a.atk >= 0) { a.atk += dt; if (a.atk >= ATK_TIME) a.atk = -1; }
+        if (a.summon != null && a.summon < SUMMON_TIME) {
+          a.summon += dt;
+          if (!a.landed && a.summon >= SUMMON.dash) {
+            a.landed = true;
+            const pos = this.unitPos(key);
+            if (pos) this.fx.spawn('kill', pos.x, pos.y, { height: 24 });
+            sfx('land'); this.kick(0.22, 3);
+          }
+        }
+      }
+      this.ghosts.forEach((g) => { g.t += dt; });
+      this.ghosts = this.ghosts.filter((g) => g.t < 0.7);
       for (const e of b.enemies) if (e.dead) this.anim[e.key].fade = Math.max(0, this.anim[e.key].fade - dt * 1.4);
       this.trackDraws(dt);
       // hover follows the pointer (touch screens simply never hover)
       const p = this.director && this.director.pointer;
       this.hover = p && b.phase === 'player' && p.y > 250 ? this.cardAt(p) : null;
+      if (b.phase === 'ally') {
+        this.allyTimer -= dt;
+        const a = b.allies[b.allyCursor];
+        if (!this.allyWindup && this.allyTimer <= HIT_DELAY && a) {
+          this.allyWindup = true;
+          if (nextAllySkill(b, a).effects.some((e) => e.t === 'dmg')) this.startAttack(allyKey(a));
+          else if (this.anim[allyKey(a)]) this.anim[allyKey(a)].act = 0.38;
+        }
+        if (this.allyTimer <= 0) {
+          this.allyWindup = false;
+          stepAlly(b);
+          this.allyTimer = ALLY_STEP_DELAY;
+          this.enemyTimer = ENEMY_STEP_DELAY * 0.6;
+          this.enemyWindup = false;
+          this.afterAction();
+        }
+      }
       if (b.phase === 'enemy') {
         this.enemyTimer -= dt;
+        if (!this.enemyWindup && this.enemyTimer <= HIT_DELAY) {
+          this.enemyWindup = true;
+          const n = this.nextEnemy();
+          if (n && n.strikes) this.startAttack(n.e.key);
+        }
         if (this.enemyTimer <= 0) {
+          this.enemyWindup = false;
           stepEnemy(b);
           this.enemyTimer = ENEMY_STEP_DELAY;
           const backToPlayer = b.phase === 'player';
@@ -587,6 +709,7 @@ export function battleScene(game) {
       ctx.save();
       ctx.translate(sx, sy);
       this.drawEnemies(ctx, t);
+      this.drawAllies(ctx, t);
       this.drawHero(ctx, t);
       this.fx.draw(ctx);
       ctx.restore();
@@ -628,9 +751,9 @@ export function battleScene(game) {
       drawIcon(ctx, ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], hx, 7, 1, PAL.bloodHi);
       text(ctx, `${h.hp}/${h.maxHp}`, hx + 11, 4, { size: 12, color: PAL.bloodHi });
       text(ctx, `${this.enc.title} · ${this.b.turn}턴`, W - 64, 5, { size: 10, align: 'right', color: PAL.inkDim, shadow: false });
-      // companions and turrets ride along under the bar
-      this.b.allies.forEach((a, k) => {
-        const label = `${a.kind === 'turret' ? '포탑' : '동행'} ${a.name} ${a.turns}`;
+      // turrets ride along under the bar (companions stand on the field)
+      this.b.turrets.forEach((a, k) => {
+        const label = `포탑 ${a.name} ${a.turns}`;
         const w = measure(ctx, label, 10) + 10;
         panel(ctx, 6, 24 + k * 16, w, 14, { fill: '#142018', border: '#3c7a52' });
         text(ctx, label, 11, 31 + k * 16, { size: 10, baseline: 'middle', color: PAL.ink, shadow: false });
@@ -644,7 +767,8 @@ export function battleScene(game) {
       const b = this.b;
       const a = this.anim.hero;
       const rec = this.fighter.silhouette || DEFAULT_SIL;
-      const lunge = a.lunge > 0 ? Math.round(Math.sin((1 - a.lunge / 0.36) * Math.PI) * 13) * SCALE : 0;
+      const frame = this.attackFrame(a);
+      const lunge = frame != null ? attackLunge(rec, frame) * SCALE : 0;
       const knock = a.hit > 0 ? -Math.round((a.hit / 0.32) * 4) * SCALE : 0;
       const shakeP = b.hero.panic ? Math.round(Math.sin(t * 40)) * SCALE : 0;
       const x = HERO_X + lunge + knock + shakeP;
@@ -652,8 +776,61 @@ export function battleScene(game) {
       ctx.fillRect(x - 30, FLOOR_Y - 2, 60, 3); ctx.fillRect(x - 22, FLOOR_Y - 3, 44, 5);
       const rim = a.flash > 0 ? '#ffffff' : b.hero.panic ? '#9a6ad6' : (this.fighter.color || PAL.amber);
       const won = b.phase === 'won' ? -SCALE : 0;
-      drawSilhouette(ctx, rec, rim, x, FLOOR_Y + 4 - this.bob(t, 0) + won, SCALE);
+      drawSilhouette(ctx, rec, rim, x, FLOOR_Y + 4 - (frame != null ? 0 : this.bob(t, 0)) + won, SCALE, { frame });
       if (a.flash > 0) { ctx.fillStyle = `rgba(200,30,30,${(a.flash * 1.5).toFixed(2)})`; ctx.fillRect(x - 24, FLOOR_Y - rec.height * SCALE - 4, 48, rec.height * SCALE + 4); }
+    },
+
+    /** Companions on the field (and ones fading away), with their entrance when new. */
+    drawAllies(ctx, t) {
+      const b = this.b;
+      const list = [
+        ...b.allies.map((a) => ({ a, key: allyKey(a), fade: 1 })),
+        ...this.ghosts.map((g) => ({ a: g.ally, key: g.key, fade: 1 - g.t / 0.7, kind: g.kind })),
+      ];
+      for (const { a, key, fade, kind } of list) {
+        const an = this.anim[key] || {};
+        const rec = a.silhouette;
+        const hx = this.allyX(a.slot);
+        const s = an.summon == null ? SUMMON_TIME : an.summon;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fade);
+        if (s < SUMMON.dash) {
+          // the dive: a straight line in from high up, faster as it falls, afterimages behind
+          const at = (u) => { const k = Math.max(0, u) / SUMMON.dash; const e = k * k; return { x: hx + SUMMON.fromX * (1 - e), y: FLOOR_Y + 4 + SUMMON.fromY * (1 - e) }; };
+          for (let j = SUMMON.trail; j >= 1; j--) {
+            const p = at(s - j * SUMMON.trailGap);
+            ctx.globalAlpha = 0.45 * (1 - j / (SUMMON.trail + 1));
+            drawSilhouette(ctx, rec, a.color, p.x, p.y, SCALE, { frame: 3 });
+          }
+          const p = at(s);
+          const tail = at(s - SUMMON.trail * SUMMON.trailGap);
+          ctx.globalAlpha = 0.5;
+          ctx.strokeStyle = a.color; ctx.lineWidth = 1;
+          for (const dx of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(tail.x + dx, tail.y - rec.height); ctx.lineTo(p.x + dx, p.y - rec.height * 0.6); ctx.stroke(); }
+          ctx.globalAlpha = 1;
+          drawSilhouette(ctx, rec, '#ffffff', p.x, p.y, SCALE, { frame: 3 });
+          ctx.restore();
+          continue;
+        }
+        const frame = this.attackFrame(an);
+        const lunge = frame != null ? attackLunge(rec, frame) * SCALE
+          : an.act > 0 ? Math.round(Math.sin((1 - an.act / 0.38) * Math.PI) * 8) * SCALE : 0;
+        const knock = an.hit > 0 ? -Math.round((an.hit / 0.32) * 4) * SCALE : 0;
+        const sink = kind === 'allyDown' ? Math.round((1 - fade) * 8) : kind === 'allyLeave' ? -Math.round((1 - fade) * 10) : 0;
+        const x = hx + lunge + knock;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(x - 22, FLOOR_Y - 2, 44, 3); ctx.fillRect(x - 16, FLOOR_Y - 3, 32, 5);
+        const rim = an.flash > 0 ? '#ffffff' : a.color;
+        const foot = FLOOR_Y + 4 + sink;
+        if (s < SUMMON_TIME) {
+          const k = s - SUMMON.dash;
+          const lf = k < SUMMON.kneel ? 0 : Math.min(LAND_FRAMES - 1, 1 + Math.floor((k - SUMMON.kneel) / SUMMON.rise));
+          drawSilhouette(ctx, rec, rim, x, foot, SCALE, { pose: 'land', frame: lf });
+        } else {
+          drawSilhouette(ctx, rec, rim, x, foot - (frame != null || kind ? 0 : this.bob(t, 0.3 + a.slot)), SCALE, { frame });
+        }
+        ctx.restore();
+      }
     },
 
     drawEnemies(ctx, t) {
@@ -662,7 +839,9 @@ export function battleScene(game) {
         const a = this.anim[e.key];
         if (!a || a.fade <= 0) continue;
         const targeted = e.key === this.target && !e.dead && b.phase === 'player' && aliveEnemies(b).length > 1;
-        const lunge = a.act > 0 ? -Math.round(Math.sin((1 - a.act / 0.38) * Math.PI) * 11) * SCALE : 0;
+        const frame = this.attackFrame(a);
+        const lunge = frame != null ? -attackLunge(e.silhouette, frame) * SCALE
+          : a.act > 0 ? -Math.round(Math.sin((1 - a.act / 0.38) * Math.PI) * 11) * SCALE : 0;
         const knock = a.hit > 0 ? Math.round((a.hit / 0.32) * 4) * SCALE : 0;
         const enter = a.join ? Math.round(a.join * 45) * SCALE : 0;
         const sink = e.dead ? Math.round((1 - a.fade) * 7) * SCALE : 0;
@@ -674,7 +853,7 @@ export function battleScene(game) {
         if (targeted) this.drawReticle(ctx, x, e, t);
         const rim = a.flash > 0 ? '#ffffff' : e.dead ? '#3a3036' : e.color;
         ctx.beginPath(); ctx.rect(0, 0, W, FLOOR_Y + 4); ctx.clip();
-        drawSilhouette(ctx, e.silhouette, rim, x, FLOOR_Y + 4 - this.bob(t, 0.7 + e.key * 0.6) + sink, SCALE, { flip: true });
+        drawSilhouette(ctx, e.silhouette, rim, x, FLOOR_Y + 4 - (frame != null ? 0 : this.bob(t, 0.7 + e.key * 0.6)) + sink, SCALE, { flip: true, frame });
         ctx.restore();
       }
     },
@@ -707,6 +886,20 @@ export function battleScene(game) {
       const hp = this.heroFoot();
       const hz = statusChips(ctx, h, HERO_X, hp.y - hp.h - 8, 170, 'center');
       if (hz) this.chipZones.push({ ...hz, unit: h });
+      for (const al of b.allies) {
+        const an = this.anim[allyKey(al)];
+        if (an && an.summon != null && an.summon < SUMMON.dash) continue;
+        const x = this.allyX(al.slot);
+        const bw = 40;
+        bar(ctx, x - bw / 2, FLOOR_Y + 8, bw, 4, al.hp / al.maxHp, '#7fd68a');
+        text(ctx, al.name, x, FLOOR_Y + 13, { size: 10, align: 'center', color: al.taunt ? '#e6a64a' : al.color });
+        // one pip per turn left; the last one (the enhanced turn) in amber
+        const left = al.turns - al.acts;
+        for (let k = 0; k < al.turns; k++) {
+          ctx.fillStyle = k >= left ? '#2a2226' : k === left - 1 && left === 1 ? PAL.amberHi : '#8ac6e6';
+          ctx.fillRect(x - (al.turns * 6) / 2 + k * 6 + 1, FLOOR_Y + 26, 4, 3);
+        }
+      }
       for (const e of b.enemies) {
         const a = this.anim[e.key];
         if (e.dead || !a || a.join > 0.2) continue;

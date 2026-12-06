@@ -2,14 +2,16 @@
 // The battle scene calls these and animates what they record in `battle.events`.
 //
 // Flow:  createBattle → (player plays cards: playCard / playUltimate) → endTurn
-//        → stepEnemy … until phase leaves 'enemy' (endRound + startTurn run inside)
-// Phases: 'player' | 'enemy' | 'won' | 'lost'
+//        → stepAlly … (companions on the field, one at a time) → stepEnemy … until phase
+//        leaves 'enemy' (endRound + startTurn run inside)
+// Phases: 'player' | 'ally' | 'enemy' | 'won' | 'lost'
 // Numbers come from BATTLE_RULES (src/data/statuses.js) and the card data.
 import { BATTLE_RULES, STATUSES } from '../data/statuses.js';
 import {
   initUnit, applyDebuff, applyBuff, clearDebuffs, tickUnit, unitMods, hitChance, recalcMax,
   afflictionStacks, debuffCount, startManifest, healUnit, RANDOM_MANIFESTS,
 } from './afflictions.js';
+import { allySkillIndex, enhancedEffects } from '../data/allies.js';
 
 /**
  * Small seeded random generator (mulberry32). Same seed, same battle.
@@ -67,7 +69,7 @@ export function createBattle(opt) {
     },
     piles: { skill: pile(opt.skillDeck, 'skill'), scroll: pile(opt.scrollDeck, 'scroll') },
     enemies: opt.enemies.map((e, key) => newEnemy(rules, e, key)),
-    allies: [],
+    allies: [], turrets: [], allyUid: 0, allyCursor: 0,
     scrollsThisTurn: 0, scrollsTotal: 0, cardsPlayed: 0, kills: 0, enemyCursor: 0,
     events: [],
   };
@@ -395,18 +397,76 @@ function applyEffect(b, e, targetKey, ctx) {
     case 'will': h.will += e.v; emit(b, { type: 'will', v: e.v }); break;
     case 'willNext': h.willNext += e.v; break;
     case 'soul': addSoul(b, e.v); break;
-    case 'companion':
     case 'turret':
       {
         // a turret synergy {t:'turret', turns, v} keeps turrets up longer and hitting harder
-        const boost = e.t === 'turret' ? (h.passives || []).find((p) => p.t === 'turret') : null;
+        const boost = (h.passives || []).find((p) => p.t === 'turret');
         const each = boost ? e.each.map((x) => (x.t === 'dmg' ? { ...x, v: x.v + boost.v } : x)) : e.each;
-        b.allies.push({ name: ctx.cardName || '', kind: e.t, turns: e.turns + (boost ? boost.turns : 0), each });
+        b.turrets.push({ name: ctx.cardName || '', turns: e.turns + (boost ? boost.turns : 0), each });
       }
-      emit(b, { type: 'ally', name: ctx.cardName || '' });
+      emit(b, { type: 'turret', name: ctx.cardName || '' });
+      break;
+    case 'summon': summonAlly(b, e.ally); break;
+    case 'mend':
+      for (const a of b.allies) {
+        const v = Math.min(e.v, a.maxHp - a.hp);
+        a.hp += v;
+        emit(b, { type: 'heal', target: allyKey(a), v });
+      }
+      break;
+    case 'taunt':
+      if (ctx.allyUnit) { ctx.allyUnit.taunt = true; emit(b, { type: 'taunt', target: allyKey(ctx.allyUnit) }); }
       break;
     default: break;
   }
+}
+
+/** The key a companion goes by in events: 'a' and its uid. */
+export function allyKey(a) { return `a${a.uid}`; }
+
+/** The field slot a new companion takes: right of the hero (0) first, then left (1), then any free one. */
+export function freeSlot(b) {
+  for (let s = 0; s < b.rules.allyMax; s++) if (!b.allies.some((a) => a.slot === s)) return s;
+  return -1;
+}
+
+/** True when the field has no room for another companion. */
+export function fieldFull(b) { return freeSlot(b) < 0; }
+
+/** True when a card brings a companion onto the field. */
+export function summons(card) { return card.effects.some((e) => e.t === 'summon'); }
+
+function summonAlly(b, def) {
+  const slot = freeSlot(b);
+  if (slot < 0 || !def) return;
+  const a = {
+    uid: ++b.allyUid, id: def.id, name: def.name, title: def.title, color: def.color, silhouette: def.silhouette,
+    skills: def.skills, slot, hp: def.hp, maxHp: def.hp, acts: 0, turns: b.rules.allyTurns, taunt: false,
+  };
+  b.allies.push(a);
+  b.allies.sort((x, y) => x.slot - y.slot);
+  emit(b, { type: 'ally', target: allyKey(a), name: a.name, slot });
+}
+
+/** The skill a companion uses on its next action, and whether it is the enhanced last one. */
+export function nextAllySkill(b, a) {
+  const skill = a.skills[allySkillIndex(a.acts)];
+  const final = a.acts === a.turns - 1;
+  return { skill, final, effects: final ? enhancedEffects(skill, b.rules) : skill.fx };
+}
+
+function removeAlly(b, a, type) {
+  b.allies = b.allies.filter((x) => x !== a);
+  emit(b, { type, target: allyKey(a), name: a.name, slot: a.slot });
+}
+
+/** Damage to a companion. At 0 HP it leaves the field. */
+function hurtAlly(b, a, amount) {
+  const v = Math.max(0, Math.floor(amount));
+  a.hp -= v;
+  emit(b, { type: 'dmg', target: allyKey(a), v, blocked: 0 });
+  if (a.hp <= 0) { a.hp = 0; removeAlly(b, a, 'allyDown'); }
+  return v;
 }
 
 /** The will a card costs right now. */
@@ -418,7 +478,7 @@ export function cardCost(b, card) {
 export function canPlay(b, kind, index) {
   if (b.phase !== 'player' || b.hero.panicTurn) return false;
   const c = b.piles[kind].hand[index];
-  return !!c && cardCost(b, c.card) <= b.hero.will;
+  return !!c && cardCost(b, c.card) <= b.hero.will && !(summons(c.card) && fieldFull(b));
 }
 
 /** True when a card needs one enemy picked (a single-target hit or debuff). */
@@ -505,17 +565,53 @@ export function startTurn(b, first = false) {
   h.panicTurn = h.panic;
 }
 
-/** Ends the hero's turn: companions and turrets act, panic ends, then the enemies' phase begins. */
+/**
+ * Ends the hero's turn: turrets fire, then the companions on the field act one at a time
+ * (stepAlly), then the enemies (stepEnemy). With nobody on the field it goes straight to the enemies.
+ */
 export function endTurn(b) {
   if (b.phase !== 'player') return false;
-  const h = b.hero;
-  for (const a of b.allies) {
-    emit(b, { type: 'allyAct', name: a.name });
+  for (const a of b.turrets) {
+    emit(b, { type: 'turretAct', name: a.name });
     for (const e of a.each) applyEffect(b, e, undefined, { ally: true, cardName: a.name });
     a.turns -= 1;
   }
-  b.allies = b.allies.filter((a) => a.turns > 0);
+  b.turrets = b.turrets.filter((a) => a.turns > 0);
   if (b.phase !== 'player') return true;
+  if (b.allies.length) {
+    b.phase = 'ally';
+    b.allyCursor = 0;
+    return true;
+  }
+  finishHeroTurn(b);
+  return true;
+}
+
+/**
+ * Runs the next companion's action: its skill in turn (1, 2, 3, 1, 2), enhanced on its last
+ * turn, after which it leaves. After the last companion the enemies' phase begins.
+ * @returns {boolean} true while more companion steps remain
+ */
+export function stepAlly(b) {
+  if (b.phase !== 'ally') return false;
+  const order = b.allies.slice().sort((x, y) => x.slot - y.slot);
+  const a = order[b.allyCursor++];
+  if (a) {
+    const { skill, final, effects } = nextAllySkill(b, a);
+    emit(b, { type: 'allyAct', target: allyKey(a), name: a.name, skill: skill.name, final });
+    for (const e of effects) applyEffect(b, e, undefined, { ally: true, allyUnit: a, cardName: a.name });
+    if (b.phase !== 'ally') return false;
+    a.acts += 1;
+    if (a.acts >= a.turns) { removeAlly(b, a, 'allyLeave'); b.allyCursor -= 1; }
+  }
+  if (b.allyCursor < b.allies.length) return true;
+  finishHeroTurn(b);
+  return false;
+}
+
+/** The hero's end-of-turn bits once everyone on their side has acted. */
+function finishHeroTurn(b) {
+  const h = b.hero;
   tickUnit(b, h);
   h.dazed = false;
   if (h.panicTurn) {
@@ -539,6 +635,15 @@ export function enemyHitDamage(b, e, action) {
   return Math.max(0, Math.floor(v + 1e-6));
 }
 
+/** The companion an enemy attack goes to, or null for the hero. */
+function enemyAllyTarget(b) {
+  if (!b.allies.length) return null;
+  const t = b.allies.find((x) => x.taunt);
+  if (t) return t;
+  if (b.rnd() < b.rules.allyTargetChance) return b.allies[Math.floor(b.rnd() * b.allies.length)];
+  return null;
+}
+
 function enemyAct(b, e) {
   const a = e.intent;
   e.step += 1;
@@ -549,15 +654,26 @@ function enemyAct(b, e) {
     e.sanity = e.sanityMax;
     emit(b, { type: 'mindRestore', target: e.key });
   }
-  emit(b, { type: 'act', target: e.key, name: a.name });
+  // an attack can go to a companion instead: always to one that taunts, else by chance;
+  // the companion takes the whole action, so its sanity loss and debuffs miss the hero
+  const ally = a.dmg ? enemyAllyTarget(b) : null;
+  emit(b, { type: 'act', target: e.key, name: a.name, at: ally ? allyKey(ally) : 'hero' });
   if (a.dmg) {
     const p = hitChance(b, e);
     for (let i = 0; i < (a.hits || 1) && b.phase === 'enemy'; i++) {
-      if (p < 1 && b.rnd() >= p) { emit(b, { type: 'miss', target: 'hero', reason: 'miss' }); continue; }
-      hurtHero(b, enemyHitDamage(b, e, a));
+      if (ally && ally.hp <= 0) break;
+      if (p < 1 && b.rnd() >= p) { emit(b, { type: 'miss', target: ally ? allyKey(ally) : 'hero', reason: 'miss' }); continue; }
+      if (ally) hurtAlly(b, ally, (a.dmg || 0) * atkMult(b, e));
+      else hurtHero(b, enemyHitDamage(b, e, a));
     }
   }
   if (b.phase !== 'enemy') return;
+  if (ally) {
+    if (a.guard) addStatus(b, e, 'guard', a.guard, e.key);
+    if (a.heal) healUnit(b, e, a.heal);
+    for (const s of [].concat(a.status || [])) if (s.target === 'self') addStatus(b, e, s.s, s.v, e.key);
+    return;
+  }
   if (a.san) loseSanity(b, a.san);
   if (a.guard) addStatus(b, e, 'guard', a.guard, e.key);
   if (a.heal) healUnit(b, e, a.heal);
@@ -591,14 +707,16 @@ export function stepEnemy(b) {
   return true;
 }
 
-/** Runs the whole enemy phase at once (tests, skipping). */
+/** Runs the companions' and the whole enemy phase at once (tests, skipping). */
 export function runEnemyPhase(b) {
+  while (stepAlly(b)) { /* next companion */ }
   while (stepEnemy(b)) { /* next enemy */ }
 }
 
 /** End of the round: enemies pick their next action, the hero's turn starts. */
 export function endRound(b) {
   aliveEnemies(b).forEach((e) => pickIntent(b, e));
+  b.allies.forEach((a) => { a.taunt = false; });
   startTurn(b);
 }
 

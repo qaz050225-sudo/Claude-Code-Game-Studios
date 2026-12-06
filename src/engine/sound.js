@@ -32,6 +32,8 @@ export const SOUNDS = {
   win: [{ r: 'win', g: 1 }],
   lose: [{ r: 'lose', g: 0.7 }],
   reveal: [{ r: 'reveal', g: 1 }],
+  summon: [{ r: 'slash', g: 0.8, p: 0.55 }, { r: 'reveal', g: 0.35, p: 1.4 }],
+  land: [{ r: 'heavy', g: 1 }, { r: 'thud', g: 0.7, p: 0.7 }],
 };
 
 /**

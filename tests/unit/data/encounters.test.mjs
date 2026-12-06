@@ -30,12 +30,11 @@ test('stages three to six bring disillusion, stun and erosion threats in', () =>
   assert.ok(statuses('0-5').includes('erosion'));
 });
 
-test('the player deck is used and the story companions are swapped in', () => {
+test('the player deck is used as it is, with no story people forced in', () => {
   const deck = [...STARTER_SCROLLS];
   const out = scrollDeckFor(ENCOUNTERS['0-3'], deck);
-  assert.equal(out.length, 15);
-  assert.ok(out.some((id) => getScroll(id).name === '나모'));
-  assert.deepEqual(out.slice(0, 10), deck.slice(0, 10));
+  assert.deepEqual(out, deck);
+  assert.ok(!out.some((id) => getScroll(id).name === '나모'));
 });
 
 test('a guest fighter keeps the scripted tutorial deck', () => {
