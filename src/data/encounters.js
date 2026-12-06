@@ -309,14 +309,14 @@ const STAGE7_SCROLLS = ids([
  */
 export const TUTORIAL_NAMO = {
   start: { speaker: 'namo', expr: 'smile', text: '자, 잘 봐요. 선 왼쪽 주황색이 제 스킬, 오른쪽 파란색이 스크롤이에요.' },
-  will: { speaker: 'namo', expr: 'serious', text: '카드 왼쪽 위 숫자가 의지 비용이고, 왼쪽 아래 구슬이 남은 의지예요. 턴마다 한 칸씩 늘어나요.' },
+  will: { speaker: 'namo', expr: 'serious', text: '카드 왼쪽 위 숫자가 의지 비용이고 왼쪽 아래 구슬이 남은 의지예요. 턴마다 한 칸씩 늘어나요.' },
   select: { speaker: 'namo', expr: 'serious', text: '한 번 누르면 설명, 한 번 더 누르면 사용이에요. 적을 누르면 그쪽을 노리고요.' },
-  played: { speaker: 'namo', expr: 'smile', text: '구슬 테두리가 혼향이에요. 카드를 쓰거나 맞으면 차오르고, 꽉 차면 필살기 나가요.' },
+  played: { speaker: 'namo', expr: 'smile', text: '구슬 테두리가 혼향이에요. 카드를 쓰거나 맞으면 차오르고 꽉 차면 필살기 나가요.' },
   scroll: { speaker: 'namo', expr: 'laugh', text: '스크롤은 누가 써도 되는 마법이에요. 덱은 취향껏 짜면 돼요.' },
   noWill: { speaker: 'namo', expr: 'awkward', text: '의지 다 썼네요. 턴 종료를 누르면 저쪽 차례예요.' },
   intent: { speaker: 'namo', expr: 'serious', text: '저쪽이 뭘 할지는 아무도 몰라요. 의지가 남으면 방어부터 깔아 두는 게 마음 편해요.' },
   turn2: { speaker: 'namo', expr: 'smile', text: '턴마다 스킬 한 장, 스크롤 한 장씩 들어와요. 손패는 종류별로 다섯 장까지고요.' },
-  sanity: { speaker: 'namo', expr: 'troubled', text: '겁먹으면 정신력이 깎여요. 70 이하면 힘이 빠지고, 50 밑이면 손이 떨리고, 30 이하면 뭔가 터져요. 조심해요.' },
+  sanity: { speaker: 'namo', expr: 'troubled', text: '겁먹으면 정신력이 깎여요. 70 이하면 힘이 빠지고 50 밑이면 손이 떨리고 30 이하면 뭔가 터져요. 조심해요.' },
   behind: { speaker: 'protagonist', expr: 'surprised', text: '나모 씨, 뒤에 한 명 더 있습니다.' },
   behindReply: { speaker: 'namo', expr: 'surprised', text: '…고마워요. 등 뒤 맡기길 잘했네요.' },
   kill: { speaker: 'namo', expr: 'smile', text: '하나 정리. 적을 쓰러뜨리면 정신력이 조금 돌아와요.' },

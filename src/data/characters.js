@@ -30,7 +30,7 @@ export const CHARACTERS = [
   {
     id: 'protagonist', cls: 'adventurer', name: '아서', title: '황혼의 신입', affiliation: '원탁 (전 황혼 제1단속팀)',
     rarity: 4, role: '균형 · 버팀', color: '#e8b46a', starter: true,
-    bio: '정부 단속반 시험에 합격해 카멜롯으로 발령받은 신입. 조용하지만 할 말은 하고, 겁은 있지만 해야 할 땐 한다.',
+    bio: '정부 단속반 시험에 합격해 카멜롯으로 발령받은 신입. 조용하지만 할 말은 하고 겁은 있지만 해야 할 땐 한다.',
     stats: { hp: 720, atk: 0, def: 0 },
     silhouette: { height: 86, build: 1.0, hair: 'short', coat: 'jacket', acc: 'baton' },
     skills: [
@@ -78,7 +78,7 @@ export const CHARACTERS = [
   {
     id: 'gawain', cls: 'knight', name: '가웨인', title: '정오의 기사', affiliation: '원탁',
     rarity: 5, role: '차오름 축적 · 회복', color: '#f2d45c',
-    bio: '로그레스 성공회의 독실한 신자. 해가 높을수록 강해지는 은총을 지녔지만, 빛 한 줄 들지 않는 아발론으로 내려간다.',
+    bio: '로그레스 성공회의 독실한 신자. 해가 높을수록 강해지는 은총을 지녔지만 빛 한 줄 들지 않는 아발론으로 내려간다.',
     stats: { hp: 800, atk: 10, def: 10 },
     silhouette: { height: 90, build: 1.1, hair: 'neat', coat: 'robe', acc: 'sword' },
     skills: [
@@ -94,7 +94,7 @@ export const CHARACTERS = [
   {
     id: 'gareth', cls: 'knight', name: '가레스', title: '말 많은 견습 기사', affiliation: '원탁',
     rarity: 4, role: '저비용 연타 · 공포', color: '#7fd1a8',
-    bio: '가웨인의 동생. 말이 많다. 정말 많다. 랜슬롯을 진심으로 존경해서, 랜슬롯 이야기가 나오면 끝나지 않는다.',
+    bio: '가웨인의 동생. 말이 많다. 정말 많다. 랜슬롯을 진심으로 존경해서 랜슬롯 이야기가 나오면 끝나지 않는다.',
     stats: { hp: 660, atk: 10, def: 0 },
     silhouette: { height: 80, build: 0.95, hair: 'messy', coat: 'tunic', acc: 'shortsword' },
     skills: [
@@ -174,7 +174,7 @@ export const CHARACTERS = [
   {
     id: 'bas', cls: 'priest', name: '바스', title: '탑에서 내려온 감찰관', affiliation: '카사르 감찰국 (원탁 감시역)',
     rarity: 4, role: '디버프 · 정신력', color: '#8aa4c8', original: true,
-    bio: '카사르가 원탁에 붙인 감찰관. 향수 냄새를 풍기며 늘 냉소적이지만, 썩은 탑 안에서 혼자 장부를 바로 맞추려다 밀려났다는 소문이 있다. 지팡이에 총을 숨겼다.',
+    bio: '카사르가 원탁에 붙인 감찰관. 향수 냄새를 풍기며 늘 냉소적이지만 썩은 탑 안에서 혼자 장부를 바로 맞추려다 밀려났다는 소문이 있다. 지팡이에 총을 숨겼다.',
     stats: { hp: 660, atk: 10, def: 10 },
     silhouette: { height: 92, build: 0.9, hair: 'tophat', coat: 'longcoat', acc: 'cane' },
     skills: [
