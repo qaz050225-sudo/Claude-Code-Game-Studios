@@ -1,0 +1,19 @@
+{
+  "name": "카멜롯",
+  "short_name": "카멜롯",
+  "description": "범죄자의 도시 카멜롯, 픽셀 스토리 카드 RPG",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#050507",
+  "theme_color": "#050507",
+  "categories": ["games"],
+  "icons": [
+    { "src": "app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -37,6 +37,15 @@ export function settingsScene(game) {
           if (acc) { game.auth.signOut(); return; }
           game.auth.signIn().then((ok) => { if (!ok) this.director.notify(game.auth.message, 3.2); });
         } }));
+      // installable app: the browser's own dialog, or the iPhone steps
+      const mode = game.installer ? game.installer.mode() : 'none';
+      if (mode === 'prompt' || mode === 'ios') {
+        b.push(new Button({ x: W - 24 - 132 - 8 - 104, y: 56, w: 104, h: 28, label: '앱으로 설치', kind: 'ghost',
+          onClick: () => {
+            if (mode === 'ios') { this.director.notify('공유 버튼 → 홈 화면에 추가를 눌러 주세요', 3.6); return; }
+            game.installer.install().then((r) => { if (r === 'accepted') this.director.notify('홈 화면에 카멜롯을 설치했어요'); });
+          } }));
+      }
       ROWS.forEach((row, r) => {
         OPTIONS[row.key].forEach((o, i) => {
           b.push(new Button({

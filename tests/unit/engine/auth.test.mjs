@@ -1,31 +1,44 @@
-// Google sign-in: reading the profile out of an ID token (src/engine/auth.js).
+// Google sign-in through Firebase: the profile we keep and the config we read (src/engine/auth.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeJwt, profileFrom } from '../../../src/engine/auth.js';
+import { profileFromUser, firebaseConfig, signInMessage } from '../../../src/engine/auth.js';
 import { saveKey } from '../../../src/engine/save.js';
 
-const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const token = (payload) => `${b64url({ alg: 'RS256' })}.${b64url(payload)}.sig`;
+const docWith = (content) => ({ querySelector: (q) => (q === 'meta[name="firebase-config"]' ? { content } : null) });
 
-test('decodeJwt reads a base64url payload, Korean names included', () => {
-  const p = decodeJwt(token({ sub: '42', name: '김요원' }));
-  assert.equal(p.sub, '42');
-  assert.equal(p.name, '김요원');
+test('profileFromUser keeps uid, given name, email and picture', () => {
+  const p = profileFromUser({ uid: 'u7', displayName: 'Sky Park', email: 'a@b.c', photoURL: 'p' });
+  assert.deepEqual(p, { id: 'u7', name: 'Sky', email: 'a@b.c', picture: 'p' });
 });
 
-test('decodeJwt returns null for garbage', () => {
-  assert.equal(decodeJwt('not-a-token'), null);
-  assert.equal(decodeJwt(''), null);
+test('profileFromUser keeps a Korean name whole', () => {
+  assert.equal(profileFromUser({ uid: '1', displayName: '박 하늘' }).name, '박 하늘');
 });
 
-test('profileFrom keeps id, first name, email and picture', () => {
-  const p = profileFrom({ sub: '7', given_name: '하늘', name: '하늘 박', email: 'a@b.c', picture: 'p' });
-  assert.deepEqual(p, { id: '7', name: '하늘', email: 'a@b.c', picture: 'p' });
+test('profileFromUser falls back to 요원 without a name and needs a uid', () => {
+  assert.equal(profileFromUser({ uid: '1' }).name, '요원');
+  assert.equal(profileFromUser({ displayName: 'x' }), null);
+  assert.equal(profileFromUser(null), null);
 });
 
-test('profileFrom needs an account id', () => {
-  assert.equal(profileFrom({ name: 'x' }), null);
-  assert.equal(profileFrom(null), null);
+test('firebaseConfig is null until an apiKey is set', () => {
+  assert.equal(firebaseConfig(docWith('')), null);
+});
+
+test('firebaseConfig reads the page meta tag over the built-in file', () => {
+  const cfg = firebaseConfig(docWith('{"apiKey":"k","authDomain":"x.firebaseapp.com","projectId":"x","appId":"1"}'));
+  assert.equal(cfg.apiKey, 'k');
+  assert.equal(cfg.authDomain, 'x.firebaseapp.com');
+});
+
+test('firebaseConfig ignores a broken meta tag', () => {
+  assert.equal(firebaseConfig(docWith('{oops')), null);
+});
+
+test('sign-in errors get plain messages', () => {
+  assert.equal(signInMessage('auth/popup-closed-by-user'), '로그인을 취소했어요');
+  assert.equal(signInMessage('auth/unauthorized-domain'), '이 주소는 파이어베이스 승인 도메인에 없어요');
+  assert.equal(signInMessage('auth/whatever'), '로그인하지 못했어요');
 });
 
 test('each account gets its own save slot, separate from the guest save', () => {

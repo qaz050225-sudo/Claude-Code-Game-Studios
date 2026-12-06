@@ -8,9 +8,14 @@
     "dev": "node tools/build.mjs --serve",
     "build": "node tools/build.mjs",
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
-    "catalog": "node tools/content-catalog.mjs"
+    "catalog": "node tools/content-catalog.mjs",
+    "deploy": "npm run build && npx firebase-tools deploy --only hosting",
+    "icons": "python3 tools/app-icons.py"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "firebase": "^12.19.0"
   }
 }

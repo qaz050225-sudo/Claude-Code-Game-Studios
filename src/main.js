@@ -17,6 +17,7 @@ import { gachaScene } from './scenes/gacha.js';
 import { preloadPortraits } from './art/portraits.js';
 import { createSound } from './engine/sound.js';
 import { createAuth } from './engine/auth.js';
+import { createInstaller } from './engine/app-install.js';
 import { SCROLLS } from './data/scrolls.js';
 import { drawBackground } from './art/backgrounds.js';
 
@@ -44,6 +45,8 @@ async function boot() {
     },
   });
   game.save = loadSave(game.auth.account && game.auth.account.id);
+  // installable app: service worker + the browser's install prompt (settings shows the button)
+  game.installer = createInstaller({ onChange: () => { if (game.director && game.director.name === 'settings') game.director.current.build(); } });
   preloadPortraits();
   game.screen = createScreen(document.getElementById('game'));
 
