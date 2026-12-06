@@ -12,6 +12,7 @@ import { storyScene } from './scenes/story.js';
 import { dialogueScene } from './scenes/dialogue.js';
 import { battleScene } from './scenes/battle.js';
 import { cardsScene } from './scenes/cards.js';
+import { membersScene } from './scenes/members.js';
 import { deckScene } from './scenes/deck.js';
 import { gachaScene } from './scenes/gacha.js';
 import { fightScene, exploreScene, raidScene } from './scenes/fight.js';
@@ -45,7 +46,7 @@ async function boot() {
   // cloud save in Firestore (saves/{uid}) for signed-in players
   game.cloud = createCloudSave({ onError: (m) => game.director && game.director.notify(m, 3) });
   const refresh = () => {
-    if (game.director && ['lobby', 'settings', 'story', 'cards', 'deck', 'gacha', 'fight', 'explore', 'raid'].includes(game.director.name)) game.director.current.enter({});
+    if (game.director && ['lobby', 'settings', 'story', 'cards', 'members', 'deck', 'gacha', 'fight', 'explore', 'raid'].includes(game.director.name)) game.director.current.enter({});
   };
   // on sign-in pull the cloud save and keep whichever has more cleared stages (then the newer)
   const syncCloud = async (id) => {
@@ -96,7 +97,7 @@ async function boot() {
   const director = createDirector(game.screen, game.sound);
   game.director = director;
   // menus share the dusk piece; story and battle scenes choose their own music
-  const MENU_SCENES = new Set(['title', 'lobby', 'story', 'cards', 'deck', 'gacha', 'settings', 'fight', 'explore', 'raid']);
+  const MENU_SCENES = new Set(['title', 'lobby', 'story', 'cards', 'members', 'deck', 'gacha', 'settings', 'fight', 'explore', 'raid']);
   director.onEnter = (name) => { if (MENU_SCENES.has(name)) game.sound.music('menu'); };
   director.add('title', titleScene());
   director.add('lobby', lobbyScene(game));
@@ -105,6 +106,7 @@ async function boot() {
   director.add('dialogue', dialogueScene(game));
   director.add('battle', battleScene(game));
   director.add('cards', cardsScene(game));
+  director.add('members', membersScene(game));
   director.add('deck', deckScene(game));
   director.add('gacha', gachaScene(game));
   director.add('fight', fightScene(game));

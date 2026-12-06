@@ -730,3 +730,19 @@ export function buildBattleOptions(o) {
     noDeath: !!o.noDeath,
   };
 }
+
+/**
+ * Battle options for a party fight (the many-part raid boss): every member as buildBattleOptions
+ * would make the hero, with its own 15-card skill deck; one shared scroll deck.
+ * @param {{party:string[], profiles:Record<string,object>, scrolls:string[], enemies:object[], seed?:number, rules?:object}} o
+ */
+export function buildPartyOptions(o) {
+  const party = o.party.map((id) => {
+    const one = buildBattleOptions({ hero: id, profile: o.profiles[id], scrolls: [], enemies: [] });
+    return { ...one.hero, skillDeck: one.skillDeck };
+  });
+  return {
+    hero: party[0], party, skillDeck: [], scrollDeck: o.scrolls.map(getScroll),
+    enemies: o.enemies, seed: o.seed ?? 1, rules: o.rules,
+  };
+}

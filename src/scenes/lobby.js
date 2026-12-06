@@ -23,6 +23,7 @@ import { W, H } from '../engine/screen.js';
 /** Menu entries; `ready` marks what this build already has (build order steps). */
 const MENU = [
   { id: 'gacha', label: '캐릭터 뽑기', ready: true },
+  { id: 'members', label: '멤버', ready: true },
   { id: 'cards', label: '카드', ready: true },
   { id: 'deck', label: '덱', ready: true },
   { id: 'equip', label: '장비', ready: true, scene: 'deck', params: { tab: 'hero' } },

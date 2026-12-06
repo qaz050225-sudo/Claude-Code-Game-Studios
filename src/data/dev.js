@@ -19,15 +19,17 @@ export function isDev(account) {
 }
 
 /**
- * Gives a developer account its perks on the save: endless 잔향석, every character, every
+ * Gives a developer account its perks on the save: endless 잔향석 and 행동력, every character, every
  * piece of equipment and the top level. Does nothing for anyone else.
  * @param {object} save
  * @param {{name?:string}|null} account
  * @returns {boolean} whether the perks were applied
  */
 export function applyDev(save, account) {
-  if (!isDev(account) || !save) return false;
+  if (!save) return false;
+  if (!isDev(account)) { if (save.dev) delete save.dev; return false; }
   ensureGrowth(save);
+  save.dev = true; // endless 행동력 (see stamina() in modes.js)
   save.currency.echo = DEV.echo;
   for (const c of CHARACTERS) if (!save.roster[c.id]) save.roster[c.id] = { awaken: 0 };
   const have = new Set(save.items);

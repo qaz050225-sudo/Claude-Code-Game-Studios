@@ -43,6 +43,8 @@ export function stamina(save, now = new Date()) {
   // older saves kept a daily refill ({value, day, max}); they start counting from now
   if (!save.stamina || typeof save.stamina.at !== 'number') save.stamina = { value: save.stamina ? Math.min(save.stamina.value ?? max, max) : max, at: t, max };
   const s = save.stamina;
+  // a developer save never runs low
+  if (save.dev) { s.value = max; s.max = max; s.at = t; return { value: max, max, nextIn: 0 }; }
   // a level-up raises the cap and gives the new points at once
   if (s.max !== max) { s.value += Math.max(0, max - (s.max || max)); s.max = max; }
   if (s.value >= max || t < s.at) s.at = t;
@@ -61,7 +63,7 @@ export function stamina(save, now = new Date()) {
 export function spendStamina(save, cost, now = new Date()) {
   const s = stamina(save, now);
   if (s.value < cost) return false;
-  save.stamina.value -= cost;
+  if (!save.dev) save.stamina.value -= cost;
   return true;
 }
 
@@ -201,7 +203,7 @@ export const RAID_MINIONS = {
 };
 
 /**
- * The seven raid bosses, easiest first. `gates`: the level each difficulty opens at (a
+ * The raid bosses, easiest first (the many-part 독룡 last). `gates`: the level each difficulty opens at (a
  * missing difficulty does not exist for that boss); `cost`: 행동력 per entry (10-50); the
  * boss is tuned for its gate level plus the difficulty's power.
  */
@@ -368,6 +370,49 @@ export const RAID_BOSSES = [
       },
     },
   },
+  {
+    id: 'dragon', name: '트리스탄의 독룡', title: '독을 품은 용', bg: { raw: '무너진 갱도', time: 'night' },
+    desc: '트리스탄이 길들이지 못한 거대한 독룡. 머리·가슴 보석·앞발을 따로 부숴야 해요',
+    gates: { hard: 18, sin: 20 }, cost: { hard: 45, sin: 50 },
+    // three fighters go in together; companions stay at two; a bigger opening hand and 의지 2
+    party: 3,
+    rules: { startHandSkill: 4, startHandScroll: 4, willStart: 2 },
+    color: '#6fae5a',
+    /**
+     * One boss in three parts, each with its own HP (head > gem > claw) and two skills. Each
+     * round the dragon uses two different skills drawn from its living parts (picks).
+     * Breaking a part takes its skills away and onBreak applies to the whole dragon.
+     */
+    parts: [
+      {
+        part: 'head', name: '독룡의 머리', hp: 540, color: '#7fbe6a',
+        silhouette: { height: 70, hw: 46 },
+        pattern: [
+          { name: '독룡의 숨결', dmg: 42, all: true, status: { s: 'erosion', v: 1, target: 'hero' } },
+          { name: '포효', san: 16, status: { s: 'fear', v: 2, target: 'hero' } },
+        ],
+        onBreak: { atk: -0.15, label: '머리 파괴 · 공격력 −15%' },
+      },
+      {
+        part: 'gem', name: '가슴 보석', hp: 420, color: '#c86ad6',
+        silhouette: { height: 44, hw: 30 },
+        pattern: [
+          { name: '독빛 맥동', healAll: 90 },
+          { name: '저주의 빛', dmg: 50, san: 10, status: { s: 'despair', v: 2, target: 'hero' } },
+        ],
+        onBreak: { cut: 0.3, label: '보석 파괴 · 모든 부위 체력 −30%' },
+      },
+      {
+        part: 'claw', name: '독룡의 앞발', hp: 320, color: '#5a9a4a',
+        silhouette: { height: 60, hw: 44 },
+        pattern: [
+          { name: '할퀴기', dmg: 40, hits: 2 },
+          { name: '짓밟기', dmg: 80, status: { s: 'stun', v: 1, target: 'hero' } },
+        ],
+        onBreak: { hit: -0.2, label: '앞발 파괴 · 명중률 −20%' },
+      },
+    ],
+  },
 ];
 
 /** A raid boss by id. */
@@ -391,11 +436,19 @@ export function raidReward(boss, diff) {
   };
 }
 
-/** Enemy definitions for a raid: the boss at its tuned power. */
+/** Enemy definitions for a raid: the boss at its tuned power (a many-part boss: one unit per part). */
 export function raidEnemies(boss, diff) {
   const d = DIFFS[diff];
   // the level cap is 20, so the top bosses stop growing past RAID.maxPower
   const power = Math.min(RAID.maxPower, boss.gates[diff] + d.power);
+  if (boss.parts) {
+    const hpMult = (1 + POWER.hpPer * Math.max(0, power - 1)) * d.hp;
+    return boss.parts.map((p) => {
+      const e = { id: `${boss.id}_${p.part}`, group: boss.id, picks: 2, ...scaleTo(p, power, { phase2: false, opening: d.opening, hp: d.hp, dmg: d.dmg }) };
+      e.pattern = e.pattern.map((a) => (a.healAll ? { ...a, healAll: Math.round(a.healAll * hpMult) } : a));
+      return e;
+    });
+  }
   return [{ id: boss.id, ...scaleTo(boss.enemy, power, { phase2: d.phase2, opening: d.opening, hp: d.hp, dmg: d.dmg }) }];
 }
 

@@ -65,6 +65,23 @@ export function ownedCharacters(save) {
   return CHARACTERS.filter((c) => save.roster[c.id]);
 }
 
+/**
+ * Who goes into a party fight: the saved raid party (owned members only), topped up with the
+ * chosen fighter and then the other owned characters, up to n.
+ * @param {object} save
+ * @param {number} [n]
+ * @returns {string[]} character ids
+ */
+export function raidParty(save, n = 3) {
+  const owned = ownedCharacters(save).map((c) => c.id);
+  const out = [];
+  for (const id of [...(save.raidParty || []), save.fighter, ...owned]) {
+    if (out.length >= n) break;
+    if (id && owned.includes(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
 /** A character's growth: the shared level and XP with its own awakening, or null when not owned. */
 export function growthOf(save, id) {
   ensureGrowth(save);

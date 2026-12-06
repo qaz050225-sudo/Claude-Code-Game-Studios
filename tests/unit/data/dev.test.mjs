@@ -29,3 +29,16 @@ test('other accounts and guests are left alone', () => {
   assert.equal(s.currency.echo, 0);
   assert.equal(isDev({ name: ' 오형택 ' }), true);
 });
+
+test('the developer account never runs out of 행동력, and loses it when another account signs in', async () => {
+  const { stamina, spendStamina } = await import('../../../src/data/modes.js');
+  const s = defaultSave();
+  applyDev(s, { name: '오형택' });
+  const full = stamina(s).max;
+  for (let i = 0; i < 50; i++) assert.equal(spendStamina(s, 10), true);
+  assert.equal(stamina(s).value, full);
+  applyDev(s, { name: '아무개' });
+  assert.equal(s.dev, undefined);
+  spendStamina(s, 10);
+  assert.equal(stamina(s).value, full - 10);
+});

@@ -54,36 +54,65 @@ export function createBattle(opt) {
   const rnd = seededRandom(opt.seed ?? 1);
   let uid = 0;
   const pile = (cards, kind) => ({
-    draw: (opt.shuffle === false ? cards.slice() : shuffle(cards, rnd)).map((card) => ({ uid: ++uid, kind, card })),
+    draw: (opt.shuffle === false ? cards.slice() : shuffle(cards, rnd)).map((x) => (x.card ? { uid: ++uid, kind, ...x } : { uid: ++uid, kind, card: x })),
     hand: [],
     discard: [],
   });
-  const h = opt.hero;
+  const makeHero = (h, who) => initUnit({
+    id: h.id, name: h.name, maxHp: h.hp, hp: h.hp, atk: h.atk || 0, def: h.def || 0,
+    sanity: rules.sanityMax, will: 0, willCap: 0, willNext: 0, soul: 0, statuses: {},
+    panic: false, dazed: false, panicTurn: false, ultimate: h.ultimate || null, ultReady: false, soulHitMult: h.soulHitMult || 1,
+    sanityRes: h.sanityRes || 0, soulMult: h.soulMult || 1, passives: h.passives || [], down: false,
+  }, who);
+  // a party (opt.party): up to three fighters on the field, one shared skill pile whose cards
+  // remember their owner, one shared will pool; b.hero is whoever is acting right now
+  const party = opt.party ? opt.party.map((h, i) => makeHero(h, `h${i}`)) : null;
+  const skillCards = party ? opt.party.flatMap((h, i) => h.skillDeck.map((card) => ({ card, owner: i }))) : opt.skillDeck;
   const b = {
     rules, rnd, turn: 0, phase: 'player', noDeath: !!opt.noDeath,
-    hero: {
-      id: h.id, name: h.name, maxHp: h.hp, hp: h.hp, atk: h.atk || 0, def: h.def || 0,
-      sanity: rules.sanityMax, will: 0, willCap: 0, willNext: 0, soul: 0, statuses: {},
-      panic: false, dazed: false, panicTurn: false, ultimate: h.ultimate || null, ultReady: false, soulHitMult: h.soulHitMult || 1,
-      sanityRes: h.sanityRes || 0, soulMult: h.soulMult || 1, passives: h.passives || [],
-    },
-    piles: { skill: pile(opt.skillDeck, 'skill'), scroll: pile(opt.scrollDeck, 'scroll') },
+    hero: party ? party[0] : makeHero(opt.hero, 'hero'),
+    party, lead: 0,
+    piles: { skill: pile(skillCards, 'skill'), scroll: pile(opt.scrollDeck, 'scroll') },
     enemies: opt.enemies.map((e, key) => newEnemy(rules, e, key)),
-    allies: [], turrets: [], allyUid: 0, allyCursor: 0,
+    allies: [], turrets: [], allyUid: 0, allyCursor: 0, groupMods: {},
     scrollsThisTurn: 0, scrollsTotal: 0, cardsPlayed: 0, kills: 0, enemyCursor: 0,
     events: [],
   };
-  initUnit(b.hero, 'hero');
   b.actor = b.hero;
   for (let i = 0; i < rules.startHandSkill; i++) drawCard(b, 'skill');
   for (let i = 0; i < rules.startHandScroll; i++) drawCard(b, 'scroll');
   b.enemies.forEach((e) => { pickIntent(b, e); openEnemy(b, e); });
+  pickGroupIntents(b);
   firePassive(b, 'battleStart');
   startTurn(b, true);
   return b;
 }
 
-function emit(b, ev) { b.events.push(ev); }
+/** Records an event; `hw` names the fighter acting (or being acted on) at that moment. */
+function emit(b, ev) { if (b.hero) ev.hw = b.hero.who; b.events.push(ev); }
+
+/** The party's living fighters (or the lone hero). */
+export function aliveHeroes(b) { return b.party ? b.party.filter((m) => !m.down) : [b.hero]; }
+
+/**
+ * Makes a party member the acting fighter. Will is one pool for the whole party, so it moves
+ * with the turn.
+ */
+export function setHero(b, m) {
+  const h = b.hero;
+  if (!m || m === h) return;
+  m.will = h.will; m.willCap = h.willCap; m.willNext = h.willNext;
+  b.hero = m;
+  if (b.actor === h) b.actor = m;
+}
+
+/** Picks who the player leads with (the 혼향 orb and the default actor). */
+export function setLead(b, i) {
+  if (!b.party || !b.party[i] || b.party[i].down) return false;
+  b.lead = i;
+  if (b.phase === 'player') setHero(b, b.party[i]);
+  return true;
+}
 
 /** A fresh enemy unit. Human enemies (def.human) have sanity; Fomor do not. */
 function newEnemy(rules, def, key) {
@@ -156,7 +185,7 @@ function debuffKinds(unit) { return debuffCount(unit); }
 
 /** Damage dealt multiplier from buffs, debuffs and (hero) the dazed state. */
 export function atkMult(b, unit) {
-  let m = 1 + unitMods(unit).atk;
+  let m = 1 + unitMods(unit).atk + groupMod(b, unit, 'atk');
   if (unit === b.hero && unit.dazed) m += b.rules.dazedAtk;
   return Math.max(0, m);
 }
@@ -243,10 +272,31 @@ function hurtHero(b, amount, { pierce = false, direct = false } = {}) {
   }
   h.hp -= v;
   if (b.noDeath && h.hp < 1) h.hp = 1;
-  emit(b, { type: 'dmg', target: 'hero', v, blocked });
+  emit(b, { type: 'dmg', target: h.who, v, blocked });
   if (!direct) addSoul(b, b.rules.soulPerHit * h.soulHitMult);
-  if (h.hp <= 0) { h.hp = 0; b.phase = 'lost'; emit(b, { type: 'lost' }); }
+  if (h.hp <= 0) {
+    h.hp = 0;
+    const rest = b.party ? aliveHeroes(b).filter((m) => m !== h) : [];
+    if (!rest.length) { if (b.party) h.down = true; b.phase = 'lost'; emit(b, { type: 'lost' }); return v; }
+    heroDown(b, h, rest);
+  }
   return v;
+}
+
+/** A party member falls: their cards leave the piles and the next living member takes over. */
+function heroDown(b, h, rest) {
+  h.down = true;
+  h.ultReady = false; h.soul = 0;
+  const idx = b.party.indexOf(h);
+  const p = b.piles.skill;
+  const mine = (c) => c.owner === idx;
+  p.discard.push(...p.hand.filter(mine), ...p.draw.filter(mine));
+  p.hand = p.hand.filter((c) => !mine(c));
+  p.draw = p.draw.filter((c) => !mine(c));
+  emit(b, { type: 'heroDown', target: h.who, name: h.name });
+  const next = rest.find((m) => b.party.indexOf(m) === b.lead) || rest[0];
+  if (b.lead === idx) b.lead = b.party.indexOf(next);
+  setHero(b, next);
 }
 
 /** Damage to an enemy, with guard and death. */
@@ -293,9 +343,33 @@ function killEnemy(b, e) {
   e.dead = true;
   b.kills += 1;
   emit(b, { type: 'kill', target: e.key, name: e.name });
+  if (e.group && e.onBreak) breakPart(b, e);
   gainSanity(b, b.rules.killSanity);
   if (aliveEnemies(b).length) firePassive(b, 'kill');
   if (!aliveEnemies(b).length && b.phase !== 'lost') { b.phase = 'won'; emit(b, { type: 'won' }); }
+}
+
+/**
+ * A boss part is destroyed (def.group + def.onBreak): its skills leave the boss's pool (a
+ * dead part is never picked), and onBreak may lower the whole boss's hit chance (hit) and
+ * damage (atk), or cut every other living part's HP by a share of its maximum (cut).
+ */
+function breakPart(b, e) {
+  const o = e.onBreak;
+  const m = b.groupMods[e.group] || (b.groupMods[e.group] = { hit: 0, atk: 0 });
+  if (o.hit) m.hit += o.hit;
+  if (o.atk) m.atk += o.atk;
+  emit(b, { type: 'partBreak', target: e.key, name: e.name, text: o.label || '' });
+  if (o.cut) {
+    for (const x of aliveEnemies(b).filter((x) => x.group === e.group)) {
+      hurtEnemy(b, x, Math.floor(x.maxHp * o.cut), { direct: true });
+    }
+  }
+}
+
+/** The boss-wide penalty a part's group carries: 'hit' or 'atk'. */
+export function groupMod(b, unit, k) {
+  return unit.group && b.groupMods[unit.group] ? b.groupMods[unit.group][k] || 0 : 0;
 }
 
 function condition(b, cond, target) {
@@ -366,7 +440,7 @@ function applyEffect(b, e, targetKey, ctx) {
       break;
     }
     case 'status':
-      if (e.target === 'self') addStatus(b, h, e.s, e.v, 'hero');
+      if (e.target === 'self') addStatus(b, h, e.s, e.v, h.who);
       else if (e.target === 'all') aliveEnemies(b).forEach((t) => addStatus(b, t, e.s, e.v, t.key));
       else if (e.target === 'random') {
         const alive = aliveEnemies(b);
@@ -476,9 +550,19 @@ export function cardCost(b, card) {
 
 /** True when the hero may play this hand card now. */
 export function canPlay(b, kind, index) {
-  if (b.phase !== 'player' || b.hero.panicTurn) return false;
+  if (b.phase !== 'player') return false;
   const c = b.piles[kind].hand[index];
-  return !!c && cardCost(b, c.card) <= b.hero.will && !(summons(c.card) && fieldFull(b));
+  if (!c) return false;
+  const who = cardOwner(b, c);
+  if (!who || who.down || who.panicTurn) return false;
+  return cardCost(b, c.card) <= b.hero.will && !(summons(c.card) && fieldFull(b));
+}
+
+/** The fighter who plays a hand card: its owner in a party, the lead for scrolls. */
+export function cardOwner(b, c) {
+  if (!b.party) return b.hero;
+  if (c && c.owner != null) return b.party[c.owner];
+  return b.party[b.lead] && !b.party[b.lead].down ? b.party[b.lead] : aliveHeroes(b)[0];
 }
 
 /** True when a card needs one enemy picked (a single-target hit or debuff). */
@@ -489,7 +573,7 @@ export function needsTarget(card) {
 function resolveCard(b, card, targetKey, kind) {
   emit(b, { type: 'play', kind, name: card.name, target: targetKey });
   // a stunned hero's next card is spent for nothing
-  if (useStack(b.hero, 'stun')) { emit(b, { type: 'miss', target: 'hero', reason: 'stun' }); return; }
+  if (useStack(b.hero, 'stun')) { emit(b, { type: 'miss', target: b.hero.who, reason: 'stun' }); return; }
   for (const e of card.effects) applyEffect(b, e, targetKey, { cardName: card.name });
 }
 
@@ -504,6 +588,7 @@ export function playCard(b, kind, index, targetKey) {
   if (!canPlay(b, kind, index)) return false;
   const h = b.hero;
   const p = b.piles[kind];
+  setHero(b, cardOwner(b, p.hand[index]));
   const [c] = p.hand.splice(index, 1);
   const cost = cardCost(b, c.card);
   h.will -= cost;
@@ -518,7 +603,8 @@ export function playCard(b, kind, index, targetKey) {
 }
 
 /** Plays the 혼향 ultimate once the gauge is full. Costs no will. */
-export function playUltimate(b, targetKey) {
+export function playUltimate(b, targetKey, member) {
+  if (b.party && member != null && b.party[member] && !b.party[member].down) setHero(b, b.party[member]);
   const h = b.hero;
   if (b.phase !== 'player' || h.panicTurn || !h.ultReady || !h.ultimate) return false;
   h.ultReady = false;
@@ -533,17 +619,37 @@ export function playUltimate(b, targetKey) {
  * @param {boolean} [first] the opening turn (the opening hand replaces the draw)
  */
 export function startTurn(b, first = false) {
-  const h = b.hero;
   const r = b.rules;
+  // the party's lead acts first; the turn-start rules run for every living member
+  if (b.party) setHero(b, b.party[b.lead] && !b.party[b.lead].down ? b.party[b.lead] : aliveHeroes(b)[0]);
+  const lead = b.hero;
   b.turn += 1;
   b.phase = 'player';
-  b.actor = h;
+  b.actor = lead;
   b.scrollsThisTurn = 0;
-  delete h.statuses.guard;
-  h.willCap = Math.min(r.willMax, r.willStart + (b.turn - 1) * r.willGrowth);
-  h.will = h.willCap + h.willNext;
-  h.willNext = 0;
+  lead.willCap = Math.min(r.willMax, r.willStart + (b.turn - 1) * r.willGrowth);
+  lead.will = lead.willCap + lead.willNext;
+  lead.willNext = 0;
   emit(b, { type: 'turn', turn: b.turn });
+  for (const m of aliveHeroes(b)) {
+    setHero(b, m);
+    b.actor = m;
+    heroTurnStart(b);
+    if (b.phase === 'lost') return;
+  }
+  setHero(b, aliveHeroes(b).includes(lead) ? lead : aliveHeroes(b)[0]);
+  b.actor = b.hero;
+  if (!first) {
+    for (let i = 0; i < r.drawPerTurnSkill; i++) drawCard(b, 'skill');
+    for (let i = 0; i < r.drawPerTurnScroll; i++) drawCard(b, 'scroll');
+  }
+}
+
+/** One fighter's turn start: guard drops, erosion, sanity states, synergies. */
+function heroTurnStart(b) {
+  const h = b.hero;
+  const r = b.rules;
+  delete h.statuses.guard;
   if (stacks(h, 'erosion')) {
     h.baseMax = Math.max(1, h.baseMax - stacks(h, 'erosion') * r.erosionHp);
     recalcMax(h);
@@ -557,11 +663,6 @@ export function startTurn(b, first = false) {
   }
   if (b.phase === 'lost') return;
   firePassive(b, 'turnStart');
-  if (b.phase === 'lost') return;
-  if (!first) {
-    for (let i = 0; i < r.drawPerTurnSkill; i++) drawCard(b, 'skill');
-    for (let i = 0; i < r.drawPerTurnScroll; i++) drawCard(b, 'scroll');
-  }
   h.panicTurn = h.panic;
 }
 
@@ -611,22 +712,55 @@ export function stepAlly(b) {
 
 /** The hero's end-of-turn bits once everyone on their side has acted. */
 function finishHeroTurn(b) {
-  const h = b.hero;
-  tickUnit(b, h);
-  h.dazed = false;
-  if (h.panicTurn) {
-    h.panic = false;
-    h.panicTurn = false;
-    gainSanity(b, Math.max(0, b.rules.panicRecoverTo - h.sanity));
-    emit(b, { type: 'panicEnd' });
+  const lead = b.hero;
+  for (const h of aliveHeroes(b)) {
+    setHero(b, h);
+    tickUnit(b, h);
+    h.dazed = false;
+    if (h.panicTurn) {
+      h.panic = false;
+      h.panicTurn = false;
+      gainSanity(b, Math.max(0, b.rules.panicRecoverTo - h.sanity));
+      emit(b, { type: 'panicEnd' });
+    }
   }
+  setHero(b, aliveHeroes(b).includes(lead) ? lead : aliveHeroes(b)[0]);
   b.phase = 'enemy';
   b.enemyCursor = 0;
   return true;
 }
 
 function pickIntent(b, e) {
+  if (e.group) return; // a boss part's actions come from pickGroupIntents
   e.intent = e.pattern[e.step % e.pattern.length];
+}
+
+/**
+ * A many-part boss picks its actions for the round: `picks` (def.picks, default 2) different
+ * skills drawn at random from its living parts' patterns. A part may get two, one or none.
+ */
+function pickGroupIntents(b) {
+  const groups = new Map();
+  for (const e of aliveEnemies(b)) if (e.group) (groups.get(e.group) || groups.set(e.group, []).get(e.group)).push(e);
+  for (const parts of groups.values()) {
+    const pool = parts.flatMap((e) => e.pattern.map((a) => ({ e, a })));
+    parts.forEach((e) => { e.intents = []; e.intent = null; });
+    const n = Math.min(pool.length, parts[0].picks || 2);
+    for (let i = 0; i < n; i++) {
+      const [x] = pool.splice(Math.floor(b.rnd() * pool.length), 1);
+      x.e.intents.push(x.a);
+      if (!x.e.intent) x.e.intent = x.a;
+    }
+  }
+}
+
+/** True when an enemy takes a step this enemy phase. */
+function actsNow(e) { return !e.dead && (!e.group || (e.intents && e.intents.length > 0)); }
+
+/** The party member an enemy action goes to: a random living one (the lone hero otherwise). */
+function pickHeroTarget(b) {
+  const alive = aliveHeroes(b);
+  return alive.length > 1 ? alive[Math.floor(b.rnd() * alive.length)] : alive[0];
 }
 
 /** The damage an enemy action deals to the hero per hit, before 방어 and the hit roll. */
@@ -645,7 +779,6 @@ function enemyAllyTarget(b) {
 }
 
 function enemyAct(b, e) {
-  const a = e.intent;
   e.step += 1;
   if (useStack(e, 'stun')) { emit(b, { type: 'miss', target: e.key, reason: 'stun' }); return; }
   if (e.broken === 1) { e.broken = 2; emit(b, { type: 'miss', target: e.key, reason: 'mind' }); return; }
@@ -654,20 +787,39 @@ function enemyAct(b, e) {
     e.sanity = e.sanityMax;
     emit(b, { type: 'mindRestore', target: e.key });
   }
+  const list = e.group ? e.intents || [] : [e.intent];
+  for (const a of list) {
+    if (b.phase !== 'enemy' || e.dead) return;
+    if (b.party && a.all) {
+      // a sweep: the whole action lands on every living member in turn
+      emit(b, { type: 'act', target: e.key, name: a.name, at: 'party' });
+      for (const m of aliveHeroes(b)) { if (b.phase !== 'enemy') return; setHero(b, m); enemyAction(b, e, a, true); }
+    } else {
+      if (b.party) setHero(b, pickHeroTarget(b));
+      enemyAction(b, e, a);
+    }
+  }
+}
+
+/** One enemy action against the hero (b.hero) or, for attacks, maybe a companion. */
+function enemyAction(b, e, a, quiet = false) {
+  if (a.healAll) for (const x of aliveEnemies(b).filter((x) => x.group === e.group)) healUnit(b, x, a.healAll);
   // an attack can go to a companion instead: always to one that taunts, else by chance;
   // the companion takes the whole action, so its sanity loss and debuffs miss the hero
-  const ally = a.dmg ? enemyAllyTarget(b) : null;
-  emit(b, { type: 'act', target: e.key, name: a.name, at: ally ? allyKey(ally) : 'hero' });
+  const ally = a.dmg && !quiet ? enemyAllyTarget(b) : null;
+  const h = b.hero;
+  if (!quiet) emit(b, { type: 'act', target: e.key, name: a.name, at: ally ? allyKey(ally) : h.who });
   if (a.dmg) {
-    const p = hitChance(b, e);
+    const p = Math.max(b.rules.minHit, hitChance(b, e) + groupMod(b, e, 'hit'));
     for (let i = 0; i < (a.hits || 1) && b.phase === 'enemy'; i++) {
       if (ally && ally.hp <= 0) break;
-      if (p < 1 && b.rnd() >= p) { emit(b, { type: 'miss', target: ally ? allyKey(ally) : 'hero', reason: 'miss' }); continue; }
+      if (h.down) break;
+      if (p < 1 && b.rnd() >= p) { emit(b, { type: 'miss', target: ally ? allyKey(ally) : h.who, reason: 'miss' }); continue; }
       if (ally) hurtAlly(b, ally, (a.dmg || 0) * atkMult(b, e));
       else hurtHero(b, enemyHitDamage(b, e, a));
     }
   }
-  if (b.phase !== 'enemy') return;
+  if (b.phase !== 'enemy' || h.down) return;
   if (ally) {
     if (a.guard) addStatus(b, e, 'guard', a.guard, e.key);
     if (a.heal) healUnit(b, e, a.heal);
@@ -679,7 +831,7 @@ function enemyAct(b, e) {
   if (a.heal) healUnit(b, e, a.heal);
   for (const s of [].concat(a.status || [])) {
     if (s.target === 'self') addStatus(b, e, s.s, s.v, e.key);
-    else addStatus(b, b.hero, s.s, s.v, 'hero');
+    else addStatus(b, b.hero, s.s, s.v, b.hero.who);
   }
 }
 
@@ -689,7 +841,10 @@ function enemyAct(b, e) {
  */
 export function stepEnemy(b) {
   if (b.phase !== 'enemy') return false;
-  while (b.enemyCursor < b.enemies.length && b.enemies[b.enemyCursor].dead) b.enemyCursor++;
+  while (b.enemyCursor < b.enemies.length && !actsNow(b.enemies[b.enemyCursor])) {
+    const idle = b.enemies[b.enemyCursor++];
+    if (!idle.dead) { delete idle.statuses.guard; tickUnit(b, idle); } // a part sitting this round out still counts its turn
+  }
   if (b.enemyCursor >= b.enemies.length) { endRound(b); return false; }
   const e = b.enemies[b.enemyCursor++];
   b.actor = e;
@@ -702,8 +857,11 @@ export function stepEnemy(b) {
   if (!e.dead) tickUnit(b, e);
   b.actor = null;
   if (b.phase !== 'enemy') return false;
-  const more = b.enemies.slice(b.enemyCursor).some((x) => !x.dead);
-  if (!more) { endRound(b); return false; }
+  const more = b.enemies.slice(b.enemyCursor).some(actsNow);
+  if (!more) {
+    for (const idle of b.enemies.slice(b.enemyCursor)) if (!idle.dead) { delete idle.statuses.guard; tickUnit(b, idle); }
+    endRound(b); return false;
+  }
   return true;
 }
 
@@ -716,6 +874,7 @@ export function runEnemyPhase(b) {
 /** End of the round: enemies pick their next action, the hero's turn starts. */
 export function endRound(b) {
   aliveEnemies(b).forEach((e) => pickIntent(b, e));
+  pickGroupIntents(b);
   b.allies.forEach((a) => { a.taunt = false; });
   startTurn(b);
 }

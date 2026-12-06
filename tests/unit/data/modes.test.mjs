@@ -72,10 +72,10 @@ test('five dungeons, a boss every fifth round worth more XP', () => {
   }
 });
 
-test('seven bosses in order, 헹기스트 last with only Hard and Sin', () => {
-  assert.deepEqual(RAID_BOSSES.map((b) => b.name), ['애델프리드', '이켈', '위하', '체르디치', '엘라', '슬레드', '헹기스트']);
-  const h = RAID_BOSSES[6];
-  assert.deepEqual(bossDiffs(h), ['hard', 'sin']);
+test('eight bosses in order; 헹기스트 and 트리스탄의 독룡 have only Hard and Sin', () => {
+  assert.deepEqual(RAID_BOSSES.map((b) => b.name), ['애델프리드', '이켈', '위하', '체르디치', '엘라', '슬레드', '헹기스트', '트리스탄의 독룡']);
+  assert.deepEqual(bossDiffs(RAID_BOSSES[6]), ['hard', 'sin']);
+  assert.deepEqual(bossDiffs(RAID_BOSSES[7]), ['hard', 'sin']);
   for (const b of RAID_BOSSES.slice(0, 6)) assert.deepEqual(bossDiffs(b), DIFF_ORDER);
 });
 
@@ -100,7 +100,7 @@ test('level gates decide who may enter', () => {
 });
 
 test('Easy and Medium have no second phase; Hard and Sin do, Sin the toughest', () => {
-  for (const b of RAID_BOSSES) {
+  for (const b of RAID_BOSSES.filter((x) => !x.parts)) {
     const ds = bossDiffs(b);
     for (const d of ds) {
       const [e] = raidEnemies(b, d);

@@ -21,18 +21,23 @@ import { W, H } from '../engine/screen.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
 import { describeEffects, statusGlossary } from '../data/describe.js';
 import { CATEGORY } from '../data/scrolls.js';
-import { ENCOUNTERS, ENEMIES, buildEncounter, buildBattleOptions, scrollDeckFor, STARTER_SCROLLS, fighterFor, scaledEnemy } from '../data/encounters.js';
+import { ENCOUNTERS, ENEMIES, buildEncounter, buildBattleOptions, buildPartyOptions, scrollDeckFor, STARTER_SCROLLS, fighterFor, scaledEnemy } from '../data/encounters.js';
+import { drawDragon, DRAGON_PARTS, DRAGON_W } from '../art/dragon.js';
 import { getDungeon, getBoss, roundEnemies, raidEnemies, isBossRound, exploreXp, EXPLORE, raidReward, roundCost, spendStamina, DIFFS } from '../data/modes.js';
 import { createBattleFx, STATUS_FX } from '../battle/fx.js';
 import { battleTrack, BOSS_MUSIC } from '../engine/music.js';
 import { activeDeck } from '../data/collection.js';
 import { getCharacter } from '../data/characters.js';
-import { fighterForStage, fighterProfile, awardBattle, addXp, ensureGrowth } from '../data/progression.js';
+import { fighterForStage, fighterProfile, awardBattle, addXp, ensureGrowth, raidParty } from '../data/progression.js';
 import { CARD_W, CARD_H, KIND_COLOR, ICONS, drawIcon, paintCardFace, cardHint } from '../ui/card-face.js';
 import {
   createBattle, playCard, playUltimate, endTurn, stepEnemy, canPlay, cardCost, needsTarget,
   aliveEnemies, isShaken, enemyHitDamage, addEnemy, stepAlly, nextAllySkill, allyKey, fieldFull, summons,
+  aliveHeroes, setLead,
 } from '../battle/engine.js';
+
+/** True for an event target that is one of the player's fighters ('hero', or 'h0'..'h2' in a party). */
+const isHeroKey = (k) => k === 'hero' || (typeof k === 'string' && /^h\d$/.test(k));
 
 /** Fighters are drawn at one art pixel per logical pixel, the same scale as the effects. */
 const SCALE = 1;
@@ -41,6 +46,8 @@ let HERO_X = 160;
 const ENEMY_GAP = 76;
 const ENEMY_OFFSETS = { 1: [0], 2: [-0.5, 0.5], 3: [-1, 0, 1], 4: [-1.5, -0.5, 0.5, 1.5] };
 let ENEMY_CX = 448;
+/** Space between party members (a party fight: three fighters stand in a row). */
+let PARTY_DX = 58;
 const ENEMY_STEP_DELAY = 0.7;
 /** Enemy intents stay hidden: design/game-brief.md, Out of scope ("적 행동 예고 · 넣지 않음"). */
 const SHOW_INTENT = false;
@@ -53,6 +60,7 @@ const COACH = { x: 150, y: 24, w: 340 };
 /** Places everything that hangs off the screen edges for the current width. */
 function layoutStage() {
   HERO_X = Math.round(W * 0.25);
+  PARTY_DX = Math.min(58, Math.round(W * 0.09));
   ENEMY_CX = Math.round(W * 0.7);
   FAN.cx = Math.round(W / 2) + 2;
   FAN.span = Math.min(W - 240, 460);
@@ -175,12 +183,12 @@ export function battleScene(game) {
      *   a story battle by stageId; 탐색 by mode 'explore' + dungeonId (+ round); 단속 by mode
      *   'raid' + bossId + diff; resume returns from the menu's 설정 to the same fight
      */
-    enter({ stageId, resumeAt = 0, bg, heroId, mode, dungeonId, round = 1, bossId, diff, resume }) {
+    enter({ stageId, resumeAt = 0, bg, heroId, mode, dungeonId, round = 1, bossId, diff, resume, party }) {
       if (resume && this.b) { this.menu = false; this.playMusic(); this.buildButtons(); return; }
       this.menu = false;
       this.mode = null;
       if (mode === 'explore' && getDungeon(dungeonId)) this.mode = { kind: 'explore', dungeon: getDungeon(dungeonId), round, xp: 0, echo: 0, best: 0 };
-      if (mode === 'raid' && getBoss(bossId) && DIFFS[diff]) this.mode = { kind: 'raid', boss: getBoss(bossId), diff };
+      if (mode === 'raid' && getBoss(bossId) && DIFFS[diff]) this.mode = { kind: 'raid', boss: getBoss(bossId), diff, party: party || null };
       if (this.mode) {
         const m = this.mode;
         this.stageId = null;
@@ -232,9 +240,17 @@ export function battleScene(game) {
       layoutStage();
       const m = this.mode;
       ensureGrowth(game.save);
-      const heroId = this.heroId || (m ? game.save.fighter : fighterForStage(game.save, this.stageId)) || this.enc.hero;
+      // a many-part boss takes a party of up to three
+      const partyIds = m && m.kind === 'raid' && m.boss.parts ? (m.party && m.party.length ? m.party : raidParty(game.save, m.boss.party)) : null;
+      const heroId = partyIds ? partyIds[0] : this.heroId || (m ? game.save.fighter : fighterForStage(game.save, this.stageId)) || this.enc.hero;
       const profile = getCharacter(heroId) ? fighterProfile(game.save, heroId) : null;
-      const opt = m
+      const opt = partyIds
+        ? buildPartyOptions({
+          party: partyIds, profiles: Object.fromEntries(partyIds.map((id) => [id, fighterProfile(game.save, id)])),
+          scrolls: scrollDeckFor({ scrolls: STARTER_SCROLLS }, activeDeck(game.save)),
+          enemies: raidEnemies(m.boss, m.diff), seed: 900 + m.boss.id.length * 7, rules: m.boss.rules,
+        })
+        : m
         ? buildBattleOptions({
           hero: heroId, profile, scrolls: scrollDeckFor({ scrolls: STARTER_SCROLLS }, activeDeck(game.save)),
           enemies: m.kind === 'explore' ? roundEnemies(m.dungeon, m.round) : raidEnemies(m.boss, m.diff),
@@ -243,12 +259,14 @@ export function battleScene(game) {
         : buildEncounter(this.stageId, { heroId, deck: activeDeck(game.save), profile });
       this.b = createBattle(opt);
       this.fighter = fighterFor(heroId);
+      this.fighters = partyIds ? partyIds.map((id) => fighterFor(id)) : null;
       this.fighterId = heroId;
       this.award = null;
       this.fx.clear();
       Object.assign(this, {
         sel: null, hover: null, target: aliveEnemies(this.b)[0].key, floaters: [], shake: 0, shakeAmp: 0,
-        enemyTimer: 0, coach: null, seen: new Set(), queue: [], anim: { hero: { hit: 0, flash: 0, atk: -1 } },
+        enemyTimer: 0, coach: null, seen: new Set(), queue: [],
+        anim: Object.fromEntries((this.b.party ? this.b.party.map((x) => x.who) : ['hero']).map((k) => [k, { hit: 0, flash: 0, atk: -1 }])),
         allyTimer: 0, allyWindup: false, enemyWindup: false, holdDrain: 0, pendingUlt: false, allyObjs: new Map(), ghosts: [],
         joined: new Set(), banner: { text: `${this.b.turn}턴`, t: 1.2 }, lastPhase: 'player',
         arrivals: new Map(), known: new Set(), flying: [], drawDelay: 0, playedUlt: false, t: 0, wonT: 0, returning: false,
@@ -261,11 +279,22 @@ export function battleScene(game) {
     },
 
     layoutEnemies() {
+      // a many-part boss fills the right of the screen; its parts sit where the art puts them
+      this.dragonX = W - DRAGON_W;
+      for (const e of this.b.enemies) {
+        if (!e.group) continue;
+        const p = DRAGON_PARTS[e.part];
+        e.x = this.dragonX + p.x; e.y = FLOOR_Y + p.y;
+        e.silhouette = { ...e.silhouette, height: p.h, hw: p.hw };
+        if (this.anim[e.key] == null) this.anim[e.key] = { hit: 0, act: 0, fade: 1, flash: 0, atk: -1, join: 0 };
+      }
+      if (this.b.enemies.every((e) => e.group)) return;
       const xs = ENEMY_OFFSETS[Math.min(4, this.b.enemies.length)];
       // a boss (wide silhouette) holds the middle; the rest stand to either side of it
-      const big = this.b.enemies.find((e) => (e.silhouette.hw || 0) > 40);
+      const big = this.b.enemies.find((e) => !e.group && (e.silhouette.hw || 0) > 40);
       let side = 0;
       this.b.enemies.forEach((e, k) => {
+        if (e.group) return;
         if (big) {
           if (e === big) e.x = ENEMY_CX;
           else { const n = side++; e.x = Math.round(ENEMY_CX + (n % 2 ? 1 : -1) * (1.3 + Math.floor(n / 2) * 0.9) * ENEMY_GAP); }
@@ -373,19 +402,26 @@ export function battleScene(game) {
 
     // ---------- where things are ----------
 
-    heroFoot() { return { x: HERO_X, y: FLOOR_Y, h: (this.fighter.silhouette || DEFAULT_SIL).height * SCALE }; },
+    /** The fighter's look for a hero key ('hero' or a party member's 'h0'..'h2'). */
+    fighterOf(who) { return this.fighters && isHeroKey(who) && who !== 'hero' ? this.fighters[+who.slice(1)] : this.fighter; },
 
-    /** Where a companion in a field slot stands. */
-    allyX(slot) { return HERO_X + (slot === 0 ? ALLY_DX : -ALLY_DX); },
+    /** Where a fighter stands: the lone hero at HERO_X; a party in a row, member 0 in front. */
+    heroX(who) { return this.b.party && who && who !== 'hero' ? HERO_X + (1 - +who.slice(1)) * PARTY_DX : HERO_X; },
+
+    /** A fighter's feet and height (default: whoever is acting now). */
+    heroFoot(who = this.b.hero.who) { return { x: this.heroX(who), y: FLOOR_Y, h: (this.fighterOf(who).silhouette || DEFAULT_SIL).height * SCALE }; },
+
+    /** Where a companion in a field slot stands (beyond the party's row in a party fight). */
+    allyX(slot) { const d = this.b && this.b.party ? PARTY_DX * 2 : ALLY_DX; return HERO_X + (slot === 0 ? d : -d); },
 
     unitPos(target) {
-      if (target === 'hero') return this.heroFoot();
+      if (isHeroKey(target)) return this.heroFoot(target);
       if (typeof target === 'string' && target[0] === 'a') {
         const a = this.allyObjs.get(target);
         return a ? { x: this.allyX(a.slot), y: FLOOR_Y, h: a.silhouette.height * SCALE } : null;
       }
       const e = this.b.enemies[target];
-      return e ? { x: e.x, y: FLOOR_Y, h: e.silhouette.height * SCALE } : null;
+      return e ? { x: e.x, y: e.group ? e.y : FLOOR_Y, h: e.silhouette.height * SCALE } : null;
     },
 
     /** The cards in the fan, in draw order, with their resting place. */
@@ -393,7 +429,10 @@ export function battleScene(game) {
       const b = this.b;
       const items = [];
       for (const kind of ['skill', 'scroll']) b.piles[kind].hand.forEach((it, i) => items.push({ kind, index: i, card: it.card, uid: it.uid }));
-      if (b.hero.ultReady && b.phase === 'player') items.push({ kind: 'ult', index: 0, card: b.hero.ultimate, uid: 'ult' });
+      if (b.phase === 'player') {
+        if (b.party) b.party.forEach((m, i) => { if (!m.down && m.ultReady) items.push({ kind: 'ult', index: i, card: m.ultimate, uid: `ult${i}` }); });
+        else if (b.hero.ultReady) items.push({ kind: 'ult', index: 0, card: b.hero.ultimate, uid: 'ult' });
+      }
       const n = items.length;
       if (!n) return [];
       const gaps = items.reduce((g, it, k) => g + (k && it.kind !== items[k - 1].kind ? FAN.groupGap : 0), 0);
@@ -445,7 +484,7 @@ export function battleScene(game) {
         switch (ev.type) {
           case 'dmg': {
             if (!pos) break;
-            const heroHit = ev.target === 'hero';
+            const heroHit = isHeroKey(ev.target);
             const allyHit = typeof ev.target === 'string' && ev.target[0] === 'a';
             this.float(head, ev.v ? `-${ev.v}` : (ev.blocked ? '막음' : '0'), heroHit || allyHit ? PAL.bloodHi : PAL.ink, ev.v >= 14);
             if (ev.blocked && ev.v) this.float({ x: head.x, y: head.y + 14 }, `방어 ${ev.blocked}`, '#6fa8d6');
@@ -454,7 +493,8 @@ export function battleScene(game) {
             const kind = this.playedUlt || ev.v >= 14 ? 'crit' : ev.v >= 7 ? 'hit' : 'spark';
             this.fx.spawn(kind, pos.x, pos.y, { height: pos.h, flip });
             if (heroHit) {
-              this.anim.hero.hit = 0.32; this.anim.hero.flash = 0.2;
+              const ha = this.anim[ev.target];
+              if (ha) { ha.hit = 0.32; ha.flash = 0.2; }
               sfx('hurt'); this.kick(0.25, 3);
             } else if (allyHit) {
               const a = this.anim[ev.target];
@@ -472,7 +512,7 @@ export function battleScene(game) {
             if (pos) { this.float(head, `+${ev.v}`, '#7fd68a'); this.fx.spawn('heal', pos.x, pos.y, { height: pos.h }); sfx('heal'); }
             break;
           case 'sanity': {
-            const hp = this.heroFoot();
+            const hp = this.heroFoot(ev.hw);
             this.float({ x: hp.x + 34, y: hp.y - hp.h + 10 }, `정신력 ${ev.v > 0 ? '+' : ''}${ev.v}`, ev.v > 0 ? '#b6a6e6' : '#9a6ad6');
             if (ev.v < 0) { sfx('sanity'); this.fx.spawn('fear', hp.x, hp.y, { height: hp.h }); if (b.hero.sanity < 85) this.tip('sanity'); }
             break;
@@ -483,7 +523,7 @@ export function battleScene(game) {
             const buff = st && st.kind === 'buff';
             this.float({ x: head.x, y: head.y - 14 }, `${st ? st.name : ev.s} ${ev.v > 0 ? '+' : ''}${ev.v}`, buff ? '#8ac6e6' : '#e6a06a');
             if (ev.v > 0 && STATUS_FX[ev.s]) {
-              this.fx.spawn(STATUS_FX[ev.s], pos.x, pos.y, { height: pos.h, flip: ev.target !== 'hero' });
+              this.fx.spawn(STATUS_FX[ev.s], pos.x, pos.y, { height: pos.h, flip: !isHeroKey(ev.target) });
               sfx(ev.s === 'guard' ? 'block' : buff ? 'buff' : 'debuff');
             }
             break;
@@ -493,7 +533,7 @@ export function battleScene(game) {
             if (!pos) break;
             const nm = STATUSES[ev.s === 'fear5' ? 'fear' : ev.s];
             this.float({ x: head.x, y: head.y - 28 }, `발현 · ${nm ? nm.name : ev.s}${ev.s === 'fear5' ? ' 5' : ''}`, '#d68af0', true);
-            this.fx.spawn('bleed', pos.x, pos.y, { height: pos.h, flip: ev.target !== 'hero' });
+            this.fx.spawn('bleed', pos.x, pos.y, { height: pos.h, flip: !isHeroKey(ev.target) });
             sfx('debuff', { pitch: 0.7 }); this.kick(0.3, 3);
             break;
           }
@@ -504,7 +544,7 @@ export function battleScene(game) {
           case 'mind': if (head) this.float({ x: head.x + 26, y: head.y + 10 }, `정신력 ${ev.v}`, '#9a6ad6'); break;
           case 'mindBreak': if (head) { this.float({ x: head.x, y: head.y - 28 }, '넋이 나갔다', '#d68af0', true); sfx('sanity'); } break;
           case 'mindRestore': if (head) this.float({ x: head.x, y: head.y - 14 }, '정신 차림', '#b6a6e6'); break;
-          case 'dazed': { const hp = this.heroFoot(); this.float({ x: hp.x, y: hp.y - hp.h - 34 }, '멍함 · 공격력 −30%', '#9a6ad6'); break; }
+          case 'dazed': { const hp = this.heroFoot(ev.hw); this.float({ x: hp.x, y: hp.y - hp.h - 34 }, '멍함 · 공격력 −30%', '#9a6ad6'); break; }
           case 'act': { const a = this.anim[ev.target]; if (a && a.atk < 0) a.act = 0.38; break; }
           case 'phase': {
             // the boss rises again: new look, summons step in beside it
@@ -525,12 +565,12 @@ export function battleScene(game) {
             if (pos) this.fx.spawn('kill', pos.x, pos.y, { height: pos.h });
             sfx('kill'); this.tip('kill');
             break;
-          case 'panic': { const hp = this.heroFoot(); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '공황', PAL.bloodHi); sfx('debuff'); break; }
-          case 'cleanse': { const hp = this.heroFoot(); this.fx.spawn('buff', hp.x, hp.y, { height: hp.h }); break; }
+          case 'panic': { const hp = this.heroFoot(ev.hw); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '공황', PAL.bloodHi); sfx('debuff'); break; }
+          case 'cleanse': { const hp = this.heroFoot(ev.hw); this.fx.spawn('buff', hp.x, hp.y, { height: hp.h }); break; }
           case 'burn': this.director.notify(`손패가 가득 차서 「${ev.name}」이(가) 불탔어요`); break;
           case 'emptyDeck': this.director.notify(`${ev.kind === 'skill' ? '스킬' : '스크롤'} 덱이 비었어요 · 정신력 −${BATTLE_RULES.emptyDeckSanityLoss}`); break;
-          case 'ultReady': { const hp = this.heroFoot(); this.tip('ult'); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '혼향 가득', PAL.amberHi); sfx('buff', { pitch: 0.8 }); break; }
-          case 'turret': case 'turretAct': { const hp = this.heroFoot(); this.float({ x: hp.x + 56, y: hp.y - hp.h + 20 }, ev.name, '#8ac6e6'); break; }
+          case 'ultReady': { const hp = this.heroFoot(ev.hw); this.tip('ult'); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '혼향 가득', PAL.amberHi); sfx('buff', { pitch: 0.8 }); break; }
+          case 'turret': case 'turretAct': { const hp = this.heroFoot(ev.hw); this.float({ x: hp.x + 56, y: hp.y - hp.h + 20 }, ev.name, '#8ac6e6'); break; }
           case 'ally': {
             const a = b.allies.find((x) => allyKey(x) === ev.target);
             if (a) this.allyObjs.set(ev.target, a);
@@ -553,6 +593,16 @@ export function battleScene(game) {
             if (ev.type === 'allyDown') sfx('kill', { pitch: 1.2 });
             break;
           }
+          case 'heroDown':
+            if (head) this.float({ x: head.x, y: head.y - 10 }, `${ev.name} 쓰러짐`, PAL.bloodHi, true);
+            if (pos) this.fx.spawn('kill', pos.x, pos.y, { height: pos.h });
+            sfx('kill', { pitch: 0.8 }); this.kick(0.4, 4);
+            break;
+          case 'partBreak':
+            if (head) this.float({ x: head.x, y: head.y - 24 }, ev.text || `${ev.name} 파괴`, PAL.amberHi, true);
+            this.banner = { text: ev.text || `${ev.name} 파괴`, t: 1.6 };
+            sfx('ult', { pitch: 0.7 }); this.kick(0.6, 6);
+            break;
           case 'turn': this.banner = { text: `${ev.turn}턴`, t: 1.1 }; sfx('turn'); break;
           case 'won': sfx('win'); this.giveAward(); break;
           case 'lost': sfx('lose'); break;
@@ -585,7 +635,7 @@ export function battleScene(game) {
       }
       if (this.endBtn) this.endBtn.disabled = b.phase !== 'player';
       if (b.phase === 'player') {
-        const anyPlayable = ['skill', 'scroll'].some((k) => b.piles[k].hand.some((_, i) => canPlay(b, k, i))) || b.hero.ultReady;
+        const anyPlayable = ['skill', 'scroll'].some((k) => b.piles[k].hand.some((_, i) => canPlay(b, k, i))) || aliveHeroes(b).some((x) => x.ultReady);
         if (!anyPlayable && b.cardsPlayed > 0) this.tip('noWill');
       }
     },
@@ -613,7 +663,7 @@ export function battleScene(game) {
       const b = this.b;
       if (b.phase !== 'player') return;
       if (kind !== 'ult' && !b.piles[kind].hand[index]) return;
-      if (kind === 'ult' && !b.hero.ultReady) return;
+      if (kind === 'ult' && !this.ultHero(index).ultReady) return;
       const same = this.sel && this.sel.kind === kind && this.sel.index === index;
       if (!same) {
         this.sel = { kind, index };
@@ -627,11 +677,11 @@ export function battleScene(game) {
     play(kind, index, targetKey) {
       const b = this.b;
       const slot = this.handSlots().find((s) => s.kind === kind && s.index === index);
-      const c = kind === 'ult' ? { card: b.hero.ultimate } : b.piles[kind].hand[index];
+      const c = kind === 'ult' ? { card: this.ultHero(index).ultimate } : b.piles[kind].hand[index];
       if (!c) return;
       const from = slot ? this.placed(slot) : { x: FAN.cx, y: FAN.y, rot: 0, s: 1 };
       this.playedUlt = kind === 'ult';
-      const ok = kind === 'ult' ? playUltimate(b, targetKey) : playCard(b, kind, index, targetKey);
+      const ok = kind === 'ult' ? playUltimate(b, targetKey, b.party ? index : undefined) : playCard(b, kind, index, targetKey);
       if (!ok) {
         this.playedUlt = false;
         sfx('back');
@@ -646,7 +696,7 @@ export function battleScene(game) {
         to: tgt ? { x: tgt.x, y: tgt.y - tgt.h / 2 } : { x: from.x, y: from.y - 90 }, t: 0 });
       this.sel = null;
       this.hover = null;
-      if (attack) this.startAttack('hero');
+      if (attack) this.startAttack(b.hero.who);
       if (kind === 'ult') {
         const hp = this.heroFoot();
         this.fx.spawn('ult', hp.x, hp.y, { height: hp.h });
@@ -658,6 +708,9 @@ export function battleScene(game) {
       if (attack) { this.holdDrain = HIT_DELAY; this.pendingUlt = kind === 'ult'; } else this.afterAction();
       this.playedUlt = false;
     },
+
+    /** Whose 혼향 ultimate an 'ult' hand slot is: a party member by index, else the hero. */
+    ultHero(index) { return this.b.party ? this.b.party[index] || this.b.hero : this.b.hero; },
 
     /** Starts a fighter's 9-frame attack (hero, enemy key or companion key). */
     startAttack(key) {
@@ -673,7 +726,9 @@ export function battleScene(game) {
       const b = this.b;
       for (let k = b.enemyCursor; k < b.enemies.length; k++) {
         const e = b.enemies[k];
-        if (!e.dead) return { e, strikes: !!(e.intent && e.intent.dmg) && !e.statuses.stun && e.broken !== 1 };
+        if (e.dead || (e.group && !(e.intents && e.intents.length))) continue;
+        const acts = e.group ? e.intents : [e.intent];
+        return { e, strikes: acts.some((a) => a && a.dmg) && !e.statuses.stun && e.broken !== 1 };
       }
       return null;
     },
@@ -857,12 +912,13 @@ export function battleScene(game) {
 
     drawTopBar(ctx) {
       const h = this.b.hero;
+      const f = this.fighterOf(h.who);
       ctx.fillStyle = 'rgba(5,5,7,0.86)';
       ctx.fillRect(0, 0, W, 20);
       ctx.fillStyle = '#2a2228'; ctx.fillRect(0, 20, W, 1);
-      text(ctx, h.name, 8, 4, { size: 12, bold: true, color: this.fighter.color || PAL.ink });
+      text(ctx, h.name, 8, 4, { size: 12, bold: true, color: f.color || PAL.ink });
       const nw = measure(ctx, h.name, 12, true);
-      text(ctx, this.fighter.title || '', 14 + nw, 6, { size: 10, color: PAL.inkFaint, shadow: false });
+      text(ctx, this.b.party ? '파티 대표' : f.title || '', 14 + nw, 6, { size: 10, color: PAL.inkFaint, shadow: false });
       const hx = 196;
       drawIcon(ctx, ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], hx, 7, 1, PAL.bloodHi);
       text(ctx, `${h.hp}/${h.maxHp}`, hx + 11, 4, { size: 12, color: PAL.bloodHi });
@@ -881,18 +937,35 @@ export function battleScene(game) {
 
     drawHero(ctx, t) {
       const b = this.b;
-      const a = this.anim.hero;
-      const rec = this.fighter.silhouette || DEFAULT_SIL;
+      // a party draws back to front: the last member furthest back
+      const list = b.party ? b.party.slice().reverse() : [b.hero];
+      for (const h of list) this.drawOneHero(ctx, t, h);
+    },
+
+    drawOneHero(ctx, t, h) {
+      const b = this.b;
+      const who = h.who;
+      const a = this.anim[who] || { hit: 0, flash: 0, atk: -1 };
+      const f = this.fighterOf(who);
+      const rec = f.silhouette || DEFAULT_SIL;
+      const hx = this.heroX(who);
+      if (h.down) {
+        ctx.save(); ctx.globalAlpha *= 0.45;
+        drawSilhouette(ctx, rec, '#3a3036', hx, FLOOR_Y + 2, SCALE, { lying: true });
+        ctx.restore();
+        return;
+      }
       const frame = this.attackFrame(a);
       const lunge = frame != null ? attackLunge(rec, frame) * SCALE : 0;
       const knock = a.hit > 0 ? -Math.round((a.hit / 0.32) * 4) * SCALE : 0;
-      const shakeP = b.hero.panic ? Math.round(Math.sin(t * 40)) * SCALE : 0;
-      const x = HERO_X + lunge + knock + shakeP;
+      const shakeP = h.panic ? Math.round(Math.sin(t * 40)) * SCALE : 0;
+      const x = hx + lunge + knock + shakeP;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.fillRect(x - 30, FLOOR_Y - 2, 60, 3); ctx.fillRect(x - 22, FLOOR_Y - 3, 44, 5);
-      const rim = a.flash > 0 ? '#ffffff' : b.hero.panic ? '#9a6ad6' : (this.fighter.color || PAL.amber);
+      const rim = a.flash > 0 ? '#ffffff' : h.panic ? '#9a6ad6' : (f.color || PAL.amber);
       const won = b.phase === 'won' ? -SCALE : 0;
-      drawSilhouette(ctx, rec, rim, x, FLOOR_Y + 4 - (frame != null ? 0 : this.bob(t, 0)) + won, SCALE, { frame });
+      const phase = b.party ? b.party.indexOf(h) * 0.5 : 0;
+      drawSilhouette(ctx, rec, rim, x, FLOOR_Y + 4 - (frame != null ? 0 : this.bob(t, phase)) + won, SCALE, { frame });
       if (a.flash > 0) { ctx.fillStyle = `rgba(200,30,30,${(a.flash * 1.5).toFixed(2)})`; ctx.fillRect(x - 24, FLOOR_Y - rec.height * SCALE - 4, 48, rec.height * SCALE + 4); }
     },
 
@@ -949,11 +1022,31 @@ export function battleScene(game) {
       }
     },
 
+    /** The many-part boss: one drawing, each part flashing, flinching and lunging on its own. */
+    drawDragonBoss(ctx, t) {
+      const b = this.b;
+      const parts = b.enemies.filter((e) => e.group);
+      if (!parts.length) return;
+      const broken = {}; const flash = {}; const nudge = {};
+      for (const e of parts) {
+        const a = this.anim[e.key] || {};
+        const frame = this.attackFrame(a);
+        broken[e.part] = e.dead;
+        flash[e.part] = a.flash || 0;
+        const lunge = frame != null ? -Math.round(Math.sin((frame / (ATTACK_FRAMES - 1)) * Math.PI) * 14) : a.act > 0 ? -Math.round(Math.sin((1 - a.act / 0.38) * Math.PI) * 8) : 0;
+        nudge[e.part] = lunge + (a.hit > 0 ? Math.round((a.hit / 0.32) * 4) : 0);
+      }
+      drawDragon(ctx, this.dragonX, FLOOR_Y + 4, { t, broken, flash, nudge });
+      const tgt = parts.find((e) => e.key === this.target && !e.dead);
+      if (tgt && b.phase === 'player' && aliveEnemies(b).length > 1) this.drawReticle(ctx, tgt.x, tgt, t, tgt.y);
+    },
+
     drawEnemies(ctx, t) {
       const b = this.b;
+      this.drawDragonBoss(ctx, t);
       for (const e of b.enemies) {
         const a = this.anim[e.key];
-        if (!a || a.fade <= 0) continue;
+        if (e.group || !a || a.fade <= 0) continue;
         const targeted = e.key === this.target && !e.dead && b.phase === 'player' && aliveEnemies(b).length > 1;
         const frame = this.attackFrame(a);
         const lunge = frame != null ? -attackLunge(e.silhouette, frame) * SCALE
@@ -974,9 +1067,10 @@ export function battleScene(game) {
       }
     },
 
-    drawReticle(ctx, x, e, t) {
-      const top = FLOOR_Y - e.silhouette.height * SCALE - 8;
-      const l = x - 34; const r = x + 34; const bt = FLOOR_Y + 2;
+    drawReticle(ctx, x, e, t, floor = FLOOR_Y) {
+      const top = floor - e.silhouette.height * SCALE - 8;
+      const half = e.group ? e.silhouette.hw : 34;
+      const l = x - half; const r = x + half; const bt = floor + 2;
       const o = Math.floor(t * 3) % 2;
       ctx.fillStyle = PAL.amber;
       for (const [px, py, dx, dy] of [[l, top, 1, 1], [r, top, -1, 1], [l, bt, 1, -1], [r, bt, -1, -1]]) {
@@ -988,20 +1082,23 @@ export function battleScene(game) {
     /** HP under every fighter's feet; the hero's sanity just below it. */
     drawUnitBars(ctx) {
       const b = this.b;
-      const h = b.hero;
       const r = b.rules;
-      const hx = HERO_X - 40;
-      if (h.statuses.guard) this.guardBadge(ctx, hx - 16, FLOOR_Y + 5, h.statuses.guard);
-      bar(ctx, hx, FLOOR_Y + 8, 80, 6, h.hp / h.maxHp, PAL.bloodHi);
-      text(ctx, `${h.hp}/${h.maxHp}`, HERO_X, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
-      bar(ctx, hx, FLOOR_Y + 18, 80, 3, h.sanity / r.sanityMax, h.sanity < r.sanityShaken ? '#9a6ad6' : '#b6a6e6');
-      const mood = h.panic ? ' 공황' : isShaken(b) ? ' 동요' : h.sanity <= r.sanityDazed ? ' 멍함' : '';
-      const sanLabel = `정신력 ${h.sanity}${mood}`;
-      text(ctx, sanLabel, hx, FLOOR_Y + 23, { size: 10, color: mood ? '#b68ae6' : PAL.inkDim });
       this.chipZones = [];
-      const hp = this.heroFoot();
-      const hz = statusChips(ctx, h, HERO_X, hp.y - hp.h - 8, 170, 'center');
-      if (hz) this.chipZones.push({ ...hz, unit: h });
+      if (b.party) this.drawPartyBars(ctx);
+      else {
+        const h = b.hero;
+        const hx = HERO_X - 40;
+        if (h.statuses.guard) this.guardBadge(ctx, hx - 16, FLOOR_Y + 5, h.statuses.guard);
+        bar(ctx, hx, FLOOR_Y + 8, 80, 6, h.hp / h.maxHp, PAL.bloodHi);
+        text(ctx, `${h.hp}/${h.maxHp}`, HERO_X, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
+        bar(ctx, hx, FLOOR_Y + 18, 80, 3, h.sanity / r.sanityMax, h.sanity < r.sanityShaken ? '#9a6ad6' : '#b6a6e6');
+        const mood = h.panic ? ' 공황' : isShaken(b) ? ' 동요' : h.sanity <= r.sanityDazed ? ' 멍함' : '';
+        const sanLabel = `정신력 ${h.sanity}${mood}`;
+        text(ctx, sanLabel, hx, FLOOR_Y + 23, { size: 10, color: mood ? '#b68ae6' : PAL.inkDim });
+        const hp = this.heroFoot();
+        const hz = statusChips(ctx, h, HERO_X, hp.y - hp.h - 8, 170, 'center');
+        if (hz) this.chipZones.push({ ...hz, unit: h });
+      }
       for (const al of b.allies) {
         const an = this.anim[allyKey(al)];
         if (an && an.summon != null && an.summon < SUMMON.dash) continue;
@@ -1020,15 +1117,41 @@ export function battleScene(game) {
         const a = this.anim[e.key];
         if (e.dead || !a || a.join > 0.2) continue;
         const bw = 56;
-        if (e.statuses.guard) this.guardBadge(ctx, e.x - bw / 2 - 16, FLOOR_Y + 5, e.statuses.guard);
-        bar(ctx, e.x - bw / 2, FLOOR_Y + 8, bw, 6, e.hp / e.maxHp, PAL.bloodHi);
-        text(ctx, `${e.hp}/${e.maxHp}`, e.x, FLOOR_Y + 6, { size: 10, align: 'center', color: PAL.ink });
+        const fy = e.group ? e.y : FLOOR_Y;
+        if (e.statuses.guard) this.guardBadge(ctx, e.x - bw / 2 - 16, fy + 5, e.statuses.guard);
+        bar(ctx, e.x - bw / 2, fy + 8, bw, 6, e.hp / e.maxHp, PAL.bloodHi);
+        text(ctx, `${e.hp}/${e.maxHp}`, e.x, fy + 6, { size: 10, align: 'center', color: PAL.ink });
         const targeted = e.key === this.target && b.phase === 'player';
-        if (e.sanity != null) bar(ctx, e.x - bw / 2, FLOOR_Y + 15, bw, 2, e.sanity / e.sanityMax, e.broken ? '#d68af0' : '#9a7ad0');
-        text(ctx, e.name, e.x, FLOOR_Y + 19, { size: 10, align: 'center', color: targeted ? PAL.amberHi : PAL.inkDim });
-        const ez = statusChips(ctx, e, e.x, FLOOR_Y - e.silhouette.height * SCALE - 8, 110, 'center');
+        if (e.sanity != null) bar(ctx, e.x - bw / 2, fy + 15, bw, 2, e.sanity / e.sanityMax, e.broken ? '#d68af0' : '#9a7ad0');
+        text(ctx, e.name, e.x, fy + 19, { size: 10, align: 'center', color: targeted ? PAL.amberHi : PAL.inkDim });
+        // a boss part up in the air keeps its chips under its name (the top bar is above it)
+        const below = e.group && fy < FLOOR_Y - 20;
+        const ez = statusChips(ctx, e, e.x, below ? fy + 30 + 32 : fy - e.silhouette.height * SCALE - 8, 110, 'center');
         if (ez) this.chipZones.push({ ...ez, unit: e });
-        if (SHOW_INTENT) text(ctx, intentLabel(b, e), e.x, FLOOR_Y - e.silhouette.height * SCALE - 18, { size: 10, align: 'center' });
+        if (SHOW_INTENT) text(ctx, intentLabel(b, e), e.x, fy - e.silhouette.height * SCALE - 18, { size: 10, align: 'center' });
+      }
+    },
+
+    /** A party's bars: HP and sanity under each member, a marker under whoever acts now. */
+    drawPartyBars(ctx) {
+      const b = this.b;
+      const r = b.rules;
+      const bw = Math.min(50, PARTY_DX - 6);
+      for (const h of b.party) {
+        const x = this.heroX(h.who);
+        const f = this.fighterOf(h.who);
+        if (h.down) { text(ctx, `${h.name} · 쓰러짐`, x, FLOOR_Y + 8, { size: 10, align: 'center', color: PAL.inkFaint }); continue; }
+        const acting = h === b.hero && b.phase === 'player';
+        if (acting) { ctx.fillStyle = PAL.amber; ctx.fillRect(x - 4, FLOOR_Y + 30, 8, 2); }
+        if (h.statuses.guard) this.guardBadge(ctx, x - bw / 2 - 14, FLOOR_Y + 4, h.statuses.guard);
+        bar(ctx, x - bw / 2, FLOOR_Y + 8, bw, 5, h.hp / h.maxHp, PAL.bloodHi);
+        text(ctx, String(h.hp), x, FLOOR_Y + 5, { size: 10, align: 'center', color: PAL.ink });
+        bar(ctx, x - bw / 2, FLOOR_Y + 16, bw, 2, h.sanity / r.sanityMax, h.sanity < r.sanityShaken ? '#9a6ad6' : '#b6a6e6');
+        text(ctx, h.panic ? `${h.name} 공황` : h.name, x, FLOOR_Y + 19, { size: 10, align: 'center', color: h.panic ? '#b68ae6' : acting ? PAL.amberHi : f.color || PAL.inkDim });
+        if (h.ultReady) text(ctx, '혼향', x + bw / 2 + 2, FLOOR_Y + 8, { size: 10, color: PAL.bloodHi });
+        const hp = this.heroFoot(h.who);
+        const hz = statusChips(ctx, h, x, hp.y - hp.h - 8 - (b.party.indexOf(h) % 2) * 16, PARTY_DX * 2 - 8, 'center');
+        if (hz) this.chipZones.push({ ...hz, unit: h });
       }
     },
 
@@ -1133,6 +1256,18 @@ export function battleScene(game) {
           ctx.restore();
         }
         this.drawFace(ctx, this.face(s.card, s.kind, playable), x, y, rot, sc);
+        if (b.party && s.kind === 'skill') {
+          // whose card it is: a strip in the owner's colour, and the name when raised
+          const it = b.piles.skill.hand[s.index];
+          const f = it && this.fighters[it.owner];
+          if (f) {
+            ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+            ctx.fillStyle = '#000'; ctx.fillRect(-CARD_W * sc / 2, -CARD_H * sc / 2 - 4, CARD_W * sc, 4);
+            ctx.fillStyle = f.color || PAL.amber; ctx.fillRect(-CARD_W * sc / 2 + 1, -CARD_H * sc / 2 - 3, CARD_W * sc - 2, 2);
+            ctx.restore();
+            if (at.up) text(ctx, f.name, x, y - (CARD_H * sc) / 2 - 16, { size: 10, bold: true, align: 'center', color: f.color || PAL.ink });
+          }
+        }
         if (at.sel) {
           const w = CARD_W * sc; const h = CARD_H * sc;
           ctx.strokeStyle = PAL.lamp; ctx.lineWidth = 1;
@@ -1166,14 +1301,14 @@ export function battleScene(game) {
       const x = Math.round(W / 2 - w / 2);
       const y = Math.max(24, 250 - h);
       panel(ctx, x, y, w, h, { fill: 'rgba(14,12,18,0.96)', border: '#5a5058' });
-      text(ctx, u.who === 'hero' ? this.b.hero.name : u.name, x + 10, y + 8, { size: 12, bold: true, color: PAL.ink });
+      text(ctx, u.name, x + 10, y + 8, { size: 12, bold: true, color: PAL.ink });
       lines.forEach((ln, k) => text(ctx, ln, x + 10, y + 26 + k * 12, { size: 10, color: PAL.inkDim, shadow: false }));
     },
 
     drawDetail(ctx) {
       const b = this.b;
       const kind = this.sel.kind;
-      const c = kind === 'ult' ? b.hero.ultimate : (b.piles[kind].hand[this.sel.index] || {}).card;
+      const c = kind === 'ult' ? this.ultHero(this.sel.index).ultimate : (b.piles[kind].hand[this.sel.index] || {}).card;
       if (!c) return;
       const slot = this.handSlots().find((s) => s.kind === kind && s.index === this.sel.index);
       const w = 220;
@@ -1277,8 +1412,20 @@ export function battleScene(game) {
       if (b.phase !== 'player') return;
       const card = this.cardAt(p);
       if (card) { this.selectCard(card.kind, card.index); return; }
-      for (const e of aliveEnemies(b)) {
-        if (Math.abs(p.x - e.x) < (e.silhouette.hw || 32) && p.y > FLOOR_Y - e.silhouette.height * SCALE - 10 && p.y < FLOOR_Y + 40) {
+      if (b.party) {
+        for (const h of b.party) {
+          const f = this.heroFoot(h.who);
+          if (!h.down && Math.abs(p.x - f.x) < PARTY_DX / 2 && p.y > f.y - f.h - 6 && p.y < f.y + 30) {
+            if (setLead(b, b.party.indexOf(h))) { sfx('select'); this.sel = null; }
+            return;
+          }
+        }
+      }
+      // many-part boss parts first (they overlap the dragon's body), smallest box first
+      const order = aliveEnemies(b).slice().sort((x, y) => (x.group ? x.silhouette.hw : 99) - (y.group ? y.silhouette.hw : 99));
+      for (const e of order) {
+        const fy = e.group ? e.y : FLOOR_Y;
+        if (Math.abs(p.x - e.x) < (e.silhouette.hw || 32) && p.y > fy - e.silhouette.height * SCALE - 10 && p.y < fy + (e.group ? 24 : 40)) {
           this.target = e.key;
           if (this.sel) this.play(this.sel.kind, this.sel.index, e.key);
           return;
@@ -1295,7 +1442,7 @@ export function battleScene(game) {
       if (this.menu) return;
       if (b.phase !== 'player') return;
       if (e.key === 'e' || e.key === 'E') this.pressEnd();
-      else if (e.key === 'u' || e.key === 'U') this.selectCard('ult', 0);
+      else if (e.key === 'u' || e.key === 'U') this.selectCard('ult', b.party ? b.party.indexOf(b.hero) : 0);
       else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         if (this.coach) this.nextTip();
