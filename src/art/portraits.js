@@ -60,6 +60,13 @@ export const PORTRAITS = {
     tags: { 미소: 'smile', 밝음: 'laugh', 웃음: 'laugh', '작게 웃음': 'smile', 멋쩍음: 'awkward', 헛기침: 'awkward', 진지: 'serious', 당황: 'surprised', 불안: 'surprised', 시무룩: 'troubled', 고민: 'troubled', 걱정: 'troubled', 힘없음: 'troubled' },
     battle: { idle: 'serious', attack: 'serious', hurt: 'surprised', shaken: 'troubled', win: 'smile', ult: 'laugh' },
   },
+  urban: {
+    name: '어반',
+    expressions: ['frown', 'neutral', 'weary'],
+    base: 'neutral',
+    tags: { 진지: 'neutral', 놀람: 'neutral', 당황: 'frown', 분노: 'frown', 짜증: 'frown', 피곤: 'weary', 한숨: 'weary', 시무룩: 'weary' },
+    battle: { idle: 'neutral', attack: 'frown', hurt: 'weary', shaken: 'weary', win: 'neutral', ult: 'frown' },
+  },
   najo: {
     name: '나 조원',
     expressions: ['grin', 'smirk', 'annoyed', 'laugh', 'glare', 'worried'],

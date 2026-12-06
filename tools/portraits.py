@@ -4,7 +4,7 @@ Each sheet is a grid of busts on a transparent background (row-major order). Eve
 expression of one character is cut with the same box (the union of all cells), so
 swapping expressions in game never moves the bust. Busts are scaled to one height.
 
-Usage: python3 tools/portraits.py <folder with the sheets>
+Usage: python3 tools/portraits.py <folder with the sheets> [id ...]  (ids: only those sheets)
 Writes assets/portraits/<id>/<expression>.webp and prints the frame sizes.
 """
 import sys
@@ -27,11 +27,14 @@ SHEETS = {
     'gawain': ('8f33d53a-image.png', 3, 2, ['smile', 'laugh', 'serious', 'prayer', 'troubled', 'confident']),
     'gareth': ('c347ea01-image.png', 3, 2, ['grin', 'excited', 'surprised', 'laugh', 'chatter', 'pout']),
     'mordred': ('c6917274-image.png', 3, 2, ['neutral', 'sidelong', 'surprised', 'flustered', 'gloomy', 'smile']),
+    'urban': ('578f427e-image.png', 3, 1, ['frown', 'neutral', 'weary']),
 }
 
 
-def main(src: Path, out: Path) -> None:
+def main(src: Path, out: Path, only=None) -> None:
     for cid, (fname, cols, rows, names) in SHEETS.items():
+        if only and cid not in only:
+            continue
         sheet = Image.open(src / fname).convert('RGBA')
         w, h = sheet.size
         cw, ch = w // cols, h // rows
@@ -53,4 +56,4 @@ def main(src: Path, out: Path) -> None:
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]), Path('assets/portraits'))
+    main(Path(sys.argv[1]), Path('assets/portraits'), set(sys.argv[2:]))
