@@ -1,11 +1,11 @@
 // Which scroll cards the player owns, and what makes a legal scroll deck.
-// Owned = the starter 15 + the cards each cleared stage hands out. A deck is exactly 15 owned
+// Owned = the starter cards + the cards each cleared stage hands out. A deck is exactly 20 owned
 // scroll ids with at most 2 copies of any one card. Values are provisional.
 import { SCROLLS } from './scrolls.js';
 import { STARTER_SCROLLS } from './encounters.js';
 
 /** Deck size and per-card copy limit. */
-export const DECK_RULES = { size: 15, maxCopies: 2 };
+export const DECK_RULES = { size: 20, maxCopies: 2 };
 
 const byName = (names) => names.map((n) => {
   const c = SCROLLS.find((s) => s.name === n);
@@ -97,6 +97,21 @@ export function validateDeck(deck, owned) {
 
 /** The deck the player fights with: their saved deck if it is still legal, else the starter. */
 export function activeDeck(save) {
-  const d = save && save.deck;
-  return d && validateDeck(d, ownedScrolls(save)).ok ? d.slice() : STARTER_SCROLLS.slice();
+  const owned = ownedScrolls(save);
+  let d = save && save.deck;
+  // a deck saved when decks were 15 keeps its cards and is topped up from the starter, then owned cards
+  if (Array.isArray(d) && d.length < DECK_RULES.size) d = topUp(d, owned);
+  return d && validateDeck(d, owned).ok ? d.slice() : STARTER_SCROLLS.slice();
+}
+
+/** Fills a short deck to DECK_RULES.size with starter cards, then any owned card, within the copy limit. */
+export function topUp(deck, owned) {
+  const out = deck.slice();
+  const n = countCopies(out);
+  for (const id of [...STARTER_SCROLLS, ...owned, ...owned]) {
+    if (out.length >= DECK_RULES.size) break;
+    if (!owned.includes(id) || (n[id] || 0) >= DECK_RULES.maxCopies) continue;
+    out.push(id); n[id] = (n[id] || 0) + 1;
+  }
+  return out;
 }

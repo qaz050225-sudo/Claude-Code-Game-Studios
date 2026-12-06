@@ -25,8 +25,8 @@ test('every character has five skills and an ultimate', () => {
   }
 });
 
-test('a skill deck is fifteen cards', () => {
-  for (const c of CHARACTERS) assert.equal(buildSkillDeck(c).length, 15);
+test('a skill deck is twenty cards (5 skills × 4)', () => {
+  for (const c of CHARACTERS) assert.equal(buildSkillDeck(c).length, 20);
 });
 
 test('there are one hundred scroll cards including fifteen companions', () => {
@@ -75,7 +75,7 @@ test('combination A (머리 윗옷 반지 바지 신발) changes two skills and 
   assert.deepEqual(b.combos, ['A']);
   assert.ok(b.passives.length > 0);
   const deck = buildSkillDeck(CHARACTERS[0], b.skillOverrides);
-  assert.equal(deck.filter((k) => k.name === '단속봉 연타').length, 3);
+  assert.equal(deck.filter((k) => k.name === '단속봉 연타').length, 4);
   assert.equal(deck.filter((k) => k.name === '단속봉 타격').length, 0);
 });
 

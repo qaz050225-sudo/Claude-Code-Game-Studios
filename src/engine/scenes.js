@@ -146,13 +146,15 @@ export function createDirector(screen, sound) {
     const p = screen.toLogical(e);
     if (held && d.current === held.scene && held.scene.drag) held.scene.drag(p, p.x - held.x, p.y - held.y);
     if (held) { held.x = p.x; held.y = p.y; }
-    d.pointer = p;
+    // only a mouse hovers: a finger's last spot would keep a card lifted and steal the next tap
+    d.pointer = e.pointerType === 'mouse' ? p : null;
     if (d.modal) { for (const b of d.modal.buttons) b.hover = b.hit(p); return; }
     for (const b of (d.current && d.current.buttons) || []) b.hover = b.hit(p);
   });
   screen.canvas.addEventListener('pointerdown', (e) => {
     if (busy() || !d.current) return;
     const p = screen.toLogical(e);
+    if (e.pointerType !== 'mouse') d.pointer = null;
     if (d.modal) {
       const mb = d.modal.buttons.find((b) => b.hit(p));
       if (mb) { if (sound) sound.play('select'); mb.onClick(); }

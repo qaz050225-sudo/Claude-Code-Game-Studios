@@ -376,7 +376,7 @@ export const RAID_BOSSES = [
     gates: { hard: 18, sin: 20 }, cost: { hard: 45, sin: 50 },
     // three fighters go in together; companions stay at two; a bigger opening hand and 의지 2
     party: 3,
-    rules: { startHandSkill: 4, startHandScroll: 4, willStart: 2 },
+    rules: { startHandSkill: 4, startHandScroll: 4, willStart: 2, endlessDraw: true },
     color: '#6fae5a',
     /**
      * One boss in three parts, each with its own HP (head > gem > claw) and two skills. Each

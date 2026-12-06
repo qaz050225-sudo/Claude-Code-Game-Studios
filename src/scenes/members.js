@@ -124,7 +124,7 @@ export function membersScene(game) {
       const ult = i === pr.skills.length;
       const card = skills[i];
       const base = ult ? null : c.skills[i];
-      const note = ult ? c.soul.desc : card !== base ? (card.id.endsWith('_s') ? '세트로 바뀜' : '레벨로 강화됨') : '덱에 3장';
+      const note = ult ? c.soul.desc : card !== base ? (card.id.endsWith('_s') ? '세트로 바뀜' : '레벨로 강화됨') : '덱에 4장';
       drawCardDetail(ctx, { card, kind: ult ? 'ult' : 'skill', owner: ult ? '' : note }, rx, TOP + 16 + skills.length * 22 + 8, rw);
       if (ult && c.soul.desc) {
         const lines = wrap(ctx, c.soul.desc, rw, 10);

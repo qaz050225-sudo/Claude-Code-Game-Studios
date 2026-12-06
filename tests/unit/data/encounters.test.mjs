@@ -12,12 +12,12 @@ test('every stage with a battle has an encounter', () => {
   for (const s of stages.filter((x) => x.hasBattle)) assert.ok(ENCOUNTERS[s.id], s.id);
 });
 
-test('every encounter names enemies that exist and builds a 15 + 15 battle', () => {
+test('every encounter names enemies that exist and builds a 20 + 20 battle', () => {
   for (const [id, enc] of Object.entries(ENCOUNTERS)) {
     for (const e of [...enc.enemies, ...(enc.reinforce || []).map((r) => r.enemy)]) assert.ok(ENEMIES[e], `${id} ${e}`);
     const opt = buildEncounter(id);
-    assert.equal(opt.skillDeck.length, 15, id);
-    assert.equal(opt.scrollDeck.length, 15, id);
+    assert.equal(opt.skillDeck.length, 20, id);
+    assert.equal(opt.scrollDeck.length, 20, id);
   }
 });
 
@@ -43,7 +43,7 @@ test('a guest fighter keeps the scripted tutorial deck', () => {
 });
 
 test('a deck of the wrong size falls back to the encounter deck', () => {
-  assert.equal(scrollDeckFor(ENCOUNTERS['0-4'], ['x']).length, 15);
+  assert.equal(scrollDeckFor(ENCOUNTERS['0-4'], ['x']).length, 20);
 });
 
 test('act 2: 21 stages, every battle line has an encounter, mid-boss at 12 and gatekeeper boss at 20', async () => {

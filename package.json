@@ -8,6 +8,7 @@
     "dev": "node tools/build.mjs --serve",
     "build": "node tools/build.mjs",
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
+    "test:touch": "node tests/integration/battle/touch-hover.mjs",
     "catalog": "node tools/content-catalog.mjs",
     "deploy": "npm run build && npx firebase-tools deploy --only hosting",
     "icons": "node tools/app-icons.mjs",

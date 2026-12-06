@@ -203,6 +203,12 @@ export function takenMult(b, unit) {
  */
 export function drawCard(b, kind) {
   const p = b.piles[kind];
+  // endless decks (the dragon raid): the used cards are shuffled back in, for free
+  if (!p.draw.length && b.rules.endlessDraw && p.discard.length) {
+    p.draw = shuffle(p.discard, b.rnd);
+    p.discard = [];
+    emit(b, { type: 'reshuffle', kind });
+  }
   if (!p.draw.length) {
     loseSanity(b, b.rules.emptyDeckSanityLoss, false);
     emit(b, { type: 'emptyDeck', kind });

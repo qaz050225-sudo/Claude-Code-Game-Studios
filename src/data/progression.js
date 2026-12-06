@@ -191,8 +191,8 @@ export function fighterProfile(save, id) {
 }
 
 /**
- * Who fights a stage's battle: a guest stays a guest; an uncleared stage uses its scripted
- * fighter; a cleared stage can be replayed with the player's chosen fighter.
+ * Who fights a stage's battle: a guest stays a guest; act 0 (the prologue) uses its scripted
+ * fighter until cleared; from act 1 on, and on any cleared stage, the player's chosen fighter.
  */
 export function fighterForStage(save, stageId) {
   const enc = ENCOUNTERS[stageId];
@@ -200,7 +200,8 @@ export function fighterForStage(save, stageId) {
   if (GUESTS[enc.hero]) return enc.hero;
   ensureGrowth(save);
   const cleared = save.progress && save.progress.cleared && save.progress.cleared[stageId];
-  return cleared ? save.fighter : enc.hero;
+  const act = Number(String(stageId).split('-')[0]);
+  return cleared || act >= 1 ? save.fighter : enc.hero;
 }
 
 /** The general gear tier a stage drops: one step every stagesPerTier stages, two per act. */

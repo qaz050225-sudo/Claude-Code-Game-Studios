@@ -196,11 +196,11 @@ export const CHARACTERS = [
  * @returns {object[]} 15 skills
  */
 export function buildSkillDeck(character, overrides = {}) {
-  return character.skills.flatMap((s) => {
-    const skill = overrides[s.id] || s;
-    return [skill, skill, skill];
-  });
+  return character.skills.flatMap((s) => Array(SKILL_COPIES).fill(overrides[s.id] || s));
 }
+
+/** Copies of each of a character's five skills in a skill deck (5 × 4 = 20). */
+export const SKILL_COPIES = 4;
 
 /** Looks a character up by id. */
 export function getCharacter(id) {

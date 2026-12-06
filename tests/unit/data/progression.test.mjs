@@ -105,13 +105,22 @@ test('uncleared stages use the scripted fighter, cleared ones the chosen one, gu
   assert.notEqual(fighterForStage(s, '0-2'), 'merlin');
 });
 
+test('from act 1 on, even an uncleared stage is fought by the chosen fighter (act 0 stays scripted)', () => {
+  const s = fresh();
+  s.roster.merlin = { awaken: 0 };
+  s.fighter = 'merlin';
+  assert.equal(fighterForStage(s, '1-2'), 'merlin');
+  assert.equal(fighterForStage(s, '2-5'), 'merlin');
+  assert.equal(fighterForStage(s, '0-4'), 'protagonist');
+});
+
 test('the encounter uses the profile deck and stats', () => {
   const s = fresh();
   s.account.level = 10;
   const p = fighterProfile(s, 'protagonist');
   const e = buildEncounter('0-3', { heroId: 'protagonist', profile: p });
   assert.equal(e.hero.hp, p.stats.hp);
-  assert.equal(e.skillDeck.length, 15);
+  assert.equal(e.skillDeck.length, 20);
   assert.ok(e.skillDeck.some((c) => c.name.endsWith('+')));
 });
 

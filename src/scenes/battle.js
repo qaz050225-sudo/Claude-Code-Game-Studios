@@ -33,7 +33,7 @@ import { CARD_W, CARD_H, KIND_COLOR, ICONS, drawIcon, paintCardFace, cardHint } 
 import {
   createBattle, playCard, playUltimate, endTurn, stepEnemy, canPlay, cardCost, needsTarget,
   aliveEnemies, isShaken, enemyHitDamage, addEnemy, stepAlly, nextAllySkill, allyKey, fieldFull, summons,
-  aliveHeroes, setLead,
+  aliveHeroes, setLead, cardOwner,
 } from '../battle/engine.js';
 
 /** True for an event target that is one of the player's fighters ('hero', or 'h0'..'h2' in a party). */
@@ -569,6 +569,7 @@ export function battleScene(game) {
           case 'cleanse': { const hp = this.heroFoot(ev.hw); this.fx.spawn('buff', hp.x, hp.y, { height: hp.h }); break; }
           case 'burn': this.director.notify(`손패가 가득 차서 「${ev.name}」이(가) 불탔어요`); break;
           case 'emptyDeck': this.director.notify(`${ev.kind === 'skill' ? '스킬' : '스크롤'} 덱이 비었어요 · 정신력 −${BATTLE_RULES.emptyDeckSanityLoss}`); break;
+          case 'reshuffle': this.director.notify(`쓴 ${ev.kind === 'skill' ? '스킬' : '스크롤'} 카드를 다시 섞어 덱에 넣었어요`); break;
           case 'ultReady': { const hp = this.heroFoot(ev.hw); this.tip('ult'); this.float({ x: hp.x, y: hp.y - hp.h - 20 }, '혼향 가득', PAL.amberHi); sfx('buff', { pitch: 0.8 }); break; }
           case 'turret': case 'turretAct': { const hp = this.heroFoot(ev.hw); this.float({ x: hp.x + 56, y: hp.y - hp.h + 20 }, ev.name, '#8ac6e6'); break; }
           case 'ally': {
@@ -686,7 +687,8 @@ export function battleScene(game) {
         this.playedUlt = false;
         sfx('back');
         const full = kind !== 'ult' && summons(c.card) && fieldFull(b);
-        this.director.notify(b.hero.panicTurn ? '공황 상태라 이번 턴엔 카드를 못 써요'
+        const who = kind === 'ult' ? this.ultHero(index) : cardOwner(b, c);
+        this.director.notify(who && who.panicTurn ? `${b.party ? `${who.name}은(는) ` : ''}공황 상태라 이번 턴엔 카드를 못 써요`
           : full ? `동료는 필드에 ${b.rules.allyMax}명까지만 설 수 있어요` : '의지가 모자라요');
         return;
       }

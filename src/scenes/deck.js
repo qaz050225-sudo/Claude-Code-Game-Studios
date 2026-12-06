@@ -124,7 +124,7 @@ export function deckScene(game) {
       ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
       text(ctx, '덱', X, 20, { size: 16, bold: true, color: PAL.ink });
       const hero = getCharacter(game.save.fighter) || getCharacter('protagonist');
-      text(ctx, `스킬 15장은 ${hero.name} 고정`, W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
+      text(ctx, `스킬 20장은 ${hero.name} 고정`, W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
       const full = this.deck.length === DECK_RULES.size;
       text(ctx, `스크롤 덱 ${this.deck.length}/${DECK_RULES.size}`, X, 56, { size: 12, color: full ? PAL.ink : PAL.amber });
       if (this.dirty()) text(ctx, '저장 안 됨', X + LIST_W, 58, { size: 10, color: PAL.amber, align: 'right' });

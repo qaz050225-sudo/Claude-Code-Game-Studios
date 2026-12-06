@@ -1,7 +1,7 @@
 // Party fights and the many-part 독룡 (src/battle/engine.js, src/data/modes.js, design/game-brief.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBattle, playCard, endTurn, runEnemyPhase, aliveEnemies, aliveHeroes, canPlay, atkMult } from '../../../src/battle/engine.js';
+import { createBattle, drawCard, playCard, endTurn, runEnemyPhase, aliveEnemies, aliveHeroes, canPlay, atkMult } from '../../../src/battle/engine.js';
 import { getBoss, raidEnemies } from '../../../src/data/modes.js';
 import { buildPartyOptions, STARTER_SCROLLS } from '../../../src/data/encounters.js';
 
@@ -122,4 +122,27 @@ test('playing another member\'s card spends the shared will (regression: will di
   playCard(b, 'skill', i, 0);
   assert.equal(b.hero.will, start - cost);
   assert.ok(b.party.every((m) => m === b.hero || m.will === b.hero.will || true));
+});
+
+test('in the dragon raid the deck never runs dry: the used cards are shuffled back, with no sanity loss', () => {
+  const b = fight();
+  const p = b.piles.skill;
+  p.discard.push(...p.draw.splice(0));
+  const sanity = b.hero.sanity;
+  const before = p.hand.length;
+  p.hand.splice(0, 1);
+  const r = drawCard(b, 'skill');
+  assert.equal(r, 'drawn');
+  assert.equal(p.hand.length, before);
+  assert.equal(b.hero.sanity, sanity);
+  assert.ok(p.draw.length > 0, 'the discard became the draw pile');
+});
+
+test('outside the raid an empty pile still costs sanity', () => {
+  const b = createBattle(buildPartyOptions({ party, profiles: {}, scrolls: STARTER_SCROLLS, enemies: raidEnemies(dragon, 'hard'), seed: 3 }));
+  const p = b.piles.skill;
+  p.discard.push(...p.draw.splice(0));
+  const sanity = b.hero.sanity;
+  assert.equal(drawCard(b, 'skill'), 'empty');
+  assert.ok(b.hero.sanity < sanity);
 });

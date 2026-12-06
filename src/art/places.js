@@ -650,6 +650,81 @@ function hq(sc, T, R, o) {
   };
 }
 
+/**
+ * 카얼리온 본부 앞 광장: the foot of the eighty-floor tower. The tower fills the middle and
+ * runs out of the top of the frame (pilasters and window bays climbing past the edge, so it
+ * reads as too tall to see), on a granite podium with wide steps, tall bronze doors and the
+ * gear of Caerleon over them, gear banners, two floodlit braziers, and a plaza of big slabs.
+ * Planes: sky · the city · the tower · the podium · the plaza.
+ */
+function plaza(sc, T, R, o) {
+  const hz = o.horizon;
+  paintSky(sc.plane('sky'), T, R, hz);
+  skyline(sc.plane('far', { par: 0.1, haze: 0.5, ambient: 0.1 }), R, T, hz + 2, 50, 140, 'far', 0.06, 18, 46, 2);
+  skyline(sc.plane('mid', { par: 0.22, haze: 0.25 }), R, T, hz + 2, 60, 120, 'slate', 0.1, 40, 80, 3);
+  const tw = sc.plane('tower', { par: 0.32, haze: 0.04, ambient: 0.1 });
+  const x0 = CX - 236; const x1 = CX + 236;
+  // the shaft: stone, a little lighter at the edges where it turns, off the top of the frame
+  tw.rect(x0, 0, x1 - x0, hz - 40, 'stone', (x) => (x - x0 < 6 || x1 - x < 6 ? 1 : 0));
+  // window bays between pilasters, lit here and there, climbing out of the frame
+  for (let bx = x0 + 14; bx < x1 - 20; bx += 36) {
+    tw.rect(bx + 26, 0, 8, hz - 40, 'stone', 1);
+    for (let wy = hz - 64; wy > -10; wy -= 14) {
+      tw.rect(bx, wy, 22, 9, 'glass', -1);
+      const r = R();
+      if (r < 0.2) tw.emitRect(bx + 1, wy + 1, 20, 7, T.win);
+      else if (r < 0.36) tw.emitRect(bx + 1, wy + 1, 20, 7, T.winDim);
+    }
+  }
+  // a cornice band every few floors, so the eye counts floors upward
+  for (let y = hz - 50; y > 0; y -= 70) tw.rect(x0 - 4, y, x1 - x0 + 8, 4, 'stone', 2);
+  // the podium: granite, darker, with the entrance
+  const pod = sc.plane('podium', { par: 0.42, ambient: 0.08 });
+  pod.rect(x0 - 40, hz - 44, x1 - x0 + 80, 46, 'slate', (x, y) => ((y - hz) % 11 === 0 || (x % 48) === 0 ? -1 : 0));
+  pod.rect(x0 - 44, hz - 48, x1 - x0 + 88, 5, 'stone', 1);
+  // tall bronze doors, a lit seam between the leaves
+  pod.rect(CX - 38, hz - 100, 76, 100, 'stone', 1);
+  pod.rect(CX - 32, hz - 92, 64, 92, 'metal', -1);
+  pod.rect(CX - 1, hz - 90, 2, 90, 'metal', -3);
+  pod.emitRect(CX - 1, hz - 86, 2, 80, T.win);
+  // the gear of Caerleon over the doors
+  pod.ellipse(CX, hz - 116, 14, 14, 'metal', 1);
+  pod.ellipse(CX, hz - 116, 6, 6, 'metal', -2);
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; pod.rect(Math.round(CX + Math.cos(a) * 16) - 3, Math.round(hz - 116 + Math.sin(a) * 16) - 3, 6, 6, 'metal', 1); }
+  // gear banners hanging down the tower on both sides of the doors
+  for (const bx of [CX - 150, CX - 90, CX + 74, CX + 134]) {
+    pod.rect(bx, hz - 220, 16, 150, 'cloth', (x, y) => ((y % 30) < 2 ? -1 : 0));
+    pod.poly([[bx, hz - 70], [bx + 8, hz - 62], [bx + 16, hz - 70]], 'cloth', -1);
+    pod.ellipse(bx + 8, hz - 196, 4, 4, 'metal', 1);
+  }
+  // wide steps down to the plaza
+  const floor = sc.plane('floor', { par: 0.6 });
+  for (let k = 0; k < 4; k++) floor.rect(CX - 120 - k * 18, hz + k * 4, 240 + k * 36, 4, 'stone', k % 2 ? 0 : 1, { floor: true, ny: -1 });
+  // the plaza: big slabs, joints a step down
+  let y = hz + 16; let row = 0;
+  while (y < H) {
+    const h = Math.max(3, Math.round(3 + (y - hz) * 0.07));
+    const sw = Math.round(h * 6);
+    const off = row % 2 ? Math.floor(sw / 2) : 0;
+    for (let x = -off; x < PW; x += sw) {
+      floor.rect(x, y, sw, h, 'slate', -2, { floor: true, ny: -1 });
+      floor.rect(x + 1, y + 1, sw - 2, h - 1, 'slate', R() < 0.2 ? -1 : 0, { floor: true, ny: -1 });
+    }
+    y += h; row++;
+  }
+  // two braziers flanking the steps
+  const near = sc.plane('near', { par: 0.55 });
+  for (const bx of [CX - 196, CX + 196]) {
+    near.rect(bx - 3, hz - 30, 6, 46, 'metal', 0);
+    near.rect(bx - 10, hz - 36, 20, 8, 'metal', 1);
+    near.emitRect(bx - 7, hz - 42, 14, 6, '#ff9a3a');
+    near.emitRect(bx - 4, hz - 46, 8, 4, '#ffd070');
+    for (const id of ['tower', 'podium', 'floor', 'near']) sc.lamp({ x: bx, y: hz - 40, r: 150, power: 0.9, color: '#ff9a40', plane: id, flicker: true, down: 1.4 });
+  }
+  if (o.front) front(sc);
+  return { smoke: 3, smokeY: [30, 110] };
+}
+
 /** Dark posts and chains at the screen edges, the nearest plane (battle and lobby). */
 function front(sc) {
   const f = sc.plane('front', { par: 1.2, ambient: 0.04 });
@@ -662,11 +737,11 @@ function front(sc) {
 
 /** Which painter a [배경] line uses, by keyword, first match wins. */
 const PLACES = [
-  ['검은 화면', 'black'], ['본부 옥상', 'hq'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['로비', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], [/(^|\s)역(\s|$)/, 'platform'], // a station on its own, never the 역 in 구역
+  ['검은 화면', 'black'], ['본부 옥상', 'hq'], ['본부 앞', 'plaza'], ['정문 앞', 'plaza'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['로비', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], [/(^|\s)역(\s|$)/, 'platform'], // a station on its own, never the 역 in 구역
   ['사무실 문', 'door'], ['사무실', 'office'], ['본거지', 'basement'], ['지하', 'basement'],
   ['시장', 'market'], ['공터', 'lot'], ['골목', 'alley'], ['큰길', 'street'], ['거리', 'street'],
 ];
-const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower, gate, hq };
+const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower, gate, hq, plaza };
 
 /** The painter id for a background. */
 export function placeOf(bg) {

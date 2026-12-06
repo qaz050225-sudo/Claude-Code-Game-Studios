@@ -109,7 +109,7 @@ export function cardsScene(game) {
       ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
       text(ctx, '카드', X, 20, { size: 16, bold: true, color: PAL.ink });
       const owned = ownedScrolls(game.save).length;
-      text(ctx, this.tab === 'skill' ? '캐릭터마다 고정된 스킬 5종 · 덱에는 3장씩' : `스크롤 ${owned} / ${SCROLLS.length} 보유`, W - X, 24, { size: 10, color: PAL.inkFaint, align: 'right' });
+      text(ctx, this.tab === 'skill' ? '캐릭터마다 고정된 스킬 5종 · 덱에는 4장씩' : `스크롤 ${owned} / ${SCROLLS.length} 보유`, W - X, 24, { size: 10, color: PAL.inkFaint, align: 'right' });
       rule(ctx, X, 74, W - X * 2);
       if (this.tab === 'skill') {
         const ch = CHARACTERS[this.charIndex];

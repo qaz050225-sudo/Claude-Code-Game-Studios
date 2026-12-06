@@ -56,8 +56,8 @@ export const BUFFS = {
 
 /** Rules shared by every battle (provisional, see game brief). */
 export const BATTLE_RULES = {
-  deckSkill: 15,
-  deckScroll: 15,
+  deckSkill: 20,
+  deckScroll: 20,
   startHandSkill: 3,
   startHandScroll: 3,
   drawPerTurnSkill: 1,

@@ -2,7 +2,8 @@
 // Enemy patterns repeat in order; the player never sees them ahead (no intents).
 // 나모 fights only as a guest (stage 0-2 tutorial); they are not a playable character.
 // Values are provisional (design/game-brief.md, Combat rules).
-import { getCharacter, buildSkillDeck } from './characters.js';
+import { getCharacter, buildSkillDeck, SKILL_COPIES } from './characters.js';
+import { BATTLE_RULES } from './statuses.js';
 import { getScroll, SCROLLS } from './scrolls.js';
 import { SUPPORTING } from '../story/cast.js';
 
@@ -466,13 +467,14 @@ const ids = (names) => names.map((n) => {
   return c.id;
 });
 
-/** The starter scroll deck (15) until the deck screen lets the player build one (build step 5). */
+/** The starter scroll deck (20: 15 cards, five of them twice) for a player who has built none. */
 export const STARTER_SCROLLS = ids([
   '불씨', '녹슨 못', '가로등 섬광', '칼바람', '쇳물',
   '붕대', '식은 커피',
   '쇠사슬', '녹물', '깨진 유리',
   '각오', '철판',
   '쪽지', '수첩', '예비 탄창',
+  '불씨', '칼바람', '붕대', '각오', '쪽지',
 ]);
 
 /** Stage 0-7: the starter deck with two companion cards in it, so the field fights are seen early. */
@@ -482,6 +484,7 @@ const STAGE7_SCROLLS = ids([
   '쇠사슬', '녹물', '깨진 유리',
   '각오', '철판',
   '쪽지', '수첩', '예비 탄창',
+  '불씨', '칼바람', '붕대', '각오', '쪽지',
 ]);
 
 /**
@@ -682,7 +685,7 @@ export const ENCOUNTERS = {
  * @param {string[]} [playerDeck] scroll ids
  */
 export function scrollDeckFor(enc, playerDeck) {
-  return !enc.guest && playerDeck && playerDeck.length === 15 ? [...playerDeck] : [...enc.scrolls];
+  return !enc.guest && playerDeck && playerDeck.length === BATTLE_RULES.deckScroll ? [...playerDeck] : [...enc.scrolls];
 }
 
 /** The fighter for an encounter: a playable character, or a guest. */
@@ -723,7 +726,7 @@ export function buildBattleOptions(o) {
       sanityRes: (pr && st.sanityRes) || 0, soulMult: 1 + ((pr && st.soul) || 0) / 100,
       passives: (pr && pr.passives) || [],
     },
-    skillDeck: pr ? pr.skills.flatMap((s) => [s, s, s]) : buildSkillDeck(f),
+    skillDeck: pr ? pr.skills.flatMap((s) => Array(SKILL_COPIES).fill(s)) : buildSkillDeck(f),
     scrollDeck: o.scrolls.map(getScroll),
     enemies: o.enemies,
     seed: o.seed ?? 1,
