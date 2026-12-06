@@ -75,7 +75,7 @@ export const EXPRESSION_CUES = [
   { stage: '1-1', name: '당신', match: '약하지 않습니다', expr: 'angry' },
   { stage: '1-1', name: '당신', match: '감사합니다', expr: 'sad' },
   { stage: '1-1', name: '당신', match: '말이 많으시네요', expr: 'neutral' },
-  { stage: '1-1', name: '', match: '나모 씨도 저렇게 물었었다', expr: 'sad' },
+  { stage: '1-1', name: '', match: '첫날 나모 씨도 저런 얼굴이었다', expr: 'sad' },
   { stage: '1-1', name: '아서', match: '아무거나 상관없습니다', expr: 'sad' },
   { stage: '1-1', name: '', match: '공터에 두고 온 기분', expr: 'serious' },
   { stage: '1-1', name: '당신', match: '가장 깊은 곳이요', expr: 'surprised' },

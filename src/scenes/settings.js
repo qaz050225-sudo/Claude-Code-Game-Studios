@@ -30,7 +30,11 @@ export function settingsScene(game) {
   return {
     buttons: [],
     confirm: false,
-    enter() { this.confirm = false; this.build(); },
+    from: null,
+    enter(params = {}) { this.confirm = false; this.from = params.from || null; this.build(); },
+    /** Back: to the fight that opened settings from its menu, else the lobby. */
+    back() { if (this.confirm) { this.confirm = false; this.build(); return true; } this.leave(); return true; },
+    leave() { if (this.from === 'battle') this.director.go('battle', { resume: true }); else this.director.go('lobby'); },
     layout() { this.build(); },
     build() {
       const ox = Math.max(220, W - 24 - 4 * (OPT_W + 4));
@@ -72,7 +76,7 @@ export function settingsScene(game) {
         });
       });
       b.push(new Button({ x: ox, y: TOP + ROWS.length * ROW + 2, w: OPT_W * 2 + 4, h: 26, label: '초기화', size: 10, accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
-      b.push(new Button({ x: W - 24 - 72, y: 14, w: 72, h: 24, label: '로비로', kind: 'text', onClick: () => this.director.go('lobby') }));
+      b.push(new Button({ x: W - 24 - 72, y: 14, w: 72, h: 24, label: this.from === 'battle' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
       if (this.confirm) {
         this.buttons = [
           new Button({ x: W / 2 - 104, y: 204, w: 100, h: 28, label: '취소', onClick: () => { this.confirm = false; this.build(); } }),
@@ -116,6 +120,6 @@ export function settingsScene(game) {
       text(ctx, '스토리 진행도와 설정이 모두 사라져요', W / 2, 172, { size: 10, color: PAL.inkDim, align: 'center' });
       for (const b of this.buttons) b.draw(ctx);
     },
-    key(e) { if (e.key === 'Escape') { if (this.confirm) { this.confirm = false; this.build(); } else this.director.go('lobby'); } },
+    key(e) { if (e.key === 'Escape') { if (this.confirm) { this.confirm = false; this.build(); } else this.leave(); } },
   };
 }

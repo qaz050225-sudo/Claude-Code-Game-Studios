@@ -176,6 +176,10 @@ export function createSound(getVolume, getMusicVolume = () => 0.5) {
       if (!ctx) return;
       if (def) startBed(def); else stopBed(0.4);
     },
+    /** Stops every sound at once (the game left the screen or is closing). */
+    pause() { if (ctx && ctx.state === 'running') ctx.suspend(); },
+    /** Lets sound play again after pause. */
+    resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
     /** Fades the ambience out (leaving the story). */
     silence() { wantBed = null; if (ctx) stopBed(0.8); },
     /** Plays a music track by id; null fades the music out. */

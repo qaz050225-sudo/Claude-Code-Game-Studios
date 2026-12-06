@@ -700,8 +700,21 @@ export function fighterFor(id) {
 export function buildEncounter(stageId, opt = {}) {
   const enc = ENCOUNTERS[stageId];
   if (!enc) return null;
-  const f = fighterFor(opt.heroId || enc.hero);
-  const pr = !GUESTS[f.id] && opt.profile;
+  return buildBattleOptions({
+    hero: opt.heroId || enc.hero, scrolls: scrollDeckFor(enc, opt.deck),
+    enemies: enc.enemies.map((id) => ({ id, ...scaledEnemy(ENEMIES[id], stageId, enc) })),
+    seed: opt.seed ?? enc.seed ?? 1, noDeath: !!enc.noDeath, profile: opt.profile,
+  });
+}
+
+/**
+ * createBattle options from parts: used by story battles and by 탐색 and 단속 (src/data/modes.js).
+ * @param {{hero:string, scrolls:string[], enemies:object[], seed?:number, noDeath?:boolean, profile?:object}} o
+ *   enemies are full definitions with an id; profile as in buildEncounter
+ */
+export function buildBattleOptions(o) {
+  const f = fighterFor(o.hero);
+  const pr = !GUESTS[f.id] && o.profile;
   const st = pr ? pr.stats : f.stats;
   return {
     hero: {
@@ -711,9 +724,9 @@ export function buildEncounter(stageId, opt = {}) {
       passives: (pr && pr.passives) || [],
     },
     skillDeck: pr ? pr.skills.flatMap((s) => [s, s, s]) : buildSkillDeck(f),
-    scrollDeck: scrollDeckFor(enc, opt.deck).map(getScroll),
-    enemies: enc.enemies.map((id) => ({ id, ...scaledEnemy(ENEMIES[id], stageId, enc) })),
-    seed: opt.seed ?? enc.seed ?? 1,
-    noDeath: !!enc.noDeath,
+    scrollDeck: o.scrolls.map(getScroll),
+    enemies: o.enemies,
+    seed: o.seed ?? 1,
+    noDeath: !!o.noDeath,
   };
 }

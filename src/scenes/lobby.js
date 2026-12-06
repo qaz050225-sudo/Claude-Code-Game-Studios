@@ -11,12 +11,13 @@
 // No illustrations here (design/game-brief.md: busts are for dialogue only). Chrome stays
 // quiet: tinted neutrals, one amber accent, no glow, sentence case, a 4px grid.
 import { CLASSES } from '../data/characters.js';
-import { chapterName } from '../story/chapters.js';
 import { ownedCharacters, growthOf } from '../data/progression.js';
 import { PAL } from '../art/palette.js';
 import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
 import { drawSilhouette } from '../art/silhouettes.js';
-import { text, measure } from '../engine/draw.js';
+import { text, measure, Button, panel } from '../engine/draw.js';
+import { attendance, checkIn, attendanceReward, ATTENDANCE } from '../data/modes.js';
+import { drawStamina } from '../ui/stamina.js';
 import { W, H } from '../engine/screen.js';
 
 /** Menu entries; `ready` marks what this build already has (build order steps). */
@@ -57,13 +58,6 @@ class TextRow {
   }
 }
 
-/** The chapter holding the first stage not cleared yet (the last chapter when all are). */
-function nextChapter(game) {
-  const st = game.stages || [];
-  const next = st.find((s) => !game.save.progress.cleared[s.id]) || st[st.length - 1];
-  return next ? chapterName(next.act) : '';
-}
-
 /**
  * @param {{save:object, persist:Function, stages?:object[]}} game shared save and its writer
  */
@@ -75,18 +69,47 @@ export function lobbyScene(game) {
       this.list = ownedCharacters(game.save);
       this.charIndex = Math.max(0, this.list.findIndex((c) => c.id === game.save.lobbyCharacter));
       if (!this.street) this.street = createBattleStage({ time: 'dusk', raw: '카멜롯 거리 · 해 질 녘' });
-      const cleared = Object.keys(game.save.progress.cleared || {}).length;
+      this.build();
+      // attendance: the card opens by itself on the first lobby visit of a day
+      if (!attendance(game.save).done) this.openAttendance();
+    },
+    /** The menu, or the attendance card's buttons while it is open. */
+    build() {
+      if (this.att) {
+        const st = attendance(game.save);
+        this.buttons = [
+          new Button({ x: W / 2 - 104, y: 292, w: 100, h: 28, label: '닫기', onClick: () => { this.att = null; this.build(); } }),
+          new Button({ x: W / 2 + 4, y: 292, w: 100, h: 28, label: st.done ? '받았어요' : '출석하기', kind: 'primary', disabled: st.done, onClick: () => this.stamp() }),
+        ];
+        return;
+      }
       this.buttons = [
-        new PrimaryAction({ x: LEFT, y: 156, w: 184, h: 32, label: cleared ? '스토리 이어하기' : '스토리 시작', sub: nextChapter(game),
-          onClick: () => this.director.go('story') }),
+        new PrimaryAction({ x: LEFT, y: 156, w: 184, h: 32, label: '전투', sub: '스토리 · 탐색 · 단속',
+          onClick: () => this.director.go('fight') }),
         ...MENU.map((m, i) => new TextRow({ x: LEFT + 12, y: 204 + i * 24, w: 160, h: 20, label: m.label, ready: !!m.ready,
           onClick: () => {
             if (m.ready) this.director.go(m.scene || m.id, m.params);
             else this.director.notify(`${m.label}은(는) ${m.step}단계에서 만들어요`);
           } })),
+        // attendance: the pixel calendar at the top right
+        new Button({ x: W - 40, y: 6, w: 32, h: 30, label: '', kind: 'text', onClick: () => this.openAttendance() }),
       ];
     },
-    layout() { this.charX = W - CHAR_FROM_RIGHT; },
+    openAttendance() { this.att = { t: 0, stampT: -1 }; this.build(); },
+    /** Stamps today and pays out. */
+    stamp() {
+      const r = checkIn(game.save);
+      if (!r) return;
+      game.persist();
+      this.att.stampT = 0;
+      this.att.day = r.day;
+      if (game.sound) game.sound.play('buff');
+      this.director.notify(`출석 ${r.day}일차 · 잔향석 +${r.echo}`);
+      this.build();
+    },
+    back() { if (this.att) { this.att = null; this.build(); return true; } return false; },
+    update(dt) { if (this.att) { this.att.t += dt; if (this.att.stampT >= 0) this.att.stampT += dt; } },
+    layout() { this.charX = W - CHAR_FROM_RIGHT; this.build(); },
     cycle(dir) {
       this.charIndex = (this.charIndex + dir + this.list.length) % this.list.length;
       game.save.lobbyCharacter = this.list[this.charIndex].id;
@@ -115,7 +138,9 @@ export function lobbyScene(game) {
       text(ctx, '황혼이 끝나지 않는 도시', LEFT, 104, { size: 10, color: PAL.inkDim });
       ctx.fillStyle = PAL.amber; ctx.fillRect(LEFT, 128, 24, 2);
       const acc = game.auth && game.auth.account;
-      text(ctx, `${acc ? acc.name : '게스트'} · 잔향석 ${game.save.currency.echo}`, W - 20, 16, { size: 10, color: PAL.inkDim, align: 'right' });
+      text(ctx, `${acc ? acc.name : '게스트'} · 잔향석 ${game.save.currency.echo}`, W - 48, 8, { size: 10, color: PAL.inkDim, align: 'right' });
+      drawStamina(ctx, game.save, W - 48, 24);
+      drawCalendar(ctx, W - 38, 8, t, !attendance(game.save).done);
 
       // who waits under the lamp
       text(ctx, c.name, CHAR_X, FLOOR_Y + 16, { size: 12, bold: true, align: 'center', color: PAL.ink });
@@ -124,16 +149,79 @@ export function lobbyScene(game) {
       text(ctx, '›', CHAR_X + 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
       text(ctx, `${this.charIndex + 1} / ${this.list.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
     },
+    drawOver(ctx, t) {
+      if (!this.att) return;
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillRect(0, 0, W, H);
+      const pw = 7 * 52 + 24;
+      const px = Math.round((W - pw) / 2);
+      panel(ctx, px, 30, pw, 300, {});
+      ctx.fillStyle = PAL.amber; ctx.fillRect(px, 30, 24, 2);
+      const st = attendance(game.save);
+      text(ctx, '출석 체크', px + 12, 42, { size: 12, bold: true, color: PAL.ink });
+      text(ctx, `${ATTENDANCE.days}일 동안 매일 잔향석 · 7일마다 ${ATTENDANCE.weekly} · 마지막 날 ${ATTENDANCE.last}`, px + 12, 62, { size: 10, color: PAL.inkDim });
+      for (let i = 0; i < ATTENDANCE.days; i++) {
+        const n = i + 1;
+        const cx = px + 12 + (i % 7) * 52;
+        const cy = 84 + Math.floor(i / 7) * 66;
+        const stamped = n <= st.count;
+        const today = !st.done && n === st.next;
+        const big = n % 7 === 0;
+        ctx.fillStyle = stamped ? '#1c1610' : today ? PAL.panelSel : 'rgba(14,12,18,0.9)';
+        ctx.fillRect(cx, cy, 48, 60);
+        ctx.fillStyle = today ? PAL.amber : big ? PAL.rustHi : PAL.line;
+        ctx.fillRect(cx, cy, 48, 1); ctx.fillRect(cx, cy + 59, 48, 1); ctx.fillRect(cx, cy, 1, 60); ctx.fillRect(cx + 47, cy, 1, 60);
+        text(ctx, `${n}일`, cx + 6, cy + 4, { size: 10, color: today ? PAL.amberHi : PAL.inkDim, shadow: false });
+        drawEcho(ctx, cx + 24, cy + 30, big ? 2 : 1, n === ATTENDANCE.days ? PAL.amberHi : big ? PAL.amber : '#9ab0c8');
+        text(ctx, String(attendanceReward(n)), cx + 24, cy + 44, { size: 10, align: 'center', color: big ? PAL.amberHi : PAL.ink, shadow: false });
+        if (stamped) {
+          // the stamp: a red ring, pressed in with a short bounce on the day just taken
+          const fresh = this.att.day === n && this.att.stampT >= 0 && this.att.stampT < 0.3;
+          const r = fresh ? 18 - this.att.stampT * 20 : 14;
+          ctx.strokeStyle = PAL.bloodHi; ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath(); ctx.arc(cx + 24, cy + 32, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.globalAlpha = 1;
+          text(ctx, '출석', cx + 24, cy + 27, { size: 10, bold: true, align: 'center', color: PAL.bloodHi, shadow: false });
+        }
+      }
+      for (const b of this.buttons) b.draw(ctx);
+    },
     click(p) {
+      if (this.att) return;
       const CHAR_X = this.charX || W - CHAR_FROM_RIGHT;
       if (p.y > FLOOR_Y + 8 && p.y < FLOOR_Y + 60 && Math.abs(p.x - CHAR_X) < 96) this.cycle(p.x < CHAR_X ? -1 : 1);
       else if (Math.abs(p.x - CHAR_X) < 48 && p.y > 40 && p.y <= FLOOR_Y + 8) this.cycle(1);
     },
     key(e) {
+      if (this.att) { if (e.key === 'Escape') { this.att = null; this.build(); } if (e.key === 'Enter') this.stamp(); return; }
+      if (e.key === 'Escape') { this.director.confirmExit(); return; }
       if (e.key === 'ArrowLeft') this.cycle(-1);
       if (e.key === 'ArrowRight') this.cycle(1);
-      if (e.key === 'Enter') this.director.go('story');
+      if (e.key === 'Enter') this.director.go('fight');
     },
   };
   return scene;
+}
+
+/** The attendance calendar: a 28×28 pixel desk calendar with two rings, a red header and a dot for today. */
+function drawCalendar(ctx, x, y, t, fresh) {
+  const P = (c, px, py, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(x + px, y + py, w, h); };
+  P('#05040a', 1, 4, 26, 24); // shadow
+  P('#e8dcc6', 0, 3, 26, 23); // page
+  P('#c0392b', 0, 3, 26, 7); // header
+  P('#e5533f', 0, 3, 26, 2);
+  P('#7a1e16', 0, 9, 26, 1);
+  for (const rx of [6, 18]) { P('#2a2228', rx, 0, 2, 6); P('#8a8490', rx, 0, 1, 5); }
+  // the grid of days
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) P('#a39a8c', 3 + i * 4, 13 + j * 4, 2, 2);
+  P('#c0392b', 15, 17, 2, 2); // today
+  P('#a8967a', 0, 25, 26, 1);
+  if (fresh && Math.floor(t * 2) % 2 === 0) { P('#ffd894', 22, 0, 5, 5); P('#e8b46a', 23, 1, 3, 3); }
+}
+
+/** A 잔향석: a small faceted gem, 7×9 at scale s. */
+function drawEcho(ctx, cx, cy, s, color) {
+  const rows = ['..###..', '.#####.', '#######', '#######', '.#####.', '..###..', '...#...'];
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') { ctx.fillStyle = (i + j) % 3 === 0 ? '#ffffff' : color; ctx.fillRect(cx - 3.5 * s + i * s, cy - 6 * s + j * s, s, s); } });
 }

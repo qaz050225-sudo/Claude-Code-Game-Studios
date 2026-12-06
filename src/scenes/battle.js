@@ -2,7 +2,7 @@
 // state, turns clicks into engine calls and animates what the engine records in `events`.
 //
 // Layout (640×360), after the reference the player sent (design/game-brief.md, Look):
-//   top bar      fighter, ♥ HP, stage and turn, 포기
+//   top bar      fighter, ♥ HP, stage and turn, 메뉴 (설정 · 전투에서 나가기; also the back button)
 //   stage        layered street (src/art/battle-stage.js); every fighter is a silhouette:
 //                the hero on the left, enemies on the right with HP and statuses under the feet
 //   bottom left  will orb (ring = 혼향), skill and scroll draw piles
@@ -21,11 +21,12 @@ import { W, H } from '../engine/screen.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
 import { describeEffects, statusGlossary } from '../data/describe.js';
 import { CATEGORY } from '../data/scrolls.js';
-import { ENCOUNTERS, ENEMIES, buildEncounter, fighterFor, scaledEnemy } from '../data/encounters.js';
+import { ENCOUNTERS, ENEMIES, buildEncounter, buildBattleOptions, scrollDeckFor, STARTER_SCROLLS, fighterFor, scaledEnemy } from '../data/encounters.js';
+import { getDungeon, getBoss, roundEnemies, raidEnemies, isBossRound, exploreXp, EXPLORE, raidReward, roundCost, spendStamina, DIFFS } from '../data/modes.js';
 import { createBattleFx, STATUS_FX } from '../battle/fx.js';
 import { activeDeck } from '../data/collection.js';
 import { getCharacter } from '../data/characters.js';
-import { fighterForStage, fighterProfile, awardBattle } from '../data/progression.js';
+import { fighterForStage, fighterProfile, awardBattle, addXp, ensureGrowth } from '../data/progression.js';
 import { CARD_W, CARD_H, KIND_COLOR, ICONS, drawIcon, paintCardFace, cardHint } from '../ui/card-face.js';
 import {
   createBattle, playCard, playUltimate, endTurn, stepEnemy, canPlay, cardCost, needsTarget,
@@ -169,12 +170,29 @@ export function battleScene(game) {
 
     exit() { if (game.sound && game.sound.silence) game.sound.silence(); },
     /**
-     * @param {{stageId:string, resumeAt?:number, bg?:object, heroId?:string}} params
+     * @param {{stageId?:string, resumeAt?:number, bg?:object, heroId?:string, mode?:'explore'|'raid', dungeonId?:string, round?:number, bossId?:string, diff?:string, resume?:boolean}} params
+     *   a story battle by stageId; 탐색 by mode 'explore' + dungeonId (+ round); 단속 by mode
+     *   'raid' + bossId + diff; resume returns from the menu's 설정 to the same fight
      */
-    enter({ stageId, resumeAt = 0, bg, heroId }) {
-      // a low, uneasy bed under every fight, and battle music (its own piece for a boss)
-      const boss = ((ENCOUNTERS[stageId] || {}).enemies || []).some((id) => ENEMIES[id] && ENEMIES[id].phase2);
-      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감'); game.sound.music(boss ? 'boss' : 'battle'); }
+    enter({ stageId, resumeAt = 0, bg, heroId, mode, dungeonId, round = 1, bossId, diff, resume }) {
+      if (resume && this.b) { this.menu = false; this.playMusic(); this.buildButtons(); return; }
+      this.menu = false;
+      this.mode = null;
+      if (mode === 'explore' && getDungeon(dungeonId)) this.mode = { kind: 'explore', dungeon: getDungeon(dungeonId), round, xp: 0, echo: 0, best: 0 };
+      if (mode === 'raid' && getBoss(bossId) && DIFFS[diff]) this.mode = { kind: 'raid', boss: getBoss(bossId), diff };
+      if (this.mode) {
+        const m = this.mode;
+        this.stageId = null;
+        this.enc = { title: '', enemies: [], reinforce: [], hero: game.save.fighter || 'protagonist', scrolls: STARTER_SCROLLS };
+        this.resumeAt = 0;
+        this.bg = m.kind === 'explore' ? m.dungeon.bg : m.boss.bg;
+        this.heroId = heroId;
+        this.stage = createBattleStage(this.bg);
+        if (!this.fx) this.fx = createBattleFx();
+        this.start();
+        this.playMusic();
+        return;
+      }
       this.stageId = ENCOUNTERS[stageId] ? stageId : '0-2';
       this.enc = ENCOUNTERS[this.stageId];
       // Without a resume point (opened directly), come back right after the stage's battle command.
@@ -185,6 +203,22 @@ export function battleScene(game) {
       this.stage = createBattleStage(this.bg);
       if (!this.fx) this.fx = createBattleFx();
       this.start();
+      this.playMusic();
+    },
+
+    /** A low, uneasy bed under every fight, and battle music (its own piece for a boss). */
+    playMusic() {
+      const m = this.mode;
+      const boss = m ? m.kind === 'raid' || isBossRound(m.round) : (this.enc.enemies || []).some((id) => ENEMIES[id] && ENEMIES[id].phase2);
+      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감'); game.sound.music(boss ? 'boss' : 'battle'); }
+    },
+
+    /** The mode's title for the top bar. */
+    title() {
+      const m = this.mode;
+      if (!m) return this.enc.title;
+      if (m.kind === 'explore') return `${m.dungeon.name} · ${m.round}라운드${isBossRound(m.round) ? ' 보스' : ''}`;
+      return `${m.boss.name} · ${DIFFS[m.diff].name}`;
     },
 
     /** The screen width changed: fighters, fan, piles and buttons follow it. */
@@ -195,9 +229,17 @@ export function battleScene(game) {
 
     start() {
       layoutStage();
-      const heroId = this.heroId || fighterForStage(game.save, this.stageId) || this.enc.hero;
+      const m = this.mode;
+      ensureGrowth(game.save);
+      const heroId = this.heroId || (m ? game.save.fighter : fighterForStage(game.save, this.stageId)) || this.enc.hero;
       const profile = getCharacter(heroId) ? fighterProfile(game.save, heroId) : null;
-      const opt = buildEncounter(this.stageId, { heroId, deck: activeDeck(game.save), profile });
+      const opt = m
+        ? buildBattleOptions({
+          hero: heroId, profile, scrolls: scrollDeckFor({ scrolls: STARTER_SCROLLS }, activeDeck(game.save)),
+          enemies: m.kind === 'explore' ? roundEnemies(m.dungeon, m.round) : raidEnemies(m.boss, m.diff),
+          seed: m.kind === 'explore' ? 500 + m.round * 13 : 900 + m.boss.id.length * 7,
+        })
+        : buildEncounter(this.stageId, { heroId, deck: activeDeck(game.save), profile });
       this.b = createBattle(opt);
       this.fighter = fighterFor(heroId);
       this.fighterId = heroId;
@@ -247,8 +289,31 @@ export function battleScene(game) {
     buildButtons() {
       const b = this.b;
       this.endBtn = null;
-      this.buttons = [new Button({ x: W - 52, y: 2, w: 48, h: 18, label: '포기', size: 10, kind: 'text', onClick: () => this.giveUp() })];
-      if (b.phase === 'won') {
+      if (this.menu) {
+        // the menu: keep going, settings (then back to this fight), or leave the fight
+        this.buttons = [
+          new Button({ x: W / 2 - 80, y: 142, w: 160, h: 28, label: '계속하기', kind: 'primary', onClick: () => this.toggleMenu(false) }),
+          new Button({ x: W / 2 - 80, y: 178, w: 160, h: 28, label: '설정', onClick: () => this.director.go('settings', { from: 'battle' }) }),
+          new Button({ x: W / 2 - 80, y: 214, w: 160, h: 28, label: '전투에서 나가기', accent: PAL.blood, onClick: () => this.leave() }),
+        ];
+        return;
+      }
+      this.buttons = [new Button({ x: W - 52, y: 2, w: 48, h: 18, label: '메뉴', size: 10, kind: 'text', onClick: () => this.toggleMenu(true) })];
+      const m = this.mode;
+      if (m && (b.phase === 'won' || b.phase === 'lost')) {
+        const won = b.phase === 'won';
+        if (m.kind === 'explore' && won) {
+          const cost = roundCost(m.round + 1);
+          this.buttons.push(new Button({ x: W / 2 - 124, y: 232, w: 120, h: 28, label: '그만하기', onClick: () => this.leave() }));
+          this.buttons.push(new Button({ x: W / 2 + 4, y: 232, w: 120, h: 28, label: '계속 탐색', sub: cost ? `행동력 ${cost}` : '', kind: 'primary', onClick: () => this.nextRound() }));
+        } else if (m.kind === 'explore') {
+          this.buttons.push(new Button({ x: W / 2 - 60, y: 232, w: 120, h: 28, label: '탐색으로', kind: 'primary', onClick: () => this.leave() }));
+        } else {
+          const cost = m.boss.cost[m.diff];
+          this.buttons.push(new Button({ x: W / 2 - 124, y: 232, w: 120, h: 28, label: '단속으로', onClick: () => this.leave() }));
+          this.buttons.push(new Button({ x: W / 2 + 4, y: 232, w: 120, h: 28, label: '다시 도전', sub: `행동력 ${cost}`, kind: won ? 'ghost' : 'primary', onClick: () => this.retryRaid() }));
+        }
+      } else if (b.phase === 'won') {
         // no button: the story picks up by itself, or at once on a tap
       } else if (b.phase === 'lost') {
         this.buttons.push(new Button({ x: W / 2 - 114, y: 214, w: 110, h: 28, label: '다시 하기', kind: 'primary', onClick: () => this.start() }));
@@ -259,9 +324,50 @@ export function battleScene(game) {
       }
     },
 
-    giveUp() {
-      if (this.b.phase === 'won') return;
-      this.director.go('story');
+    /** Opens or closes the menu (the fight waits while it is open). */
+    toggleMenu(on = !this.menu) {
+      if (on && this.b.phase !== 'player' && this.b.phase !== 'enemy') return;
+      this.menu = on;
+      this.sel = null;
+      this.buildButtons();
+    },
+
+    /** The back button: the menu opens, or closes when open. After the fight it leaves. */
+    back() {
+      const b = this.b;
+      if (b.phase === 'won' || b.phase === 'lost') { if (this.mode || b.phase === 'lost') this.leave(); else this.returnToStory(); return true; }
+      this.toggleMenu();
+      return true;
+    },
+
+    /** Leaves the fight for where it came from: the story, 탐색 or 단속. */
+    leave() {
+      const m = this.mode;
+      if (m && m.kind === 'explore') {
+        if (m.xp) this.director.notify(`탐색 종료 · ${m.best}라운드까지 · 경험치 +${m.xp}${m.echo ? ` · 잔향석 +${m.echo}` : ''}`, 3);
+        this.director.go('explore');
+      } else if (m) this.director.go('raid', { bossId: m.boss.id });
+      else this.director.go('story');
+    },
+
+    /** 탐색: the next round, after paying for it. */
+    nextRound() {
+      const m = this.mode;
+      const cost = roundCost(m.round + 1);
+      if (cost && !spendStamina(game.save, cost)) { this.director.notify('행동력이 모자라요'); return; }
+      game.persist();
+      m.round += 1;
+      this.start();
+      this.playMusic();
+    },
+
+    /** 단속: the same boss again, after paying for it. */
+    retryRaid() {
+      const m = this.mode;
+      if (!spendStamina(game.save, m.boss.cost[m.diff])) { this.director.notify('행동력이 모자라요'); return; }
+      game.persist();
+      this.start();
+      this.playMusic();
     },
 
     // ---------- where things are ----------
@@ -602,7 +708,8 @@ export function battleScene(game) {
     update(dt) {
       const b = this.b;
       this.t += dt;
-      if (b.phase === 'won') { this.wonT += dt; if (this.wonT >= WIN_HOLD) this.returnToStory(); }
+      if (this.menu) return;
+      if (b.phase === 'won') { this.wonT += dt; if (!this.mode && this.wonT >= WIN_HOLD) this.returnToStory(); }
       this.fx.update(dt);
       this.floaters.forEach((f) => { f.t -= dt; f.y -= dt * 18; });
       this.floaters = this.floaters.filter((f) => f.t > 0);
@@ -737,6 +844,13 @@ export function battleScene(game) {
       if (b.phase === 'enemy') text(ctx, '상대 차례', W / 2, 104, { size: 16, bold: true, align: 'center', color: PAL.bloodHi });
       if (this.coach) this.drawCoach(ctx, t);
       if (b.phase === 'won' || b.phase === 'lost') this.drawResult(ctx);
+      if (this.menu) {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(0, 0, W, H);
+        panel(ctx, W / 2 - 100, 100, 200, 156, {});
+        ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, 100, 24, 2);
+        text(ctx, '메뉴', W / 2, 116, { size: 12, bold: true, align: 'center' });
+      }
     },
 
     drawTopBar(ctx) {
@@ -750,7 +864,7 @@ export function battleScene(game) {
       const hx = 196;
       drawIcon(ctx, ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], hx, 7, 1, PAL.bloodHi);
       text(ctx, `${h.hp}/${h.maxHp}`, hx + 11, 4, { size: 12, color: PAL.bloodHi });
-      text(ctx, `${this.enc.title} · ${this.b.turn}턴`, W - 64, 5, { size: 10, align: 'right', color: PAL.inkDim, shadow: false });
+      text(ctx, `${this.title()} · ${this.b.turn}턴`, W - 64, 5, { size: 10, align: 'right', color: PAL.inkDim, shadow: false });
       // turrets ride along under the bar (companions stand on the field)
       this.b.turrets.forEach((a, k) => {
         const label = `포탑 ${a.name} ${a.turns}`;
@@ -1102,7 +1216,24 @@ export function battleScene(game) {
     /** Battle rewards, once per win: XP for the fighter, 잔향석 on replays. */
     giveAward() {
       if (this.award) return;
-      this.award = awardBattle(game.save, this.stageId, this.fighterId);
+      const m = this.mode;
+      if (m && m.kind === 'explore') {
+        const xp = exploreXp(m.dungeon, m.round);
+        const echo = isBossRound(m.round) ? EXPLORE.bossEcho : 0;
+        game.save.currency.echo = (game.save.currency.echo || 0) + echo;
+        const r = addXp(game.save, xp);
+        m.xp += xp; m.echo += echo; m.best = Math.max(m.best, m.round);
+        this.award = { xp, echo, from: r.from, to: r.to, drop: null };
+      } else if (m) {
+        const rw = raidReward(m.boss, m.diff);
+        game.save.currency.echo = (game.save.currency.echo || 0) + rw.echo;
+        const r = addXp(game.save, rw.xp);
+        game.save.raids = game.save.raids || {};
+        game.save.raids[`${m.boss.id}.${m.diff}`] = (game.save.raids[`${m.boss.id}.${m.diff}`] || 0) + 1;
+        this.award = { xp: rw.xp, echo: rw.echo, from: r.from, to: r.to, drop: null };
+      } else {
+        this.award = awardBattle(game.save, this.stageId, this.fighterId);
+      }
       game.persist();
     },
 
@@ -1112,7 +1243,9 @@ export function battleScene(game) {
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = won ? PAL.amber : PAL.blood; ctx.fillRect(W / 2 - 12, 116, 24, 2);
       text(ctx, won ? '승리' : '패배', W / 2, 128, { size: 24, bold: true, align: 'center', color: PAL.ink });
-      const sub = won ? `${this.b.turn}턴 · 카드 ${this.b.cardsPlayed}장 · 쓰러뜨린 적 ${this.b.kills}` : '다시 하거나 스토리로 돌아가요';
+      const m = this.mode;
+      const lostSub = !m ? '다시 하거나 스토리로 돌아가요' : m.kind === 'explore' ? `${m.round}라운드에서 탐색이 끝났어요 · 모은 경험치 ${m.xp}` : '다시 도전하거나 단속으로 돌아가요';
+      const sub = won ? `${this.b.turn}턴 · 카드 ${this.b.cardsPlayed}장 · 쓰러뜨린 적 ${this.b.kills}` : lostSub;
       text(ctx, sub, W / 2, 166, { size: 10, align: 'center', color: PAL.inkDim });
       if (won) {
         const a = this.award;
@@ -1121,7 +1254,11 @@ export function battleScene(game) {
         if (a && a.echo) parts.push(`잔향석 +${a.echo}`);
         text(ctx, parts.length ? parts.join(' · ') : '이야기가 이어져요', W / 2, 186, { size: 10, align: 'center', color: a && a.to > a.from ? PAL.amberHi : PAL.ink });
         if (a && a.drop) text(ctx, `장비 · ${a.drop.name}${a.dropNew ? '' : ' (중복 · 잔향석으로)'}`, W / 2, 204, { size: 10, align: 'center', color: '#6fa8d6' });
-        text(ctx, '이야기로 돌아가요', W / 2, 232, { size: 10, align: 'center', color: PAL.inkFaint });
+        if (!m) text(ctx, '이야기로 돌아가요', W / 2, 232, { size: 10, align: 'center', color: PAL.inkFaint });
+        else if (m.kind === 'explore') {
+          const next = m.round + 1;
+          text(ctx, `이번 탐색 · 경험치 ${m.xp}${m.echo ? ` · 잔향석 ${m.echo}` : ''} · 다음은 ${next}라운드${isBossRound(next) ? ' (보스)' : ''}`, W / 2, 210, { size: 10, align: 'center', color: PAL.inkDim });
+        }
       }
     },
 
@@ -1129,8 +1266,9 @@ export function battleScene(game) {
 
     click(p) {
       const b = this.b;
+      if (this.menu) return;
       if (this.coach && p.x >= COACH.x && p.x < COACH.x + COACH.w && p.y >= COACH.y && p.y < COACH.y + (this.coachH || 50)) { this.nextTip(); return; }
-      if (b.phase === 'won' && this.wonT > 0.6) { this.returnToStory(); return; }
+      if (b.phase === 'won' && !this.mode && this.wonT > 0.6) { this.returnToStory(); return; }
       if (this.info) { this.info = null; return; }
       const zone = (this.chipZones || []).find((z) => p.x >= z.x && p.x < z.x + z.w && p.y >= z.y - 2 && p.y < z.y + z.h + 2);
       if (zone) { this.info = zone.unit; this.sel = null; return; }
@@ -1151,7 +1289,8 @@ export function battleScene(game) {
 
     key(e) {
       const b = this.b;
-      if (e.key === 'Escape') { if (this.sel) this.sel = null; else if (this.coach) this.nextTip(); return; }
+      if (e.key === 'Escape') { if (this.sel) this.sel = null; else if (this.coach) this.nextTip(); else this.back(); return; }
+      if (this.menu) return;
       if (b.phase !== 'player') return;
       if (e.key === 'e' || e.key === 'E') this.pressEnd();
       else if (e.key === 'u' || e.key === 'U') this.selectCard('ult', 0);

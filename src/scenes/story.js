@@ -1,6 +1,8 @@
 // Story: every stage as a node on one hand-drawn path, top to bottom, chapter after chapter.
 // Drag (or wheel, or arrow keys) scrolls the path; tapping a node shows it on the right.
 // Unslop: one amber accent for what is done and what is next, hairlines, sentence case.
+import { STAMINA, spendStamina } from '../data/modes.js';
+import { drawStamina } from '../ui/stamina.js';
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { Button, text, wrap, rule, measure } from '../engine/draw.js';
@@ -142,14 +144,23 @@ export function storyScene(game) {
       this.build();
     },
 
+    /** Starts a stage, paying 행동력 when it has a battle. */
+    startStage(stage) {
+      const cost = stage.hasBattle ? STAMINA.storyBattle : 0;
+      if (cost && !spendStamina(game.save, cost)) { this.director.notify(`행동력이 모자라요 · 필요 ${cost}`); return; }
+      if (cost) game.persist();
+      this.director.go('dialogue', { stageId: stage.id });
+    },
+
     build() {
       const b = [];
       const n = this.nodes[this.selected];
       if (n && n.stage) {
+        const cost = n.stage.hasBattle ? STAMINA.storyBattle : 0;
         b.push(new Button({ x: W - 24 - 152, y: H - 52, w: 152, h: 32, label: this.cleared(n) ? '다시 보기' : '시작', kind: 'primary',
-          onClick: () => this.director.go('dialogue', { stageId: n.stage.id }) }));
+          sub: cost ? `행동력 ${cost}` : '', onClick: () => this.startStage(n.stage) }));
       }
-      b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: '로비로', kind: 'text', onClick: () => this.director.go('lobby') }));
+      b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: '전투로', kind: 'text', onClick: () => this.director.go('fight') }));
       this.buttons = b;
     },
 
@@ -188,6 +199,7 @@ export function storyScene(game) {
       text(ctx, '스토리', 24, 18, { size: 16, bold: true, color: PAL.ink });
       const sel = this.nodes[this.selected];
       if (sel) text(ctx, chapterName(sel.act), 24 + measure(ctx, '스토리', 16, true) + 12, 22, { size: 10, color: PAL.inkDim });
+      drawStamina(ctx, game.save, W - 112, 18);
       rule(ctx, 24, 44, W - 48);
       this.drawPath(ctx, t);
       this.drawDetail(ctx);
@@ -317,7 +329,7 @@ export function storyScene(game) {
         do { i += dir; } while (this.nodes[i] && this.nodes[i].gap);
         if (this.nodes[i]) this.select(i);
       }
-      if (e.key === 'Enter') { const n = this.nodes[this.selected]; if (n && n.stage) this.director.go('dialogue', { stageId: n.stage.id }); }
+      if (e.key === 'Enter') { const n = this.nodes[this.selected]; if (n && n.stage) this.startStage(n.stage); }
     },
   };
 }

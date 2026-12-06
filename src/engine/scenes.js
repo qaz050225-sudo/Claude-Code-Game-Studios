@@ -1,6 +1,6 @@
 // Scene manager: one active scene, fade transitions, shared button handling, toasts.
 import { PAL } from '../art/palette.js';
-import { panel, text, measure } from './draw.js';
+import { panel, text, measure, Button } from './draw.js';
 import { W, H } from './screen.js';
 
 /**
@@ -9,6 +9,12 @@ import { W, H } from './screen.js';
  *   enter(params), exit(), update(dt), draw(ctx, t), click(p), key(evt), wheel(dy), buttons: Button[]
  *   press(p), drag(p, dx, dy), release(p): optional pointer hooks for scenes that scroll by dragging
  *   (press and release only run for presses that did not land on a button).
+ *   back(): the back button (Android back, browser back, Esc where a scene does not use it).
+ *     Return true when handled; otherwise the director goes to the lobby, and in the lobby
+ *     (or on the title) asks whether to leave the game.
+ *
+ * d.ask({title, sub, yes, no, onYes, onNo, sticky}) shows a yes/no box over any scene. A sticky
+ * box (leaving the game) stays up when back is pressed again: only its buttons close it.
  */
 /**
  * @param {object} screen
@@ -18,7 +24,7 @@ export function createDirector(screen, sound) {
   const scenes = {};
   const d = {
     current: null, name: '', fade: 0, fadeDir: 0, pending: null, time: 0,
-    toast: null, pointer: { x: -1, y: -1 },
+    toast: null, pointer: { x: -1, y: -1 }, modal: null,
   };
 
   /** Registers a scene under a name. */
@@ -39,6 +45,36 @@ export function createDirector(screen, sound) {
     }
     d.pending = { name, params };
     d.fadeDir = 1;
+  };
+
+  /** Shows a yes/no box over the scene. */
+  d.ask = ({ title, sub = '', yes = '예', no = '아니오', onYes, onNo, sticky = false }) => {
+    const close = (fn) => () => { d.modal = null; if (fn) fn(); };
+    d.modal = {
+      title, sub, sticky,
+      buttons: [
+        new Button({ x: W / 2 - 104, y: H / 2 + 18, w: 100, h: 28, label: no, onClick: close(onNo) }),
+        new Button({ x: W / 2 + 4, y: H / 2 + 18, w: 100, h: 28, label: yes, kind: 'primary', onClick: close(onYes) }),
+      ],
+    };
+  };
+
+  /** The game asked to close: set by the shell (src/engine/app-shell.js). */
+  d.onExit = null;
+
+  /** Asks whether to leave the game; only 예 leaves. */
+  d.confirmExit = () => {
+    if (d.modal) return;
+    d.ask({ title: '게임을 나갈까요?', sub: '진행 상황은 저장돼요', sticky: true, onYes: () => d.onExit && d.onExit() });
+  };
+
+  /** The back button: the scene's own back, else the lobby, and in the lobby leaving the game. */
+  d.back = () => {
+    if (busy() || !d.current) return;
+    if (d.modal) { if (!d.modal.sticky) d.modal = null; return; }
+    if (d.current.back && d.current.back()) return;
+    if (d.name === 'lobby' || d.name === 'title') d.confirmExit();
+    else d.go('lobby');
   };
 
   /** Shows a short message at the bottom of the screen. */
@@ -78,6 +114,16 @@ export function createDirector(screen, sound) {
       for (const b of d.current.buttons || []) b.draw(ctx);
       d.current.drawOver && d.current.drawOver(ctx, d.time);
     }
+    if (d.modal) {
+      const m = d.modal;
+      ctx.fillStyle = 'rgba(0,0,0,0.66)';
+      ctx.fillRect(0, 0, W, H);
+      panel(ctx, W / 2 - 128, H / 2 - 52, 256, 116, {});
+      ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, H / 2 - 52, 24, 2);
+      text(ctx, m.title, W / 2, H / 2 - 32, { size: 12, bold: true, align: 'center' });
+      if (m.sub) text(ctx, m.sub, W / 2, H / 2 - 8, { size: 10, color: PAL.inkDim, align: 'center' });
+      for (const b of m.buttons) b.draw(ctx);
+    }
     if (d.toast) {
       const w = measure(ctx, d.toast.msg) + 28;
       const a = Math.min(1, d.toast.t * 3);
@@ -101,11 +147,17 @@ export function createDirector(screen, sound) {
     if (held && d.current === held.scene && held.scene.drag) held.scene.drag(p, p.x - held.x, p.y - held.y);
     if (held) { held.x = p.x; held.y = p.y; }
     d.pointer = p;
+    if (d.modal) { for (const b of d.modal.buttons) b.hover = b.hit(p); return; }
     for (const b of (d.current && d.current.buttons) || []) b.hover = b.hit(p);
   });
   screen.canvas.addEventListener('pointerdown', (e) => {
     if (busy() || !d.current) return;
     const p = screen.toLogical(e);
+    if (d.modal) {
+      const mb = d.modal.buttons.find((b) => b.hit(p));
+      if (mb) { if (sound) sound.play('select'); mb.onClick(); }
+      return;
+    }
     const btn = (d.current.buttons || []).find((b) => b.hit(p));
     if (sound) sound.play(btn ? 'select' : 'touch');
     if (btn) { btn.onClick(); return; }
@@ -129,6 +181,11 @@ export function createDirector(screen, sound) {
   }, { passive: false });
   window.addEventListener('keydown', (e) => {
     if (busy() || !d.current) return;
+    if (d.modal) {
+      if (e.key === 'Escape' && !d.modal.sticky) d.modal = null;
+      if (e.key === 'Enter') d.modal.buttons[1].onClick();
+      return;
+    }
     d.current.key && d.current.key(e);
   });
 

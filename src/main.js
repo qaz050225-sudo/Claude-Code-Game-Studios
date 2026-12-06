@@ -1,5 +1,5 @@
 // Boot: load the pixel fonts, parse the scenario, set up the screen and scenes, run the loop.
-// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle|cards|deck|gacha&stage=0-2&at=40
+// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle|cards|deck|gacha|fight|explore|raid&stage=0-2&at=40
 import scenarioMd from '../assets/story/scenario.md';
 import { createScreen } from './engine/screen.js';
 import { createDirector } from './engine/scenes.js';
@@ -14,11 +14,13 @@ import { battleScene } from './scenes/battle.js';
 import { cardsScene } from './scenes/cards.js';
 import { deckScene } from './scenes/deck.js';
 import { gachaScene } from './scenes/gacha.js';
+import { fightScene, exploreScene, raidScene } from './scenes/fight.js';
 import { preloadPortraits } from './art/portraits.js';
 import { createSound } from './engine/sound.js';
 import { createAuth } from './engine/auth.js';
 import { createCloudSave, pickSave } from './engine/cloud-save.js';
 import { createInstaller } from './engine/app-install.js';
+import { startAppShell } from './engine/app-shell.js';
 import { SCROLLS } from './data/scrolls.js';
 import { drawBackground } from './art/backgrounds.js';
 
@@ -41,7 +43,7 @@ async function boot() {
   // cloud save in Firestore (saves/{uid}) for signed-in players
   game.cloud = createCloudSave({ onError: (m) => game.director && game.director.notify(m, 3) });
   const refresh = () => {
-    if (game.director && ['lobby', 'settings', 'story', 'cards', 'deck', 'gacha'].includes(game.director.name)) game.director.current.enter({});
+    if (game.director && ['lobby', 'settings', 'story', 'cards', 'deck', 'gacha', 'fight', 'explore', 'raid'].includes(game.director.name)) game.director.current.enter({});
   };
   // on sign-in pull the cloud save and keep whichever has more cleared stages (then the newer)
   const syncCloud = async (id) => {
@@ -89,7 +91,7 @@ async function boot() {
   const director = createDirector(game.screen, game.sound);
   game.director = director;
   // menus share the dusk piece; story and battle scenes choose their own music
-  const MENU_SCENES = new Set(['title', 'lobby', 'story', 'cards', 'deck', 'gacha', 'settings']);
+  const MENU_SCENES = new Set(['title', 'lobby', 'story', 'cards', 'deck', 'gacha', 'settings', 'fight', 'explore', 'raid']);
   director.onEnter = (name) => { if (MENU_SCENES.has(name)) game.sound.music('dusk'); };
   director.add('title', titleScene());
   director.add('lobby', lobbyScene(game));
@@ -100,6 +102,12 @@ async function boot() {
   director.add('cards', cardsScene(game));
   director.add('deck', deckScene(game));
   director.add('gacha', gachaScene(game));
+  director.add('fight', fightScene(game));
+  director.add('explore', exploreScene(game));
+  director.add('raid', raidScene(game));
+
+  // back button, leaving the game, background behaviour (Android app and browsers)
+  game.shell = startAppShell({ director, sound: game.sound, persist: () => game.persist(), auth: game.auth });
 
   const q = new URLSearchParams(location.search);
   const start = q.get('scene') || 'title';
