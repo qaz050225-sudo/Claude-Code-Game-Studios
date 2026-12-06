@@ -5,6 +5,7 @@
 export const CHAPTERS = {
   0: { name: '범죄자의 도시', place: '카멜롯 지상' },
   1: { name: '아발론으로', place: '제1관문 ~ 제3관문' },
+  2: { name: '지명수배', place: '카멜롯 ~ 카얼리온 본부' },
 };
 
 /** The chapter name for an act ('' when unnamed). */

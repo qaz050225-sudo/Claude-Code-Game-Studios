@@ -19,6 +19,13 @@ export const SUPPORTING = {
   '용병': { title: '카이어웬트 용병단', color: '#9a5a3a', silhouette: { height: 94, build: 1.35, hair: 'short', coat: 'armor', acc: 'sword' } },
   '주정뱅이': { title: '술집 손님', color: '#8a7a68', silhouette: { height: 82, build: 1.2, hair: 'bald', coat: 'vest', acc: 'cup' } },
   '루키우스 티베리우스': { title: '제3관문의 문지기', color: '#c8b07a', silhouette: { height: 98, build: 1.7, hair: 'bald', coat: 'armor', acc: 'none' } },
+  '어반': { title: '카사르 원장 대리인', color: '#9a9aa6', silhouette: { height: 88, build: 0.95, hair: 'neat', coat: 'tailcoat', acc: 'papers' } },
+  '현상금 사냥꾼': { title: '카멜롯 현상금 사냥꾼', color: '#a07a4a', silhouette: { height: 88, build: 1.1, hair: 'hood', coat: 'longcoat', acc: 'crossbow' } },
+  '카얼리온 경비병': { title: '카얼리온 본부 경비대', color: '#8a7448', silhouette: { height: 90, build: 1.15, hair: 'cap', coat: 'armor', acc: 'spear' } },
+  '터퀸 경': { title: '카얼리온 부단장', color: '#b04a3a', silhouette: { height: 96, build: 1.3, hair: 'short', coat: 'armor', acc: 'sword' } },
+  '제3단속팀 조원': { title: '황혼 제3단속팀', color: '#7a8aa0', silhouette: { height: 86, build: 1.0, hair: 'short', coat: 'jacket', acc: 'baton' } },
+  '다 팀장': { title: '황혼 제3단속팀 팀장', color: '#7aa0c8', silhouette: { height: 92, build: 1.05, hair: 'ponytail', coat: 'longcoat', acc: 'baton' } },
+  '카라도스 경': { title: '카얼리온 정문의 문지기', color: '#9aa0a8', silhouette: { height: 100, build: 1.7, hair: 'bald', coat: 'armor', acc: 'none' } },
   '국밥집 주인': { title: '시장 국밥집', color: '#a8906a', silhouette: { height: 80, build: 1.15, hair: 'cap', coat: 'overalls', acc: 'none' } },
 };
 

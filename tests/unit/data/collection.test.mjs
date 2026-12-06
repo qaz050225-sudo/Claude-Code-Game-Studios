@@ -15,10 +15,15 @@ test('clearing a stage adds its rewards', () => {
   assert.equal(owned.length, STARTER_SCROLLS.length + STAGE_REWARDS['0-1'].length);
 });
 
-test('every story stage hands out three new cards', () => {
+test('acts 0 and 1 hand out three new cards a stage, act 2 one, and no card twice', () => {
+  const seen = new Set();
   for (const [stage, ids] of Object.entries(STAGE_REWARDS)) {
-    assert.equal(ids.length, 3, stage);
-    for (const id of ids) assert.ok(!STARTER_SCROLLS.includes(id), `${stage} rewards a starter card`);
+    assert.equal(ids.length, stage.startsWith('2-') ? 1 : 3, stage);
+    for (const id of ids) {
+      assert.ok(!STARTER_SCROLLS.includes(id), `${stage} rewards a starter card`);
+      assert.ok(!seen.has(id), `${stage} hands out ${id} again`);
+      seen.add(id);
+    }
   }
 });
 

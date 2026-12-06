@@ -45,3 +45,20 @@ test('a guest fighter keeps the scripted tutorial deck', () => {
 test('a deck of the wrong size falls back to the encounter deck', () => {
   assert.equal(scrollDeckFor(ENCOUNTERS['0-4'], ['x']).length, 15);
 });
+
+test('act 2: 21 stages, every battle line has an encounter, mid-boss at 12 and gatekeeper boss at 20', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseScenario } = await import('../../../src/story/parser.js');
+  const { ENCOUNTERS, ENEMIES } = await import('../../../src/data/encounters.js');
+  const act2 = parseScenario(readFileSync(new URL('../../../assets/story/scenario.md', import.meta.url), 'utf8')).filter((s) => s.act === 2);
+  assert.equal(act2.length, 21);
+  for (const s of act2) assert.equal(!!ENCOUNTERS[s.id], s.hasBattle, `${s.id} battle and encounter agree`);
+  const talk = (s) => s.commands.filter((c) => c.type === 'say' || c.type === 'narration').length;
+  assert.ok(act2.some((s) => s.hasBattle && talk(s) === 0), 'some stages are battle only');
+  assert.ok(act2.some((s) => s.hasBattle && talk(s) > 0), 'some stages have story and battle');
+  assert.equal(ENCOUNTERS['2-12'].enemies[0], 'daLead');
+  assert.ok(ENEMIES.daLead.phase2, 'the third team leader has a second phase');
+  assert.equal(ENCOUNTERS['2-20'].enemies[0], 'carados');
+  assert.equal(ENEMIES.carados.title, '카얼리온 정문의 문지기');
+  assert.ok(!act2.some((s) => s.title.includes('공터')), 'no 공터 question scene');
+});

@@ -30,7 +30,15 @@ test('a melee figure reaches furthest toward its target on the impact frame', ()
 });
 
 test('the Caerleon rooftop is its own place and the archive tower keeps its own', () => {
-  assert.equal(placeOf({ raw: '카얼리온 본부 · 밤' }), 'hq');
+  assert.equal(placeOf({ raw: '카얼리온 본부 · 80층 옥상 · 밤' }), 'hq');
+  // Act 2 stays on the ground: the HQ's cellar, gate and lobby are not the rooftop
+  assert.equal(placeOf({ raw: '카얼리온 본부 · 지하 창고 · 밤' }), 'basement');
+  assert.equal(placeOf({ raw: '카얼리온 본부 정문 · 밤' }), 'street');
+  assert.equal(placeOf({ raw: '카얼리온 본부 · 1층 로비 · 밤' }), 'tower');
+  // '구역' is not a station: only '역 ' (a station name) or '승강장' picks the platform
+  assert.equal(placeOf({ raw: '카얼리온 구역 · 지하 수로 · 밤' }), 'basement');
+  assert.equal(placeOf({ raw: '카얼리온 구역 · 외곽 초소 거리 · 밤' }), 'street');
+  assert.equal(placeOf({ raw: '카멜롯 역 승강장 · 해 질 무렵' }), 'platform');
   assert.equal(placeOf({ raw: '카얼리온 본부 옥상 · 밤' }), 'hq');
   assert.equal(placeOf({ raw: '카사르 탑 기록실 · 밤' }), 'tower');
 });

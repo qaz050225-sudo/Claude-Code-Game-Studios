@@ -254,6 +254,187 @@ export const ENEMIES = {
       ],
     },
   },
+  // ── Act 2 · 지명수배 ──
+  bountyA: {
+    name: '현상금 사냥꾼', title: '카멜롯 현상금 사냥꾼', human: true, hp: 260, ...pick('현상금 사냥꾼'),
+    pattern: [
+      { name: '석궁 사격', dmg: 70 },
+      { name: '수배서 흔들기', san: 8, status: { s: 'regret', v: 1, target: 'hero' } },
+      { name: '조준 사격', dmg: 100 },
+    ],
+  },
+  bountyB: {
+    name: '사냥꾼 졸개', title: '카멜롯 현상금 사냥꾼', human: true, hp: 200, color: '#8a6a42',
+    silhouette: { height: 84, build: 1.0, hair: 'messy', coat: 'vest', acc: 'shortsword' },
+    pattern: [
+      { name: '칼질', dmg: 40, hits: 2 },
+      { name: '덫 놓기', dmg: 30, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+  },
+  bountyC: {
+    name: '사슬 사냥꾼', title: '카멜롯 현상금 사냥꾼', human: true, hp: 280, color: '#9a7a52',
+    silhouette: { height: 92, build: 1.3, hair: 'bald', coat: 'longcoat', acc: 'none' },
+    pattern: [
+      { name: '사슬 휘감기', dmg: 50, status: { s: 'disillusion', v: 2, target: 'hero' } },
+      { name: '버티기', guard: 90 },
+      { name: '사슬 내려치기', dmg: 90 },
+    ],
+  },
+  cGuard: {
+    name: '카얼리온 경비병', title: '카얼리온 본부 경비대', human: true, hp: 280, ...pick('카얼리온 경비병'),
+    pattern: [
+      { name: '창 찌르기', dmg: 70 },
+      { name: '방패 세우기', guard: 90 },
+      { name: '밀어붙이기', dmg: 50, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+  },
+  cGunner: {
+    name: '카얼리온 사수', title: '카얼리온 본부 경비대', human: true, hp: 220, color: '#7a6a44',
+    silhouette: { height: 86, build: 1.0, hair: 'cap', coat: 'jacket', acc: 'crossbow' },
+    pattern: [
+      { name: '연사', dmg: 30, hits: 3 },
+      { name: '조준', status: { s: 'joy', v: 2, target: 'self' } },
+      { name: '관통 사격', dmg: 110 },
+    ],
+  },
+  gaLead: {
+    name: '가 팀장', title: '황혼 제1단속팀 팀장', human: true, hp: 520, ...pick('가 팀장'),
+    pattern: [
+      { name: '……', san: 10 },
+      { name: '제압', dmg: 60, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '단속봉', dmg: 90 },
+      { name: '버티기', guard: 100 },
+    ],
+  },
+  naMember: {
+    name: '나 조원', title: '황혼 제1단속팀 단속 2조', human: true, hp: 380, ...pick('나 조원'),
+    pattern: [
+      { name: '연속 단속', dmg: 45, hits: 2 },
+      { name: '나모 몫', dmg: 80, status: { s: 'regret', v: 2, target: 'hero' } },
+      { name: '고함', san: 12 },
+    ],
+  },
+  duskB: {
+    name: '2조 조원', title: '황혼 제1단속팀 단속 2조', human: true, hp: 240, ...pick('2조 조원'),
+    pattern: [
+      { name: '단속봉', dmg: 50 },
+      { name: '엄호', guard: 70 },
+    ],
+  },
+  execA: {
+    name: '처형대원', title: '카얼리온 처형대', human: true, hp: 300, color: '#5a4a52',
+    silhouette: { height: 92, build: 1.2, hair: 'hood', coat: 'armor', acc: 'sword' },
+    pattern: [
+      { name: '목 베기', dmg: 100 },
+      { name: '피 냄새', san: 10, status: { s: 'joy', v: 2, target: 'self' } },
+      { name: '난도질', dmg: 40, hits: 3 },
+    ],
+  },
+  execB: {
+    name: '처형 창병', title: '카얼리온 처형대', human: true, hp: 280, color: '#4e4248',
+    silhouette: { height: 94, build: 1.15, hair: 'hood', coat: 'armor', acc: 'spear' },
+    pattern: [
+      { name: '등 꿰뚫기', dmg: 90, status: { s: 'despair', v: 1, target: 'hero' } },
+      { name: '창벽', guard: 100 },
+      { name: '찌르기', dmg: 60 },
+    ],
+  },
+  thirdA: {
+    name: '제3단속팀 조원', title: '황혼 제3단속팀', human: true, hp: 280, ...pick('제3단속팀 조원'),
+    pattern: [
+      { name: '단속봉', dmg: 60 },
+      { name: '포위', status: { s: 'regret', v: 2, target: 'hero' } },
+      { name: '제압술', dmg: 50, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+  },
+  thirdB: {
+    name: '제3단속팀 사수', title: '황혼 제3단속팀', human: true, hp: 230, color: '#6a7a90',
+    silhouette: { height: 84, build: 0.95, hair: 'cap', coat: 'jacket', acc: 'crossbow' },
+    pattern: [
+      { name: '경고 사격', dmg: 40, san: 6 },
+      { name: '조준 사격', dmg: 90 },
+    ],
+  },
+  // 2-12 · mid-boss: the third team's leader
+  daLead: {
+    name: '다 팀장', title: '황혼 제3단속팀 팀장', human: true, hp: 640, ...pick('다 팀장'),
+    pattern: [
+      { name: '쌍곤봉', dmg: 50, hits: 2 },
+      { name: '사수의 가르침', guard: 100, status: { s: 'joy', v: 2, target: 'self' } },
+      { name: '내려찍기', dmg: 110, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '분노', san: 12, status: { s: 'regret', v: 2, target: 'hero' } },
+    ],
+    phase2: {
+      hp: 380, color: '#9ac0e8',
+      silhouette: { height: 92, build: 1.05, hair: 'ponytail', coat: 'longcoat', acc: 'baton' },
+      summon: ['thirdA'],
+      pattern: [
+        { name: '가 선배 몫', dmg: 140, status: { s: 'despair', v: 2, target: 'hero' } },
+        { name: '연타', dmg: 45, hits: 3 },
+        { name: '포위망', guard: 120, status: { s: 'regret', v: 2, target: 'hero' } },
+        { name: '체포', dmg: 90, status: { s: 'stun', v: 1, target: 'hero' } },
+      ],
+    },
+  },
+  scout: {
+    name: '카얼리온 탐색병', title: '카얼리온 탐색대', human: true, hp: 240, color: '#8a7a50',
+    silhouette: { height: 86, build: 0.95, hair: 'hood', coat: 'cloak', acc: 'lantern' },
+    pattern: [
+      { name: '갈고리', dmg: 60, status: { s: 'disillusion', v: 1, target: 'hero' } },
+      { name: '횃불', dmg: 40, san: 6 },
+      { name: '신호', status: { s: 'joy', v: 2, target: 'self' } },
+    ],
+  },
+  tail: {
+    name: '미행꾼', title: '카얼리온 미행조', human: true, hp: 220, color: '#5a5a62',
+    silhouette: { height: 84, build: 0.9, hair: 'hood', coat: 'longcoat', acc: 'shortsword' },
+    pattern: [
+      { name: '그림자 찌르기', dmg: 70, san: 4 },
+      { name: '숨기', guard: 70 },
+      { name: '독 바른 칼', dmg: 30, status: { s: 'despair', v: 2, target: 'hero' } },
+    ],
+  },
+  // 2-16 on: Caerleon soldiers changed with iron and Avalon (Act 3's machine Fomor)
+  husk: {
+    name: '카얼리온 병사', title: '말 없는 병사', hp: 320, color: '#7a8a7a',
+    silhouette: { height: 92, build: 1.3, hair: 'bald', coat: 'armor', acc: 'claws' },
+    pattern: [
+      { name: '쉬익', san: 12, status: { s: 'fear', v: 1, target: 'hero' } },
+      { name: '쇠막대 휘두르기', dmg: 80 },
+      { name: '물어뜯기', dmg: 50, status: { s: 'erosion', v: 1, target: 'hero' } },
+    ],
+  },
+  brute: {
+    name: '부푼 병사', title: '말 없는 병사', hp: 460, color: '#6a7a6a',
+    silhouette: { height: 104, build: 1.7, hair: 'bald', coat: 'rags', acc: 'fists' },
+    pattern: [
+      { name: '짓누르기', dmg: 110 },
+      { name: '부풀기', guard: 130 },
+      { name: '팔 휘두르기', dmg: 50, hits: 2, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+  },
+  // 2-20 · boss: the gatekeeper of Caerleon's main gate, Turquine's brother
+  carados: {
+    name: '카라도스 경', title: '카얼리온 정문의 문지기', hp: 820, color: '#9aa0a8',
+    silhouette: { shape: 'boss', height: 140, hw: 50 },
+    pattern: [
+      { name: '쇠주먹', dmg: 100 },
+      { name: '증기 분출', dmg: 50, san: 6, status: { s: 'regret', v: 2, target: 'hero' } },
+      { name: '정문 막기', guard: 150, status: { s: 'joy', v: 2, target: 'self' } },
+      { name: '어깨 돌진', dmg: 70, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+    phase2: {
+      hp: 500, color: '#7a8a7a',
+      silhouette: { shape: 'boss', height: 140, hw: 50, broken: true },
+      summon: ['husk', 'brute'],
+      pattern: [
+        { name: '터진 파이프', dmg: 60, hits: 2, status: { s: 'erosion', v: 1, target: 'hero' } },
+        { name: '검은 증기', san: 15, status: { s: 'fear', v: 3, target: 'hero' } },
+        { name: '쇠문 내려치기', dmg: 150 },
+        { name: '선도의 문', dmg: 210, status: { s: 'despair', v: 2, target: 'hero' } },
+      ],
+    },
+  },
 };
 
 function pick(name) {
@@ -406,6 +587,90 @@ export const ENCOUNTERS = {
   '1-15': {
     title: '문지기 루키우스 티베리우스', hero: 'protagonist',
     enemies: ['lucius'], scrolls: STARTER_SCROLLS, seed: 115,
+  },
+  '2-2': {
+    title: '갱도의 포모르', hero: 'protagonist',
+    enemies: ['mud', 'crawler', 'shell'], scrolls: STARTER_SCROLLS, seed: 202,
+  },
+  '2-3': {
+    title: '현상금 사냥꾼', hero: 'protagonist',
+    enemies: ['bountyB', 'bountyA', 'bountyB'], scrolls: STARTER_SCROLLS, seed: 203,
+  },
+  '2-4': {
+    title: '사냥꾼 패거리', hero: 'protagonist',
+    enemies: ['bountyB', 'bountyC', 'bountyA'], scrolls: STARTER_SCROLLS, seed: 204,
+  },
+  '2-5': {
+    title: '카얼리온 경비병', hero: 'protagonist',
+    enemies: ['cGuard', 'cGunner', 'cGuard'], scrolls: STARTER_SCROLLS, seed: 205,
+  },
+  '2-6': {
+    title: '수로의 포모르', hero: 'protagonist',
+    enemies: ['mud', 'screamer', 'mud'], scrolls: STARTER_SCROLLS, seed: 206,
+    reinforce: [{ turn: 3, enemy: 'crawler' }],
+  },
+  '2-7': {
+    title: '뒷문 경비대', hero: 'protagonist',
+    enemies: ['cGuard', 'cGuard'], scrolls: STARTER_SCROLLS, seed: 207,
+    reinforce: [{ turn: 2, enemy: 'cGunner' }],
+  },
+  '2-8': {
+    title: '황혼 제1단속팀', hero: 'protagonist',
+    enemies: ['duskB', 'gaLead', 'naMember'], scrolls: STARTER_SCROLLS, seed: 208,
+  },
+  '2-9': {
+    title: '카얼리온 처형대', hero: 'protagonist',
+    enemies: ['execB', 'execA', 'execB'], scrolls: STARTER_SCROLLS, seed: 209,
+  },
+  '2-10': {
+    title: '카얼리온 추격대', hero: 'protagonist',
+    enemies: ['cGuard', 'execA', 'cGunner'], scrolls: STARTER_SCROLLS, seed: 210,
+  },
+  '2-11': {
+    title: '제3단속팀 추격조', hero: 'protagonist',
+    enemies: ['thirdA', 'thirdB', 'thirdA'], scrolls: STARTER_SCROLLS, seed: 211,
+  },
+  '2-12': {
+    title: '제3단속팀 팀장 다 팀장', hero: 'protagonist',
+    enemies: ['daLead'], scrolls: STARTER_SCROLLS, seed: 212,
+  },
+  '2-13': {
+    title: '카얼리온 탐색대', hero: 'protagonist',
+    enemies: ['scout', 'cGuard', 'scout'], scrolls: STARTER_SCROLLS, seed: 213,
+  },
+  '2-14': {
+    title: '카얼리온 미행조', hero: 'protagonist',
+    enemies: ['tail', 'tail', 'tail'], scrolls: STARTER_SCROLLS, seed: 214,
+  },
+  '2-15': {
+    title: '보급창 경비대', hero: 'protagonist',
+    enemies: ['cGuard', 'cGunner', 'cGuard'], scrolls: STARTER_SCROLLS, seed: 215,
+    reinforce: [{ turn: 3, enemy: 'scout' }],
+  },
+  '2-16': {
+    title: '말 없는 병사', hero: 'protagonist',
+    enemies: ['husk', 'husk', 'husk'], scrolls: STARTER_SCROLLS, seed: 216,
+  },
+  '2-17': {
+    title: '초소 수비대', hero: 'protagonist',
+    enemies: ['husk', 'cGunner', 'husk'], scrolls: STARTER_SCROLLS, seed: 217,
+  },
+  '2-18': {
+    title: '화물역 병사', hero: 'protagonist',
+    enemies: ['husk', 'brute', 'cGunner'], scrolls: STARTER_SCROLLS, seed: 218,
+  },
+  '2-19': {
+    title: '정문 방어선', hero: 'protagonist',
+    enemies: ['brute', 'husk', 'brute'], scrolls: STARTER_SCROLLS, seed: 219,
+  },
+  '2-20': {
+    title: '정문의 문지기 카라도스 경', hero: 'protagonist',
+    enemies: ['carados'], scrolls: STARTER_SCROLLS, seed: 220,
+  },
+  '2-21': {
+    title: '본부의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'brute', 'husk'], scrolls: STARTER_SCROLLS, seed: 221,
+    reinforce: [{ turn: 3, enemy: 'husk' }],
   },
 };
 

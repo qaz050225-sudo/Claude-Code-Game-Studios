@@ -300,7 +300,7 @@ export function storyScene(game) {
       text(ctx, cleared ? '클리어' : '처음', W - 24, 62, { size: 10, color: cleared ? PAL.amber : PAL.inkFaint, align: 'right' });
       text(ctx, s.title, x, 78, { size: 16, bold: true, color: PAL.ink });
       const lines = s.commands.filter((c) => c.type === 'say' || c.type === 'narration').length;
-      text(ctx, `${n.boss ? '이야기와 보스전' : (s.hasBattle ? '이야기와 전투' : '이야기')} · 대사 ${lines}줄`, x, 104, { size: 10, color: PAL.inkDim });
+      text(ctx, lines === 0 && s.hasBattle ? '전투' : `${n.boss ? '이야기와 보스전' : (s.hasBattle ? '이야기와 전투' : '이야기')} · 대사 ${lines}줄`, x, 104, { size: 10, color: PAL.inkDim });
       rule(ctx, x, 122, 24, PAL.amber);
       const teaser = (s.commands.find((c) => c.type === 'narration') || {}).text || '';
       wrap(ctx, teaser, tw, 12).slice(0, 4).forEach((l, i) => text(ctx, l, x, 136 + i * 20, { color: PAL.ink, shadow: false }));

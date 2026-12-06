@@ -22,7 +22,7 @@ export const PORTRAITS = {
     name: '갤러해드',
     expressions: ['neutral', 'gaze', 'smile', 'weary', 'worried', 'resolute'],
     base: 'neutral',
-    tags: { 놀람: 'worried', 미소: 'smile', 웃음: 'smile', 응시: 'gaze', 피곤: 'weary', 한숨: 'weary', 걱정: 'worried', 당황: 'worried', 진지: 'resolute', 결의: 'resolute' },
+    tags: { 놀람: 'worried', 미소: 'smile', 웃음: 'smile', 응시: 'gaze', 피곤: 'weary', 한숨: 'weary', 걱정: 'worried', 충격: 'worried', 고민: 'worried', 당황: 'worried', 진지: 'resolute', 결의: 'resolute' },
     battle: { idle: 'resolute', attack: 'resolute', hurt: 'worried', shaken: 'weary', win: 'smile', ult: 'gaze' },
   },
   lancelot: {
@@ -36,14 +36,14 @@ export const PORTRAITS = {
     name: '가웨인',
     expressions: ['smile', 'laugh', 'serious', 'prayer', 'troubled', 'confident'],
     base: 'smile',
-    tags: { 놀람: 'troubled', 충격: 'troubled', 미소: 'smile', 웃음: 'laugh', 밝음: 'laugh', 진지: 'serious', 기도: 'prayer', 경건: 'prayer', 걱정: 'troubled', 곤란: 'troubled', 자신감: 'confident' },
+    tags: { 놀람: 'troubled', 충격: 'troubled', 미소: 'smile', 웃음: 'laugh', 밝음: 'laugh', 진지: 'serious', 기도: 'prayer', 경건: 'prayer', 걱정: 'troubled', 곤란: 'troubled', 자신감: 'confident', 결의: 'serious' },
     battle: { idle: 'confident', attack: 'serious', hurt: 'troubled', shaken: 'troubled', win: 'laugh', ult: 'prayer' },
   },
   gareth: {
     name: '가레스',
     expressions: ['grin', 'excited', 'surprised', 'laugh', 'chatter', 'pout'],
     base: 'chatter',
-    tags: { 결의: 'grin', 웃음: 'laugh', 미소: 'grin', 신남: 'excited', 흥분: 'excited', 놀람: 'surprised', 당황: 'surprised', 수다: 'chatter', 시무룩: 'pout', 삐침: 'pout' },
+    tags: { 결의: 'grin', 웃음: 'laugh', 미소: 'grin', 신남: 'excited', 흥분: 'excited', 놀람: 'surprised', 당황: 'surprised', 수다: 'chatter', 시무룩: 'pout', 삐침: 'pout', 분노: 'pout', 충격: 'surprised', 긴장: 'surprised' },
     battle: { idle: 'grin', attack: 'excited', hurt: 'surprised', shaken: 'pout', win: 'laugh', ult: 'excited' },
   },
   mordred: {
@@ -64,7 +64,7 @@ export const PORTRAITS = {
     name: '나 조원',
     expressions: ['grin', 'smirk', 'annoyed', 'laugh', 'glare', 'worried'],
     base: 'grin',
-    tags: { 웃음: 'laugh', 미소: 'smirk', 장난: 'smirk', 투덜: 'annoyed', 짜증: 'annoyed', 진지: 'glare', 의아: 'worried', 걱정: 'worried' },
+    tags: { 웃음: 'laugh', 미소: 'smirk', 장난: 'smirk', 투덜: 'annoyed', 짜증: 'annoyed', 진지: 'glare', 의아: 'worried', 걱정: 'worried', 충격: 'worried', 분노: 'glare', 시무룩: 'worried', 힘없음: 'worried' },
     battle: { idle: 'grin', attack: 'glare', hurt: 'worried', shaken: 'worried', win: 'laugh', ult: 'glare' },
   },
 };

@@ -662,7 +662,7 @@ function front(sc) {
 
 /** Which painter a [배경] line uses, by keyword, first match wins. */
 const PLACES = [
-  ['검은 화면', 'black'], ['카얼리온 본부', 'hq'], ['본부 옥상', 'hq'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
+  ['검은 화면', 'black'], ['본부 옥상', 'hq'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['로비', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], [/(^|\s)역(\s|$)/, 'platform'], // a station on its own, never the 역 in 구역
   ['사무실 문', 'door'], ['사무실', 'office'], ['본거지', 'basement'], ['지하', 'basement'],
   ['시장', 'market'], ['공터', 'lot'], ['골목', 'alley'], ['큰길', 'street'], ['거리', 'street'],
 ];
@@ -671,7 +671,7 @@ const PAINT = { train, platform, door: officeDoor, office, basement, lot, street
 /** The painter id for a background. */
 export function placeOf(bg) {
   const s = (bg && (bg.raw || bg.place)) || '';
-  const hit = PLACES.find(([k]) => s.includes(k));
+  const hit = PLACES.find(([k]) => (k instanceof RegExp ? k.test(s) : s.includes(k)));
   return hit ? hit[1] : 'street';
 }
 
