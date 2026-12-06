@@ -43,7 +43,7 @@ test('recorded tracks point at files that ship in assets/music', async () => {
   const { FILE_TRACKS } = await import('../../../src/engine/music.js');
   const { existsSync } = await import('node:fs');
   for (const [id, t] of Object.entries(FILE_TRACKS)) assert.ok(existsSync(`assets/${t.src}`), `${id} ${t.src}`);
-  for (const id of ['menu', 'battle', 'lucius1', 'lucius2']) assert.ok(FILE_TRACKS[id], id);
+  for (const id of ['menu', 'battle', 'boss', 'lucius1', 'lucius2']) assert.ok(FILE_TRACKS[id], id);
 });
 
 test('Lucius Tiberius has his own piece per phase; other fights fall back', async () => {
@@ -53,4 +53,9 @@ test('Lucius Tiberius has his own piece per phase; other fights fall back', asyn
   assert.equal(battleTrack([{ id: 'lucius', phased: true }], true), 'lucius2');
   assert.equal(battleTrack([{ id: 'thug' }], false), 'battle');
   assert.equal(battleTrack([{ id: 'overseer' }], true), 'boss');
+});
+
+test('recorded tracks rest 2.5 s between play-throughs', async () => {
+  const { LOOP_GAP } = await import('../../../src/engine/music.js');
+  assert.equal(LOOP_GAP, 2.5);
 });

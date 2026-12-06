@@ -9,8 +9,9 @@
 //   m.play('dusk')   crossfades to a track (same id: nothing happens)
 //   m.stop()         fades out
 //
-// Recorded pieces (FILE_TRACKS) play from assets/music through the same bus and crossfade the
-// same way: the lobby and menus, ordinary battles, and Lucius Tiberius's two phases.
+// Recorded pieces (FILE_TRACKS) play from assets/music through the same bus, repeat forever with
+// LOOP_GAP seconds of silence between play-throughs, and crossfade the
+// same way: the lobby and menus, ordinary battles, other bosses and Lucius Tiberius's two phases.
 
 /**
  * The tracks. chords: one per bar — pad voicing (MIDI notes), bass root (MIDI), scale
@@ -25,9 +26,13 @@
 export const FILE_TRACKS = {
   menu: { src: 'music/ruined-castle-menu.mp3', level: 0.9 }, // lobby and the other menu screens
   battle: { src: 'music/cave-combat-loop.mp3', level: 0.85 }, // ordinary battles
+  boss: { src: 'music/d-minor-ostinato.mp3', level: 0.9 }, // every other boss (story, raid, explore boss rounds)
   lucius1: { src: 'music/bell-of-the-void.mp3', level: 0.9 }, // Lucius Tiberius, phase 1
   lucius2: { src: 'music/corrupted-sovereign.mp3', level: 0.9 }, // Lucius Tiberius, phase 2
 };
+
+/** Seconds of silence between the end of a recorded track and its next play-through. */
+export const LOOP_GAP = 2.5;
 
 /** Bosses with their own music: enemy id → [phase 1 track, phase 2 track]. */
 export const BOSS_MUSIC = {
@@ -324,6 +329,7 @@ export function createMusic(ctx, dest, getVolume) {
     c.out.gain.cancelScheduledValues(now);
     c.out.gain.setValueAtTime(c.out.gain.value, now);
     c.out.gain.linearRampToValueAtTime(0, now + sec);
+    if (c.gap) { clearTimeout(c.gap); c.gap = 0; }
     setTimeout(() => { if (c.el) { c.el.pause(); c.el.removeAttribute('src'); c.el.load(); } c.out.disconnect(); }, sec * 1000 + (c.el ? 200 : 3000));
   }
 
@@ -333,11 +339,15 @@ export function createMusic(ctx, dest, getVolume) {
     if (!Media) return null;
     const el = new Media();
     el.src = def.src;
-    el.loop = true;
     el.preload = 'auto';
     try { ctx.createMediaElementSource(el).connect(out); } catch { return null; }
+    const c = { id, el, out, gap: 0 };
+    // loops forever, with LOOP_GAP seconds of quiet between one play-through and the next
+    el.addEventListener('ended', () => {
+      c.gap = setTimeout(() => { c.gap = 0; if (cur !== c) return; el.currentTime = 0; el.play().catch(() => {}); }, LOOP_GAP * 1000);
+    });
     el.play().catch(() => { /* waits for the next gesture; resume() retries */ });
-    return { id, el, out };
+    return c;
   }
 
   return {
@@ -366,9 +376,9 @@ export function createMusic(ctx, dest, getVolume) {
     /** Fades the music out. */
     stop() { if (cur) { fadeOut(cur, 1.2); cur = null; } },
     /** Holds a recorded track where it is (the game left the screen). */
-    pause() { if (cur && cur.el) cur.el.pause(); },
+    pause() { if (cur && cur.el) { if (cur.gap) { clearTimeout(cur.gap); cur.gap = 0; } cur.el.pause(); } },
     /** Carries on a held recorded track. */
-    resume() { if (cur && cur.el && cur.el.paused) cur.el.play().catch(() => {}); },
+    resume() { if (cur && cur.el && cur.el.paused && !cur.gap) { if (cur.el.ended) cur.el.currentTime = 0; cur.el.play().catch(() => {}); } },
     get current() { return cur ? cur.id : null; },
     /** Schedules everything up to `seconds` ahead at once (offline rendering, checks). */
     prime(seconds) { tick(ctx.currentTime + seconds); },
