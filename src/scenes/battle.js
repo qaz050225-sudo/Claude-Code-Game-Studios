@@ -24,6 +24,7 @@ import { CATEGORY } from '../data/scrolls.js';
 import { ENCOUNTERS, ENEMIES, buildEncounter, buildBattleOptions, scrollDeckFor, STARTER_SCROLLS, fighterFor, scaledEnemy } from '../data/encounters.js';
 import { getDungeon, getBoss, roundEnemies, raidEnemies, isBossRound, exploreXp, EXPLORE, raidReward, roundCost, spendStamina, DIFFS } from '../data/modes.js';
 import { createBattleFx, STATUS_FX } from '../battle/fx.js';
+import { battleTrack, BOSS_MUSIC } from '../engine/music.js';
 import { activeDeck } from '../data/collection.js';
 import { getCharacter } from '../data/characters.js';
 import { fighterForStage, fighterProfile, awardBattle, addXp, ensureGrowth } from '../data/progression.js';
@@ -206,11 +207,11 @@ export function battleScene(game) {
       this.playMusic();
     },
 
-    /** A low, uneasy bed under every fight, and battle music (its own piece for a boss). */
+    /** A low, uneasy bed under every fight, and battle music (a boss's own piece, per phase). */
     playMusic() {
       const m = this.mode;
       const boss = m ? m.kind === 'raid' || isBossRound(m.round) : (this.enc.enemies || []).some((id) => ENEMIES[id] && ENEMIES[id].phase2);
-      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감'); game.sound.music(boss ? 'boss' : 'battle'); }
+      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감'); game.sound.music(battleTrack(this.b ? this.b.enemies : this.enc.enemies, boss)); }
     },
 
     /** The mode's title for the top bar. */
@@ -513,6 +514,7 @@ export function battleScene(game) {
             if (np) this.fx.spawn('kill', np.x, np.y, { height: np.h });
             this.banner = { text: `${ev.name} · 2페이즈`, t: 1.6 };
             sfx('ult'); this.kick(0.6, 6);
+            { const risen = this.b.enemies.find((x) => x.key === ev.target); if (risen && BOSS_MUSIC[risen.id] && game.sound) game.sound.music(BOSS_MUSIC[risen.id][1]); }
             break;
           }
           case 'join':

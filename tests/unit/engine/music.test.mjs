@@ -38,3 +38,19 @@ test('story bgm lines pick a track by keyword', () => {
   assert.equal(trackForBgm('정지'), null);
   assert.equal(trackForBgm('거리의 소음'), 'dusk');
 });
+
+test('recorded tracks point at files that ship in assets/music', async () => {
+  const { FILE_TRACKS } = await import('../../../src/engine/music.js');
+  const { existsSync } = await import('node:fs');
+  for (const [id, t] of Object.entries(FILE_TRACKS)) assert.ok(existsSync(`assets/${t.src}`), `${id} ${t.src}`);
+  for (const id of ['menu', 'battle', 'lucius1', 'lucius2']) assert.ok(FILE_TRACKS[id], id);
+});
+
+test('Lucius Tiberius has his own piece per phase; other fights fall back', async () => {
+  const { battleTrack } = await import('../../../src/engine/music.js');
+  assert.equal(battleTrack(['lucius'], true), 'lucius1');
+  assert.equal(battleTrack([{ id: 'lucius', phased: false }], true), 'lucius1');
+  assert.equal(battleTrack([{ id: 'lucius', phased: true }], true), 'lucius2');
+  assert.equal(battleTrack([{ id: 'thug' }], false), 'battle');
+  assert.equal(battleTrack([{ id: 'overseer' }], true), 'boss');
+});

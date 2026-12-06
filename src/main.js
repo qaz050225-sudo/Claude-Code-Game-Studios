@@ -92,7 +92,7 @@ async function boot() {
   game.director = director;
   // menus share the dusk piece; story and battle scenes choose their own music
   const MENU_SCENES = new Set(['title', 'lobby', 'story', 'cards', 'deck', 'gacha', 'settings', 'fight', 'explore', 'raid']);
-  director.onEnter = (name) => { if (MENU_SCENES.has(name)) game.sound.music('dusk'); };
+  director.onEnter = (name) => { if (MENU_SCENES.has(name)) game.sound.music('menu'); };
   director.add('title', titleScene());
   director.add('lobby', lobbyScene(game));
   director.add('settings', settingsScene(game));

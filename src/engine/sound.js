@@ -77,7 +77,7 @@ export function createSound(getVolume, getMusicVolume = () => 0.5) {
   const recent = new Map();
 
   function unlock() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); if (music) music.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
@@ -177,9 +177,9 @@ export function createSound(getVolume, getMusicVolume = () => 0.5) {
       if (def) startBed(def); else stopBed(0.4);
     },
     /** Stops every sound at once (the game left the screen or is closing). */
-    pause() { if (ctx && ctx.state === 'running') ctx.suspend(); },
+    pause() { if (music) music.pause(); if (ctx && ctx.state === 'running') ctx.suspend(); },
     /** Lets sound play again after pause. */
-    resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
+    resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); if (music) music.resume(); },
     /** Fades the ambience out (leaving the story). */
     silence() { wantBed = null; if (ctx) stopBed(0.8); },
     /** Plays a music track by id; null fades the music out. */

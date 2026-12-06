@@ -8,6 +8,9 @@
 //   const m = createMusic(ctx, destination, getVolume)
 //   m.play('dusk')   crossfades to a track (same id: nothing happens)
 //   m.stop()         fades out
+//
+// Recorded pieces (FILE_TRACKS) play from assets/music through the same bus and crossfade the
+// same way: the lobby and menus, ordinary battles, and Lucius Tiberius's two phases.
 
 /**
  * The tracks. chords: one per bar — pad voicing (MIDI notes), bass root (MIDI), scale
@@ -15,6 +18,37 @@
  * arpeggio), 'bell' (sparse high bells) or null. density: how often the lead plays a note.
  * bass: 'whole' | 'half' | 'pulse'. drums: null | 'battle' | 'boss'. cutoff: pad brightness.
  */
+/**
+ * Recorded tracks: id → file under music/ (copied from assets/music by the build) and level.
+ * A recorded track wins over a code track of the same id.
+ */
+export const FILE_TRACKS = {
+  menu: { src: 'music/ruined-castle-menu.mp3', level: 0.9 }, // lobby and the other menu screens
+  battle: { src: 'music/cave-combat-loop.mp3', level: 0.85 }, // ordinary battles
+  lucius1: { src: 'music/bell-of-the-void.mp3', level: 0.9 }, // Lucius Tiberius, phase 1
+  lucius2: { src: 'music/corrupted-sovereign.mp3', level: 0.9 }, // Lucius Tiberius, phase 2
+};
+
+/** Bosses with their own music: enemy id → [phase 1 track, phase 2 track]. */
+export const BOSS_MUSIC = {
+  lucius: ['lucius1', 'lucius2'],
+};
+
+/**
+ * The music for a fight from its enemies (battle units or ids): a boss's own piece, its phase
+ * two piece once it has risen, else 'boss' for any other boss and 'battle' otherwise.
+ * @param {(string|{id:string, phased?:boolean})[]} enemies
+ * @param {boolean} boss whether the fight counts as a boss fight
+ */
+export function battleTrack(enemies, boss) {
+  for (const e of enemies || []) {
+    const id = typeof e === 'string' ? e : e && e.id;
+    const own = BOSS_MUSIC[id];
+    if (own) return own[e && e.phased ? 1 : 0];
+  }
+  return boss ? 'boss' : 'battle';
+}
+
 export const TRACKS = {
   // the city at dusk: lobby and menus
   dusk: {
@@ -272,7 +306,7 @@ export function createMusic(ctx, dest, getVolume) {
     if (!cur) return;
     const vol = getVolume();
     bus.gain.setTargetAtTime(vol * 0.8, ctx.currentTime, 0.3);
-    if (vol <= 0) return;
+    if (vol <= 0 || cur.el) return;
     const spb = 60 / cur.track.bpm;
     for (;;) {
       const e = cur.loop.events[cur.idx];
@@ -290,16 +324,39 @@ export function createMusic(ctx, dest, getVolume) {
     c.out.gain.cancelScheduledValues(now);
     c.out.gain.setValueAtTime(c.out.gain.value, now);
     c.out.gain.linearRampToValueAtTime(0, now + sec);
-    setTimeout(() => c.out.disconnect(), sec * 1000 + 3000);
+    setTimeout(() => { if (c.el) { c.el.pause(); c.el.removeAttribute('src'); c.el.load(); } c.out.disconnect(); }, sec * 1000 + (c.el ? 200 : 3000));
+  }
+
+  /** Starts a recorded track: a looping audio element routed into the bus. */
+  function startFile(id, def, out) {
+    const Media = globalThis.Audio;
+    if (!Media) return null;
+    const el = new Media();
+    el.src = def.src;
+    el.loop = true;
+    el.preload = 'auto';
+    try { ctx.createMediaElementSource(el).connect(out); } catch { return null; }
+    el.play().catch(() => { /* waits for the next gesture; resume() retries */ });
+    return { id, el, out };
   }
 
   return {
     /** Crossfades to a track by id. */
     play(id) {
       if (cur && cur.id === id) return;
+      const file = FILE_TRACKS[id];
       const track = TRACKS[id];
-      if (cur) fadeOut(cur, 1.6);
-      if (!track) { cur = null; return; }
+      if (cur) fadeOut(cur, file ? 1 : 1.6);
+      if (!track && !file) { cur = null; return; }
+      if (file) {
+        const fo = ctx.createGain();
+        fo.gain.setValueAtTime(0, ctx.currentTime);
+        fo.gain.linearRampToValueAtTime(file.level, ctx.currentTime + 1);
+        fo.connect(bus);
+        cur = startFile(id, file, fo);
+        tick();
+        return;
+      }
       const out = ctx.createGain();
       out.gain.setValueAtTime(0, ctx.currentTime);
       out.gain.linearRampToValueAtTime(track.level, ctx.currentTime + 2);
@@ -308,6 +365,10 @@ export function createMusic(ctx, dest, getVolume) {
     },
     /** Fades the music out. */
     stop() { if (cur) { fadeOut(cur, 1.2); cur = null; } },
+    /** Holds a recorded track where it is (the game left the screen). */
+    pause() { if (cur && cur.el) cur.el.pause(); },
+    /** Carries on a held recorded track. */
+    resume() { if (cur && cur.el && cur.el.paused) cur.el.play().catch(() => {}); },
     get current() { return cur ? cur.id : null; },
     /** Schedules everything up to `seconds` ahead at once (offline rendering, checks). */
     prime(seconds) { tick(ctx.currentTime + seconds); },
