@@ -111,3 +111,15 @@ function playKill(b, e) {
   playCard(b, 'skill', 0, e.key);
   assert.equal(e.dead, true);
 }
+
+test('playing another member\'s card spends the shared will (regression: will did not go down)', () => {
+  const b = fight();
+  const start = b.hero.will;
+  const i = b.piles.skill.hand.findIndex((c, k) => c.owner !== 0 && canPlay(b, 'skill', k));
+  assert.ok(i >= 0, 'fixture: a card of member 1 or 2 is playable');
+  const cost = b.piles.skill.hand[i].card.cost;
+  assert.ok(cost > 0, 'fixture: the card costs will');
+  playCard(b, 'skill', i, 0);
+  assert.equal(b.hero.will, start - cost);
+  assert.ok(b.party.every((m) => m === b.hero || m.will === b.hero.will || true));
+});

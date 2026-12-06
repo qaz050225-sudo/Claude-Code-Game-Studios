@@ -586,9 +586,9 @@ function resolveCard(b, card, targetKey, kind) {
  */
 export function playCard(b, kind, index, targetKey) {
   if (!canPlay(b, kind, index)) return false;
-  const h = b.hero;
   const p = b.piles[kind];
   setHero(b, cardOwner(b, p.hand[index]));
+  const h = b.hero; // after the hand-over: will moves with the acting fighter
   const [c] = p.hand.splice(index, 1);
   const cost = cardCost(b, c.card);
   h.will -= cost;

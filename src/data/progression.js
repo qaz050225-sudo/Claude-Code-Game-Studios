@@ -66,8 +66,8 @@ export function ownedCharacters(save) {
 }
 
 /**
- * Who goes into a party fight: the saved raid party (owned members only), topped up with the
- * chosen fighter and then the other owned characters, up to n.
+ * Who goes into a party fight: the saved raid party (owned members only, as picked), or with
+ * nothing saved the chosen fighter and then the other owned characters, up to n.
  * @param {object} save
  * @param {number} [n]
  * @returns {string[]} character ids
@@ -75,7 +75,9 @@ export function ownedCharacters(save) {
 export function raidParty(save, n = 3) {
   const owned = ownedCharacters(save).map((c) => c.id);
   const out = [];
-  for (const id of [...(save.raidParty || []), save.fighter, ...owned]) {
+  const picked = (save.raidParty || []).filter((id) => owned.includes(id));
+  // a saved pick is kept as it is (fewer than n is fine); only with none saved is it filled
+  for (const id of picked.length ? picked : [save.fighter, ...owned]) {
     if (out.length >= n) break;
     if (id && owned.includes(id) && !out.includes(id)) out.push(id);
   }

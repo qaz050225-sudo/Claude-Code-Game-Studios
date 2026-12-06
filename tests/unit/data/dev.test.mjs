@@ -42,3 +42,14 @@ test('the developer account never runs out of 행동력, and loses it when anoth
   spendStamina(s, 10);
   assert.equal(stamina(s).value, full - 10);
 });
+
+test('the raid party is who the player picked, without refilling Arthur (regression)', async () => {
+  const { raidParty } = await import('../../../src/data/progression.js');
+  const s = defaultSave();
+  applyDev(s, { name: '오형택' });
+  s.fighter = 'protagonist';
+  s.raidParty = ['gawain', 'merlin'];
+  assert.deepEqual(raidParty(s, 3), ['gawain', 'merlin']);
+  delete s.raidParty;
+  assert.equal(raidParty(s, 3)[0], 'protagonist', 'with nothing saved: the chosen fighter leads');
+});

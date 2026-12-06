@@ -1,7 +1,10 @@
 // 트리스탄의 독룡: the raid boss too big for the screen. Only its head, chest (with the gem)
 // and front claw show, coming in from the right edge; the rest of it is off screen.
 // Drawn like every fighter here: a near-black mass with a coloured rim light on the edges
-// that face the party (left, top), snapped to whole pixels and a few colours.
+// that face the party (left, top), snapped to whole pixels and a few colours. Volume comes
+// from light computed over each dark mass (a rounded height from the distance to its edge,
+// a normal from that, a key from the upper left, a faint bounce from below) snapped to four
+// dark greens, plus the shadow the head and the claw cast on the body behind them.
 //
 //   drawDragon(ctx, ox, floorY, { t, broken: {head, gem, claw}, flash: {head, gem, claw}, hit })
 //   DRAGON_PARTS  where each targetable part sits, relative to (ox, floorY)
@@ -26,6 +29,11 @@ const RIM = '#6fae5a';
 const RIM_HI = '#a8e08a';
 const SCALE_C = '#1c2a1c';
 const DEAD_RIM = '#3a3a36';
+// the dark mass in light steps, darkest first: shade, mass, half lit, lit; and the bounce
+const SHADE = ['#060707', DARK, '#142019', '#1c2e20'];
+const BOUNCE = '#0f1d1b';
+const DEAD_SHADE = ['#060606', DARK, '#1a1a19', '#252523'];
+const KEY = (() => { const v = [-0.6, -0.66, 0.45]; const l = Math.hypot(...v); return v.map((c) => c / l); })();
 
 const cache = new Map();
 
@@ -51,6 +59,71 @@ function harden(cv) {
   const d = im.data;
   for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 110 ? 255 : 0;
   g.putImageData(im, 0, 0);
+  return cv;
+}
+
+/**
+ * Gives every dark-mass pixel of a hardened sprite a light step: the height rises with the
+ * distance to the mass's edge (a rim or the outside), the normal is that height's slope,
+ * and the key and a bounce from the lower right pick one of a few tones. Rims, scales,
+ * teeth and anything else that is not the mass colour are left as they are.
+ */
+function shade(cv, ramp = SHADE, R = 14) {
+  const g = cv.getContext('2d');
+  const w = cv.width; const h = cv.height;
+  const im = g.getImageData(0, 0, w, h);
+  const d = im.data;
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = d[i * 4 + 3] && d[i * 4] === 10 && d[i * 4 + 1] === 11 && d[i * 4 + 2] === 12 ? 1 : 0;
+  // chamfer distance to the nearest pixel that is not mass
+  const dist = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) dist[i] = dark[i] ? 1e6 : 0;
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : dist[y * w + x]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!dark[i]) continue;
+    dist[i] = Math.min(dist[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.4, at(x + 1, y - 1) + 1.4);
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x; if (!dark[i]) continue;
+    dist[i] = Math.min(dist[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.4, at(x - 1, y + 1) + 1.4);
+  }
+  // the rounded height, then box-blurred twice so the chamfer's facets do not show as stripes
+  let hf = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) hf[i] = dark[i] ? Math.sqrt(Math.min(dist[i], R) / R) * R * 0.9 : 0;
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Float32Array(w * h); const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let a = 0; for (let k = -2; k <= 2; k++) a += hf[y * w + Math.min(w - 1, Math.max(0, x + k))]; tmp[y * w + x] = a / 5; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let a = 0; for (let k = -2; k <= 2; k++) a += tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x]; out[y * w + x] = a / 5; }
+    hf = out;
+  }
+  const hgt = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : hf[y * w + x]);
+  const hexes = [...ramp, BOUNCE].map((c) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!dark[i]) continue;
+    const gx = (hgt(x + 1, y) - hgt(x - 1, y)) / 2;
+    const gy = (hgt(x, y + 1) - hgt(x, y - 1)) / 2;
+    const l = Math.hypot(gx, gy, 1);
+    const nx = -gx / l; const ny = -gy / l; const nz = 1 / l;
+    const key = nx * KEY[0] + ny * KEY[1] + nz * KEY[2];
+    let k = key > 0.8 ? 3 : key > 0.6 ? 2 : key > 0.36 ? 1 : 0;
+    // light thrown back up from the floor onto the lower right turn of a form
+    if (ramp === SHADE && k === 0 && dist[i] <= 3 && nx * 0.5 + ny * 0.75 > 0.55) k = 4;
+    const c = hexes[k];
+    d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2];
+  }
+  g.putImageData(im, 0, 0);
+  return cv;
+}
+
+/** Darkens the body where the head and claw stand in front of it: their shapes, pushed down right. */
+function castOn(cv, casters, dx = 6, dy = 7) {
+  const g = cv.getContext('2d');
+  const sh = canvas(cv.width, cv.height);
+  const s = sh.getContext('2d');
+  for (const c of casters) s.drawImage(c, dx, dy);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = 'rgba(0,0,0,0.55)'; s.fillRect(0, 0, cv.width, cv.height);
+  g.save(); g.globalCompositeOperation = 'source-atop'; g.drawImage(sh, 0, 0); g.restore();
   return cv;
 }
 
@@ -93,6 +166,7 @@ function bodySprite(gemBroken) {
     g.fillRect(186, F - 104, 12, 2); g.fillRect(190, F - 112, 2, 20);
   }
   harden(cv);
+  shade(cv, SHADE, 18);
   cache.set(key, cv);
   return cv;
 }
@@ -124,6 +198,7 @@ function headSprite(broken) {
   // nostril
   g.fillStyle = '#05060a'; g.fillRect(18, F - 184 + drop, 3, 2);
   harden(cv);
+  shade(cv, broken ? DEAD_SHADE : SHADE, 9);
   cache.set(key, cv);
   return cv;
 }
@@ -143,8 +218,21 @@ function clawSprite(broken) {
   // talons pointing at the party
   g.fillStyle = broken ? '#4a4a44' : '#d8d8c0';
   for (let k = 0; k < 3; k++) poly(g, [[100 + k * 18, F - 8], [80 + k * 18, F], [100 + k * 18, F]]);
-  if (broken) { g.fillStyle = '#05060a'; g.fillRect(136, F - 40, 14, 2); g.fillRect(144, F - 34, 2, 12); }
   harden(cv);
+  shade(cv, broken ? DEAD_SHADE : SHADE, 10);
+  if (broken) { g.fillStyle = '#05060a'; g.fillRect(136, F - 40, 14, 2); g.fillRect(144, F - 34, 2, 12); }
+  cache.set(key, cv);
+  return cv;
+}
+
+/** The body with the head's and the claw's shadows on it, for one set of broken parts. */
+function shadowedBody(gem, head, claw) {
+  const key = `shadowed${+gem}${+head}${+claw}`;
+  if (cache.has(key)) return cache.get(key);
+  const src = bodySprite(gem);
+  const cv = canvas(src.width, src.height);
+  cv.getContext('2d').drawImage(src, 0, 0);
+  castOn(cv, [headSprite(head), clawSprite(claw)]);
   cache.set(key, cv);
   return cv;
 }
@@ -178,7 +266,7 @@ export function drawDragon(ctx, ox, floorY, o = {}) {
       ctx.restore();
     }
   };
-  blit(bodySprite(!!br.gem), nd.gem || 0, -breath, fl.gem);
+  blit(shadowedBody(!!br.gem, !!br.head, !!br.claw), nd.gem || 0, -breath, fl.gem);
   blit(clawSprite(!!br.claw), nd.claw || 0, 0, fl.claw);
   blit(headSprite(!!br.head), nd.head || 0, -breath * 2, fl.head);
   // the gem's glow and the eye are lights, drawn over the masses
