@@ -592,6 +592,64 @@ function tower(scene, T, R, o = {}) {
   return { dust: true };
 }
 
+/**
+ * 카얼리온 본부 옥상: the top of the eighty-floor tower, where the fight happens. The city
+ * lies far below the parapet; behind the fighters stands the top floor, a curtain wall of
+ * glass panels in a grid of metal mullions under a concrete crown with Caerleon's gear.
+ * Planes: sky · the city below · the curtain wall · masts and plant · the rooftop deck.
+ * The glass is baked dark: backgrounds.js lights it from inside per frame (motion.curtain),
+ * light swelling behind the panels with the mullions dark against it and spilling onto the deck.
+ */
+function hq(sc, T, R, o) {
+  const hz = o.horizon;
+  paintSky(sc.plane('sky'), T, R, hz);
+  // the city far below: low roofs and a dense scatter of lit windows close to the horizon
+  skyline(sc.plane('far', { par: 0.06, haze: 0.6, ambient: 0.06 }), R, T, hz + 2, 6, 34, 'far', 0.14, 10, 26, 2);
+  const wall = sc.plane('wall', { par: 0.3, haze: 0.06, ambient: 0.1 });
+  const cw = { x0: CX - 208, x1: CX + 208, y0: 64, y1: hz - 2, col: 26, row: 33, mull: 3, tran: 2 };
+  // the crown: a concrete slab and parapet over the glass, the gear on its face
+  wall.rect(cw.x0 - 14, 30, cw.x1 - cw.x0 + 28, 34, 'stone', (x, y) => ((y === 52 || (x - cw.x0) % 50 === 0) ? -1 : 0));
+  wall.rect(cw.x0 - 18, 26, cw.x1 - cw.x0 + 36, 5, 'stone', 1);
+  wall.ellipse(CX, 46, 11, 11, 'metal', 1);
+  wall.ellipse(CX, 46, 5, 5, 'metal', -2);
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; wall.rect(Math.round(CX + Math.cos(a) * 12) - 2, Math.round(46 + Math.sin(a) * 12) - 2, 4, 4, 'metal', 1); }
+  // the curtain wall: glass panels with a faint diagonal sheen, mullions and transoms over them
+  wall.rect(cw.x0, cw.y0, cw.x1 - cw.x0, cw.y1 - cw.y0, 'glass', (x, y) => (((x + y) % 61) < 3 ? 2 : ((x + y) % 61) < 6 ? 1 : 0));
+  for (let x = cw.x0; x <= cw.x1; x += cw.col) wall.rect(x - 1, cw.y0, cw.mull, cw.y1 - cw.y0, 'metal', 0);
+  for (let y = cw.y0; y <= cw.y1; y += cw.row) wall.rect(cw.x0, y, cw.x1 - cw.x0, cw.tran, 'metal', 1);
+  wall.rect(cw.x0 - 6, cw.y0, 6, cw.y1 - cw.y0, 'stone', 0);
+  wall.rect(cw.x1, cw.y0, 6, cw.y1 - cw.y0, 'stone', 0);
+  // the doors in the middle bay: a darker frame
+  wall.rect(CX - 26, cw.y1 - 48, 52, 3, 'metal', 1);
+  // masts, a plant room and its vents on either side
+  const plant = sc.plane('plant', { par: 0.42, ambient: 0.08 });
+  plant.rect(CX - 330, hz - 46, 60, 48, 'metal', (x, y) => ((y % 6) ? 0 : -1));
+  for (let k = 0; k < 3; k++) plant.ellipse(CX - 318 + k * 18, hz - 50, 7, 3, 'metal', 1);
+  plant.rect(CX - 286, hz - 140, 3, 140, 'metal', 0);
+  plant.rect(CX - 292, hz - 120, 15, 2, 'metal', 1); plant.rect(CX - 290, hz - 96, 11, 2, 'metal', 1);
+  plant.rect(CX + 280, hz - 34, 46, 36, 'metal', (x) => ((x % 5) ? 0 : -1));
+  plant.rect(CX + 300, hz - 160, 3, 126, 'metal', 0);
+  plant.rect(CX + 293, hz - 140, 17, 2, 'metal', 1);
+  // the rooftop deck: concrete slabs, a helipad ring and a yellow-grey edge
+  const floor = sc.plane('floor', { par: 0.6 });
+  floor.rect(0, hz, PW, H - hz, 'slate', (x, y) => (((x + Math.floor((y - hz) / 16) * 31) % 64) < 1 || (y - hz) % 16 === 0 ? -2 : -1), { floor: true, ny: -1 });
+  floor.rect(0, hz, PW, 3, 'stone', 1, { floor: true, ny: -1 });
+  for (let a = 0; a < Math.PI * 2; a += 0.02) {
+    const x = Math.round(CX + Math.cos(a) * 150); const y = Math.round(hz + 70 + Math.sin(a) * 38);
+    if (y > hz + 4) floor.rect(x, y, 3, 2, 'paper', -3, { floor: true, ny: -1 });
+  }
+  // deck lights along the parapet, and the masts' red lamps (blinking: backgrounds.js)
+  for (const dx of [-210, -70, 70, 210]) {
+    floor.emitRect(CX + dx - 1, hz + 1, 3, 2, '#ffc070');
+    sc.lamp({ x: CX + dx, y: hz + 2, r: 60, power: 0.5, color: '#ffc070', plane: 'floor', squash: 3 });
+  }
+  if (o.front) front(sc);
+  return {
+    smoke: 2, smokeY: [80, 150],
+    curtain: { plane: 'wall', ...cw, floorY: hz, masts: [{ x: CX - 285, y: hz - 142, plane: 'plant' }, { x: CX + 301, y: hz - 162, plane: 'plant' }] },
+  };
+}
+
 /** Dark posts and chains at the screen edges, the nearest plane (battle and lobby). */
 function front(sc) {
   const f = sc.plane('front', { par: 1.2, ambient: 0.04 });
@@ -604,11 +662,11 @@ function front(sc) {
 
 /** Which painter a [배경] line uses, by keyword, first match wins. */
 const PLACES = [
-  ['검은 화면', 'black'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
+  ['검은 화면', 'black'], ['카얼리온 본부', 'hq'], ['본부 옥상', 'hq'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], ['역', 'platform'],
   ['사무실 문', 'door'], ['사무실', 'office'], ['본거지', 'basement'], ['지하', 'basement'],
   ['시장', 'market'], ['공터', 'lot'], ['골목', 'alley'], ['큰길', 'street'], ['거리', 'street'],
 ];
-const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower, gate };
+const PAINT = { train, platform, door: officeDoor, office, basement, lot, street, alley, market: alley, tunnel, workshop, tower, gate, hq };
 
 /** The painter id for a background. */
 export function placeOf(bg) {
@@ -631,7 +689,7 @@ export function buildPlace(bg, opt = {}) {
   const R = rng([...(bg && bg.raw ? bg.raw : kind)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   let motion = {};
   if (kind === 'black') sc.plane('sky').emitRect(0, 0, PW, H, '#000000');
-  else motion = PAINT[kind](sc, T, R, { horizon: opt.horizon || 200, front: opt.front, kind }) || {};
+  else motion = PAINT[kind](sc, T, R, { horizon: opt.horizon || 200, front: opt.front, kind, raw: (bg && (bg.raw || bg.place)) || '' }) || {};
   const baked = sc.bake();
   return { planes: baked.planes, motion, time, T, kind };
 }

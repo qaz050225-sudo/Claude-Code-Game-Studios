@@ -52,6 +52,8 @@ export function createStage(bg, opt = {}) {
           ctx.drawImage(img, x - off, y); ctx.drawImage(img, x - off + PW, y);
         } else ctx.drawImage(img, x, y);
         if (p.id === 'mid' || p.id === 'far' || (mo.steam && p.id === 'roof')) this.drawAir(ctx, t, p.par, cam);
+        if (mo.curtain && p.id === mo.curtain.plane) this.drawCurtain(ctx, t, x, y);
+        if (mo.curtain && p.id === 'plant') this.drawMasts(ctx, t, x, y);
       }
       if (mo.dust) this.drawDust(ctx, t);
     },
@@ -66,6 +68,58 @@ export function createStage(bg, opt = {}) {
         ctx.fillRect(x, y, s.w, 6); ctx.fillRect(x + 8, y - 4, s.w - 18, 4); ctx.fillRect(x + 14, y + 6, s.w - 30, 2);
       }
       ctx.globalAlpha = 1;
+    },
+    /**
+     * Light behind the curtain wall on the top floor: a source inside swells, holds and
+     * ebbs in a slow loop with a stutter now and then; each glass panel takes a stepped
+     * share of it by distance (4 ramp steps, the lowest dithered), so the mullions stand dark
+     * against the glow, and it spills onto the deck in dithered rows. The masts' red lamps blink.
+     * Whole px, held steps (12 a second).
+     * @param {number} x0 the plane's screen x
+     */
+    drawCurtain(ctx, t, x0, y0) {
+      const c = mo.curtain;
+      const step = Math.floor(t * 12);
+      const u = (step / 12) % 6;
+      // swell 0–2 s, hold to 3.6 s, ebb to 6 s; a held-step stutter dims it now and then
+      let I = u < 2 ? 0.35 + 0.65 * (u / 2) : u < 3.6 ? 1 : 1 - 0.65 * ((u - 3.6) / 2.4);
+      if (((step * 2654435761) >>> 0) % 17 === 0) I *= 0.6;
+      const RAMP = ['90,40,24', '150,68,34', '206,104,52', '238,152,86', '255,204,148', '255,236,206'];
+      const sx = x0 + (c.x0 + c.x1) / 2 + Math.round(Math.sin(Math.floor(t * 2) * 0.3) * 24);
+      const sy = y0 + c.y1 - 30;
+      const reach = (c.x1 - c.x0) * (0.3 + 0.24 * I);
+      for (let px = c.x0; px < c.x1; px += c.col) {
+        const gx = x0 + px + 2; const gw = c.col - c.mull;
+        const dx = (gx + gw / 2 - sx) / reach;
+        for (let py = c.y0; py < c.y1; py += c.row) {
+          const top = y0 + py + c.tran; const gh = Math.min(c.row, c.y1 - py) - c.tran;
+          // two-px rows: the glow falls off inside the panel too, in whole ramp steps
+          for (let y = top; y < top + gh; y += 2) {
+            const d = Math.hypot(dx, ((y - sy) * 1.7) / reach);
+            const k = Math.max(0, 1 - d) * I;
+            const lv = Math.floor(k * RAMP.length * 1.1);
+            if (lv <= 0) continue;
+            ctx.fillStyle = `rgba(${RAMP[Math.min(RAMP.length, lv) - 1]},${(0.28 + Math.min(lv, 6) * 0.08).toFixed(2)})`;
+            if (lv === 1) { for (let x = gx + ((y >> 1) & 1) * 2; x < gx + gw; x += 4) ctx.fillRect(x, y, 2, 2); } else ctx.fillRect(gx, y, gw, 2);
+          }
+        }
+      }
+      // spill on the deck in front of the glass, fading row by row
+      for (let r = 0; r < 14; r++) {
+        const a = 0.16 * I * (1 - r / 14);
+        if (a < 0.02) break;
+        ctx.fillStyle = `rgba(${RAMP[2]},${a.toFixed(3)})`;
+        const half = Math.round(reach * (0.9 - r * 0.02));
+        for (let x = -half; x < half; x += 4) if (((x >> 2) + r) & 1 || r < 4) ctx.fillRect(Math.round(sx + x), y0 + c.floorY + 3 + r * 2, 4, 2);
+      }
+    },
+    /** The masts' red air lamps, one blink a second. */
+    drawMasts(ctx, t, x0, y0) {
+      if (Math.floor(t * 12) % 12 >= 3) return;
+      for (const m of mo.curtain.masts) {
+        ctx.fillStyle = 'rgba(255,58,42,0.25)'; ctx.fillRect(x0 + m.x - 3, y0 + m.y - 2, 6, 6);
+        ctx.fillStyle = '#ff3a2a'; ctx.fillRect(x0 + m.x - 1, y0 + m.y, 2, 2);
+      }
     },
     /** Dust turning in the lamp light, 2 px motes, held steps. */
     drawDust(ctx, t) {
