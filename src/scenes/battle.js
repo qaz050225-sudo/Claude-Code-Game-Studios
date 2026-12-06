@@ -211,7 +211,7 @@ export function battleScene(game) {
     playMusic() {
       const m = this.mode;
       const boss = m ? m.kind === 'raid' || isBossRound(m.round) : (this.enc.enemies || []).some((id) => ENEMIES[id] && ENEMIES[id].phase2);
-      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감'); game.sound.music(battleTrack(this.b ? this.b.enemies : this.enc.enemies, boss)); }
+      if (game.sound && game.sound.ambience) { game.sound.ambience('긴장감', { music: false }); game.sound.music(battleTrack(this.b ? this.b.enemies : this.enc.enemies, boss)); }
     },
 
     /** The mode's title for the top bar. */

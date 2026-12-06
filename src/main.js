@@ -22,6 +22,7 @@ import { createCloudSave, pickSave } from './engine/cloud-save.js';
 import { createInstaller } from './engine/app-install.js';
 import { startAppShell } from './engine/app-shell.js';
 import { SCROLLS } from './data/scrolls.js';
+import { applyDev } from './data/dev.js';
 import { drawBackground } from './art/backgrounds.js';
 
 // when this device's save for an account last changed (ms), to compare with the cloud copy
@@ -34,6 +35,7 @@ async function boot() {
     stages: parseScenario(scenarioMd),
     persist: () => {
       const id = game.auth.account && game.auth.account.id;
+      applyDev(game.save, game.auth.account);
       writeSave(game.save, id);
       if (id) { stamp(id, Date.now()); game.cloud.schedule(game.save); }
     },
@@ -52,6 +54,7 @@ async function boot() {
     const at = stampOf(id);
     if (pickSave({ save: game.save, at }, remote) === 'remote') {
       game.save = remote.save;
+      applyDev(game.save, game.auth.account);
       writeSave(game.save, id);
       stamp(id, remote.at || Date.now());
       if (game.director) game.director.notify('클라우드 저장을 불러왔어요');
@@ -67,6 +70,7 @@ async function boot() {
       let next = loadSave(id);
       if (id && !Object.keys(next.progress.cleared).length && Object.keys(game.save.progress.cleared).length) next = game.save;
       game.save = next;
+      applyDev(game.save, account);
       game.cloud.use(id);
       writeSave(game.save, id);
       if (game.director) game.director.notify(account ? `${account.name} 님으로 로그인했어요` : '로그아웃했어요');
@@ -75,6 +79,7 @@ async function boot() {
     },
   });
   game.save = loadSave(game.auth.account && game.auth.account.id);
+  applyDev(game.save, game.auth.account);
   if (game.auth.account) { game.cloud.use(game.auth.account.id); syncCloud(game.auth.account.id); }
   // installable app: service worker + the browser's install prompt (settings shows the button)
   game.installer = createInstaller({ onChange: () => { if (game.director && game.director.name === 'settings') game.director.current.build(); } });

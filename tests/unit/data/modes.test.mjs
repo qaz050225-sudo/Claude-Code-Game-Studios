@@ -18,20 +18,40 @@ test('max 행동력 is 56 at level 1 and grows by 2 a level', () => {
   assert.equal(maxStamina(20), 94);
 });
 
-test('행동력 refills on a new day and is spent only when there is enough', () => {
+const at = (h, m = 0) => new Date(2026, 11, 1, h, m);
+
+test('행동력 comes back 2 an hour and is spent only when there is enough', () => {
   const s = saveAt(1);
-  assert.deepEqual(stamina(s, day(1)), { value: 56, max: 56 });
-  assert.equal(spendStamina(s, 50, day(1)), true);
-  assert.equal(spendStamina(s, 10, day(1)), false);
-  assert.equal(stamina(s, day(1)).value, 6);
-  assert.equal(stamina(s, day(2)).value, 56);
+  assert.equal(stamina(s, at(9)).value, 56);
+  assert.equal(spendStamina(s, 50, at(9)), true);
+  assert.equal(spendStamina(s, 10, at(9)), false);
+  assert.equal(stamina(s, at(9, 29)).value, 6);
+  assert.equal(stamina(s, at(9, 30)).value, 7);
+  assert.equal(stamina(s, at(12)).value, 12);
+  assert.equal(stamina(s, at(12, 10)).nextIn, 20 * 60000);
+});
+
+test('행동력 stops at the maximum and a full bar does not bank time', () => {
+  const s = saveAt(1);
+  stamina(s, at(1));
+  spendStamina(s, 4, at(20)); // full for 19 hours, then spent
+  assert.equal(stamina(s, at(20, 59)).value, 53);
+  assert.equal(stamina(s, at(21)).value, 54);
+  assert.deepEqual(stamina(s, at(23, 30)), { value: 56, max: 56, nextIn: 0 });
 });
 
 test('a level-up raises the cap and gives the new points at once', () => {
   const s = saveAt(1);
-  spendStamina(s, 20, day(3));
+  spendStamina(s, 20, at(3));
   s.account.level = 3;
-  assert.deepEqual(stamina(s, day(3)), { value: 40, max: 60 });
+  assert.equal(stamina(s, at(3)).value, 40);
+  assert.equal(stamina(s, at(3)).max, 60);
+});
+
+test('an older daily-refill save carries its value over and starts counting', () => {
+  const s = { ...saveAt(1), stamina: { value: 30, day: '2026-11-30', max: 56 } };
+  assert.equal(stamina(s, at(8)).value, 30);
+  assert.equal(stamina(s, at(9)).value, 32);
 });
 
 test('탐색 rounds cost 6 from round 5; rounds 1-4 are covered by the entry', () => {

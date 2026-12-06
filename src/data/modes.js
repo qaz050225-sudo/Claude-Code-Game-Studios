@@ -7,8 +7,10 @@ import { ENEMIES } from './encounters.js';
 
 /** 행동력 tuning. */
 export const STAMINA = {
-  /** Daily maximum at level 1, and how much each level adds. */
+  /** Maximum at level 1, and how much each level adds. */
   base: 56, perLevel: 2,
+  /** Points that come back each hour while below the maximum. */
+  perHour: 2,
   /** A story stage with a battle; stages that are only dialogue are free. */
   storyBattle: 6,
   /** 탐색: entering pays for rounds 1-4; from round `roundFrom` each round costs `perRound`. */
@@ -21,23 +23,34 @@ export function today(now = new Date()) {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-/** The daily maximum for an account level. */
+/** The maximum for an account level. */
 export function maxStamina(level) {
   return STAMINA.base + STAMINA.perLevel * (Math.max(1, level) - 1);
 }
 
+/** Milliseconds for one point to come back. */
+export const STAMINA_STEP_MS = 3600000 / STAMINA.perHour;
+
 /**
- * The save's 행동력, refilled to the maximum on a new day.
- * @returns {{value:number, max:number}}
+ * The save's 행동력, refilled at STAMINA.perHour points an hour up to the maximum.
+ * `nextIn` is the milliseconds until the next point (0 when full).
+ * @returns {{value:number, max:number, nextIn:number}}
  */
 export function stamina(save, now = new Date()) {
   const lv = (save.account && save.account.level) || 1;
   const max = maxStamina(lv);
-  const d = today(now);
-  if (!save.stamina || save.stamina.day !== d) save.stamina = { value: max, day: d, max };
+  const t = +now;
+  // older saves kept a daily refill ({value, day, max}); they start counting from now
+  if (!save.stamina || typeof save.stamina.at !== 'number') save.stamina = { value: save.stamina ? Math.min(save.stamina.value ?? max, max) : max, at: t, max };
+  const s = save.stamina;
   // a level-up raises the cap and gives the new points at once
-  if (save.stamina.max !== max) { save.stamina.value += Math.max(0, max - (save.stamina.max || max)); save.stamina.max = max; }
-  return { value: save.stamina.value, max };
+  if (s.max !== max) { s.value += Math.max(0, max - (s.max || max)); s.max = max; }
+  if (s.value >= max || t < s.at) s.at = t;
+  else {
+    const gained = Math.floor((t - s.at) / STAMINA_STEP_MS);
+    if (gained > 0) { s.value = Math.min(max, s.value + gained); s.at = s.value >= max ? t : s.at + gained * STAMINA_STEP_MS; }
+  }
+  return { value: s.value, max, nextIn: s.value >= max ? 0 : STAMINA_STEP_MS - (t - s.at) };
 }
 
 /**

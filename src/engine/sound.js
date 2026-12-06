@@ -167,9 +167,9 @@ export function createSound(getVolume, getMusicVolume = () => 0.5) {
       names.forEach((r, k) => foley.play(r, { gain: 0.8, when: ctx.currentTime + k * 0.25 }));
       return true;
     },
-    /** Sets the ambience from a [BGM] line; null or '정지' fades it out. */
-    ambience(text) {
-      this.music(trackForBgm(text));
+    /** Sets the ambience (and, unless music is false, the story music) from a [BGM] line; null or '정지' fades it out. */
+    ambience(text, { music = true } = {}) {
+      if (music) this.music(trackForBgm(text));
       const def = bedFor(text);
       if (bed && def && bed.def === def) return;
       wantBed = def;
