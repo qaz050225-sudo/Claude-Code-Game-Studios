@@ -86,10 +86,10 @@ export function paintCardFace(c, kind, o = {}) {
   // name and number
   wrap(g, c.name, CARD_W - 8, 10).slice(0, 2).forEach((ln, k) => text(g, ln, CARD_W / 2, 42 + k * 10, { size: 10, align: 'center', color: dim ? PAL.inkFaint : PAL.ink, shadow: false }));
   const hint = cardHint(c);
-  if (hint) text(g, hint, CARD_W / 2, 63, { size: 10, align: 'center', color: dim ? '#6a5a40' : PAL.amberHi, shadow: false });
-  // type strip
-  g.fillStyle = dim ? '#2a2624' : color; g.fillRect(4, CARD_H - 10, CARD_W - 8, 7);
-  text(g, cardTag(c, kind), CARD_W / 2, CARD_H - 6.5, { size: 10, align: 'center', baseline: 'middle', color: '#140e0a', shadow: false });
+  if (hint) text(g, hint, CARD_W / 2, 68, { size: 10, align: 'center', color: dim ? '#6a5a40' : PAL.amberHi, shadow: false });
+  // type label: quiet text in the top-right corner beside the cost (it was a 7px strip that
+  // clipped its own 10px label; unslop: a label is text, not another box inside the card)
+  text(g, cardTag(c, kind), CARD_W - 4, 4, { size: 10, align: 'right', color: dim ? PAL.inkOff : PAL.inkDim, shadow: false });
   return cv;
 }
 

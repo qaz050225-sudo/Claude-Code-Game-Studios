@@ -31,3 +31,13 @@ export function roll(value, t, dur = DUR.roll, delay = 0) {
   const k = tween(t, dur, delay);
   return k >= 1 ? value : Math.round(value * k);
 }
+
+/**
+ * One shared breath for idle glows: 0..1 over DUR.loop, in held steps (pixel motion never
+ * slides). Everything that waits for the player breathes on this one clock, in phase.
+ * @returns {number}
+ */
+export function breath(t, steps = 6) {
+  const k = 0.5 - 0.5 * Math.cos(((t % DUR.loop) / DUR.loop) * Math.PI * 2);
+  return Math.round(k * steps) / steps;
+}

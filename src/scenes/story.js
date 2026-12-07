@@ -7,7 +7,7 @@ import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { Button, text, wrap, rule, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
-import { DUR } from '../engine/motion.js';
+import { breath } from '../engine/motion.js';
 import { chapterName, CHAPTERS } from '../story/chapters.js';
 
 /** Path layout: where the column sits and how far apart things are. */
@@ -195,7 +195,7 @@ export function storyScene(game) {
 
     draw(ctx, t) {
       drawBackground(ctx, { raw: '가로등이 켜진 큰길', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.78)';
+      ctx.fillStyle = PAL.veil;
       ctx.fillRect(0, 0, W, H);
       text(ctx, '스토리', 24, 18, { size: 16, bold: true, color: PAL.ink });
       const sel = this.nodes[this.selected];
@@ -235,7 +235,7 @@ export function storyScene(game) {
         const name = chapterName(h.act);
         const place = (CHAPTERS[h.act] && CHAPTERS[h.act].place) || '';
         const w = Math.max(measure(ctx, name, 12, true), measure(ctx, place, 10)) + 20;
-        ctx.fillStyle = 'rgba(5,5,7,0.92)';
+        ctx.fillStyle = PAL.cover;
         ctx.fillRect(this.cx - w / 2, y - 2, w, 32);
         text(ctx, name, this.cx, y, { size: 12, bold: true, align: 'center', color: PAL.ink, shadow: false });
         text(ctx, place, this.cx, y + 16, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
@@ -253,7 +253,7 @@ export function storyScene(game) {
           return;
         }
         if (isNext) {
-          const pulse = 0.5 + 0.5 * Math.sin((t * Math.PI * 2) / DUR.loop);
+          const pulse = breath(t);
           ctx.globalAlpha = 0.25 + 0.35 * pulse;
           ring(ctx, n.x, y, r + 4 + Math.round(pulse * 2), PAL.amber, 1);
           ctx.globalAlpha = 1;

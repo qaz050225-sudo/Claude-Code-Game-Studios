@@ -23,7 +23,8 @@ export function drawCardDetail(ctx, sel, x, y, w) {
   text(ctx, meta.join(' · '), x, y + 30, { size: 10, color: PAL.inkDim });
   rule(ctx, x, y + 46, w);
   let yy = y + 54;
-  for (const ln of wrap(ctx, describeEffects(c.effects), w, 10)) { text(ctx, ln, x, yy, { size: 10, color: PAL.ink }); yy += 14; }
+  // rules text at body size (TYPE.body); glossary and flavour stay meta size
+  for (const ln of wrap(ctx, describeEffects(c.effects), w, 12)) { text(ctx, ln, x, yy, { size: 12, color: PAL.ink }); yy += 18; }
   for (const g of statusGlossary(c.effects)) {
     yy += 4;
     for (const ln of wrap(ctx, g, w, 10)) { text(ctx, ln, x, yy, { size: 10, color: PAL.inkDim }); yy += 13; }

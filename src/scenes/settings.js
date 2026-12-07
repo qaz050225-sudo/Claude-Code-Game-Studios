@@ -76,7 +76,7 @@ export function settingsScene(game) {
         });
       });
       b.push(new Button({ x: ox, y: TOP + ROWS.length * ROW + 2, w: OPT_W * 2 + 4, h: 26, label: '초기화', size: 10, accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
-      b.push(new Button({ x: W - 24 - 72, y: 14, w: 72, h: 24, label: this.from === 'battle' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
+      b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: this.from === 'battle' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
       if (this.confirm) {
         this.buttons = [
           new Button({ x: W / 2 - 104, y: 204, w: 100, h: 28, label: '취소', onClick: () => { this.confirm = false; this.build(); } }),
@@ -94,13 +94,13 @@ export function settingsScene(game) {
     },
     draw(ctx, t) {
       drawBackground(ctx, { raw: '황혼 제1단속팀 사무실', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.8)';
+      ctx.fillStyle = PAL.veil;
       ctx.fillRect(0, 0, W, H);
       text(ctx, '설정', X, 20, { size: 16, bold: true, color: PAL.ink });
       rule(ctx, X, 46, W - X * 2);
       const acc = game.auth && game.auth.account;
       text(ctx, '계정', X, 58, { size: 12, color: PAL.ink });
-      text(ctx, acc ? `${acc.name} · ${cloudLine(game)}` : '게스트 · 로그인하면 클라우드에 저장돼요', X, 76, { size: 10, color: acc ? PAL.amber : PAL.inkFaint });
+      text(ctx, acc ? `${acc.name} · ${cloudLine(game)}` : '게스트 · 로그인하면 클라우드에 저장돼요', X, 76, { size: 10, color: acc ? PAL.ink : PAL.inkFaint });
       rule(ctx, X, 94, W - X * 2);
       ROWS.forEach((row, r) => {
         const y = TOP + r * ROW;
@@ -113,7 +113,7 @@ export function settingsScene(game) {
     },
     drawOver(ctx) {
       if (!this.confirm) return;
-      ctx.fillStyle = 'rgba(0,0,0,0.66)';
+      ctx.fillStyle = PAL.scrim;
       ctx.fillRect(0, 0, W, H);
       panel(ctx, W / 2 - 128, 128, 256, 120, {});
       text(ctx, '저장 데이터를 지울까요?', W / 2, 148, { size: 12, bold: true, align: 'center' });

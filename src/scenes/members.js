@@ -56,7 +56,7 @@ export function membersScene(game) {
         b.push(new Button({ x: rx, y: TOP + 16 + i * 22, w: rw, h: 20, label: `${ult ? '혼향' : `의지 ${s.cost}`} · ${s.name}`, size: 10, align: 'left',
           selected: this.skill === i, accent: ult ? PAL.bloodHi : undefined, onClick: () => { this.skill = i; this.build(); } }));
       });
-      b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 22, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
+      b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
       this.buttons = b;
     },
     step(d) {
@@ -69,7 +69,7 @@ export function membersScene(game) {
     wheel(dy) { this.step(dy > 0 ? 1 : -1); },
     draw(ctx, t) {
       drawBackground(ctx, { raw: '황혼 제1단속팀 사무실', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = PAL.veil; ctx.fillRect(0, 0, W, H);
       text(ctx, '멤버', X, 20, { size: 16, bold: true, color: PAL.ink });
       const owned = ownedCharacters(game.save).length;
       text(ctx, `보유 ${owned}명 · 레벨은 계정과 같아요`, W - X, 24, { size: 10, color: PAL.inkFaint, align: 'right' });
@@ -98,7 +98,7 @@ export function membersScene(game) {
       let sy = foot + 14;
       rule(ctx, mx, sy - 4, mw);
       text(ctx, `Lv ${g.level}`, mx, sy + 2, { size: 12, bold: true, color: PAL.ink });
-      text(ctx, `각성 ${'◆'.repeat(g.awaken)}${'◇'.repeat(GROWTH.maxAwaken - g.awaken)}`, mx + mw, sy + 4, { size: 10, color: PAL.amber, align: 'right' });
+      text(ctx, `각성 ${'◆'.repeat(g.awaken)}${'◇'.repeat(GROWTH.maxAwaken - g.awaken)}`, mx + mw, sy + 4, { size: 10, color: PAL.inkDim, align: 'right' });
       sy += 20;
       const half = Math.floor(mw / 2);
       STAT_ROWS.forEach(([k, label], i) => {

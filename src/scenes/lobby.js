@@ -19,6 +19,21 @@ import { text, measure, Button, panel } from '../engine/draw.js';
 import { attendance, checkIn, attendanceReward, ATTENDANCE } from '../data/modes.js';
 import { drawStamina } from '../ui/stamina.js';
 import { W, H } from '../engine/screen.js';
+import { DUR, tween, breath } from '../engine/motion.js';
+
+/** The lobby's entrance plays once a session: words rise in, the menu follows. */
+let introPlayed = false;
+
+/** Runs draw() faded and lifted by the button's entrance (`intro` 0..1, 1 = in place). */
+function entering(btn, ctx, draw) {
+  const k = btn.intro == null ? 1 : btn.intro;
+  if (k <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= k;
+  ctx.translate(0, Math.round((1 - k) * 8));
+  draw();
+  ctx.restore();
+}
 
 /** Menu entries; `ready` marks what this build already has (build order steps). */
 const MENU = [
@@ -33,29 +48,35 @@ const LEFT = 36;
 /** The chosen character stands this far from the right edge, under the lamp. */
 const CHAR_FROM_RIGHT = 152;
 
-/** The one primary action: a solid amber block with dark text. */
+/** The one primary action: a solid amber block with dark text; it sinks 1px when pressed. */
 class PrimaryAction {
-  constructor(o) { Object.assign(this, { hover: false }, o); }
+  constructor(o) { Object.assign(this, { hover: false, down: 0 }, o); }
   hit(p) { return p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h; }
   draw(ctx) {
-    ctx.fillStyle = this.hover ? PAL.amberHi : PAL.amber;
-    ctx.fillRect(this.x, this.y, this.w, this.h);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(this.x, this.y + this.h, this.w, 1);
-    text(ctx, this.label, this.x + 16, this.y + this.h / 2, { size: 12, bold: true, color: '#1a120a', baseline: 'middle', shadow: false });
-    text(ctx, this.sub, this.x + this.w - 12, this.y + this.h / 2, { size: 10, color: '#4a3418', baseline: 'middle', align: 'right', shadow: false });
+    entering(this, ctx, () => {
+      const pressed = this.down > 0;
+      const y = this.y + (pressed ? 1 : 0);
+      ctx.fillStyle = pressed ? PAL.amberLo : this.hover ? PAL.amberHi : PAL.amber;
+      ctx.fillRect(this.x, y, this.w, this.h);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(this.x, this.y + this.h, this.w, 1);
+      text(ctx, this.label, this.x + 16, y + this.h / 2, { size: 12, bold: true, color: PAL.onAccent, baseline: 'middle', shadow: false });
+      text(ctx, this.sub, this.x + this.w - 12, y + this.h / 2, { size: 10, color: '#4a3418', baseline: 'middle', align: 'right', shadow: false });
+    });
   }
 }
 
-/** A quiet text row: no frame, a short rule on hover. */
+/** A quiet text row: no frame, a short rule on hover or while pressed. */
 class TextRow {
-  constructor(o) { Object.assign(this, { hover: false }, o); }
+  constructor(o) { Object.assign(this, { hover: false, down: 0 }, o); }
   hit(p) { return p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h; }
   draw(ctx) {
-    const on = this.hover && this.ready;
-    if (on) { ctx.fillStyle = PAL.amber; ctx.fillRect(this.x - 12, this.y + 7, 6, 2); }
-    text(ctx, this.label, this.x, this.y + 2, { size: 12, color: this.ready ? (on ? PAL.ink : PAL.inkDim) : PAL.inkFaint });
-    if (!this.ready) text(ctx, '준비 중', this.x + measure(ctx, this.label, 12) + 8, this.y + 4, { size: 10, color: '#4a443e', shadow: false });
+    entering(this, ctx, () => {
+      const on = (this.hover || this.down > 0) && this.ready;
+      if (on) { ctx.fillStyle = PAL.amber; ctx.fillRect(this.x - 12, this.y + 7, 6, 2); }
+      text(ctx, this.label, this.x, this.y + 2, { size: 12, color: this.ready ? (on ? PAL.ink : PAL.inkDim) : PAL.inkFaint });
+      if (!this.ready) text(ctx, '준비 중', this.x + measure(ctx, this.label, 12) + 8, this.y + 4, { size: 10, color: PAL.inkOff, shadow: false });
+    });
   }
 }
 
@@ -70,6 +91,8 @@ export function lobbyScene(game) {
       this.list = ownedCharacters(game.save);
       this.charIndex = Math.max(0, this.list.findIndex((c) => c.id === game.save.lobbyCharacter));
       if (!this.street) this.street = createBattleStage({ time: 'dusk', raw: '카멜롯 거리 · 해 질 녘' });
+      this.introT = introPlayed ? 99 : 0;
+      introPlayed = true;
       this.build();
       // attendance: the card opens by itself on the first lobby visit of a day
       if (!attendance(game.save).done) this.openAttendance();
@@ -93,7 +116,7 @@ export function lobbyScene(game) {
             else this.director.notify(`${m.label}은(는) ${m.step}단계에서 만들어요`);
           } })),
         // attendance: the pixel calendar at the top right
-        new Button({ x: W - 40, y: 6, w: 32, h: 30, label: '', kind: 'text', onClick: () => this.openAttendance() }),
+        new Button({ x: W - 40, y: 4, w: 32, h: 32, label: '', kind: 'text', onClick: () => this.openAttendance() }),
       ];
     },
     openAttendance() { this.att = { t: 0, stampT: -1 }; this.build(); },
@@ -109,7 +132,11 @@ export function lobbyScene(game) {
       this.build();
     },
     back() { if (this.att) { this.att = null; this.build(); return true; } return false; },
-    update(dt) { if (this.att) { this.att.t += dt; if (this.att.stampT >= 0) this.att.stampT += dt; } },
+    update(dt) {
+      this.introT = (this.introT || 0) + dt;
+      // the menu follows the wordmark in, one row after another (DUR.enter, 40ms apart)
+      if (!this.att) this.buttons.forEach((b, i) => { b.intro = tween(this.introT, DUR.enter, 0.3 + i * 0.04); });
+      if (this.att) { this.att.t += dt; if (this.att.stampT >= 0) this.att.stampT += dt; } },
     layout() { this.charX = W - CHAR_FROM_RIGHT; this.build(); },
     cycle(dir) {
       this.charIndex = (this.charIndex + dir + this.list.length) % this.list.length;
@@ -134,10 +161,12 @@ export function lobbyScene(game) {
       drawSilhouette(ctx, c.silhouette, c.color, CHAR_X, FLOOR_Y + 4 - breath, 1);
       this.street.drawFront(ctx, t, 0);
 
-      // wordmark and the one line under it
-      text(ctx, '카멜롯', LEFT, 72, { size: 24, bold: true, color: PAL.ink });
-      text(ctx, '황혼이 끝나지 않는 도시', LEFT, 104, { size: 10, color: PAL.inkDim });
-      ctx.fillStyle = PAL.amber; ctx.fillRect(LEFT, 128, 24, 2);
+      // wordmark and the one line under it, rising in on the first visit (lines 80ms apart)
+      const rise = (d) => { const k = tween(this.introT == null ? 99 : this.introT, DUR.enter, d); return { a: k, dy: Math.round((1 - k) * 8) }; };
+      const w1 = rise(0); const w2 = rise(0.08); const w3 = rise(0.16);
+      text(ctx, '카멜롯', LEFT, 72 + w1.dy, { size: 24, bold: true, color: PAL.ink, alpha: w1.a });
+      text(ctx, '황혼이 끝나지 않는 도시', LEFT, 104 + w2.dy, { size: 10, color: PAL.inkDim, alpha: w2.a });
+      ctx.save(); ctx.globalAlpha = w3.a; ctx.fillStyle = PAL.amber; ctx.fillRect(LEFT, 128, 24, 2); ctx.restore();
       const acc = game.auth && game.auth.account;
       text(ctx, `${acc ? acc.name : '게스트'} · 잔향석 ${game.save.currency.echo}`, W - 48, 8, { size: 10, color: PAL.inkDim, align: 'right' });
       drawStamina(ctx, game.save, W - 48, 24);
@@ -152,7 +181,7 @@ export function lobbyScene(game) {
     },
     drawOver(ctx, t) {
       if (!this.att) return;
-      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillStyle = PAL.scrim;
       ctx.fillRect(0, 0, W, H);
       const pw = 7 * 52 + 24;
       const px = Math.round((W - pw) / 2);
@@ -168,7 +197,7 @@ export function lobbyScene(game) {
         const stamped = n <= st.count;
         const today = !st.done && n === st.next;
         const big = n % 7 === 0;
-        ctx.fillStyle = stamped ? '#1c1610' : today ? PAL.panelSel : 'rgba(14,12,18,0.9)';
+        ctx.fillStyle = stamped ? '#1c1610' : today ? PAL.panelSel : PAL.surface;
         ctx.fillRect(cx, cy, 48, 60);
         ctx.fillStyle = today ? PAL.amber : big ? PAL.rustHi : PAL.line;
         ctx.fillRect(cx, cy, 48, 1); ctx.fillRect(cx, cy + 59, 48, 1); ctx.fillRect(cx, cy, 1, 60); ctx.fillRect(cx + 47, cy, 1, 60);
@@ -218,7 +247,7 @@ function drawCalendar(ctx, x, y, t, fresh) {
   for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) P('#a39a8c', 3 + i * 4, 13 + j * 4, 2, 2);
   P('#c0392b', 15, 17, 2, 2); // today
   P('#a8967a', 0, 25, 26, 1);
-  if (fresh && Math.floor(t * 2) % 2 === 0) { P('#ffd894', 22, 0, 5, 5); P('#e8b46a', 23, 1, 3, 3); }
+  if (fresh && breath(t) >= 0.5) { P('#ffd894', 22, 0, 5, 5); P('#e8b46a', 23, 1, 3, 3); }
 }
 
 /** A 잔향석: a small faceted gem, 7×9 at scale s. */

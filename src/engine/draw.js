@@ -132,7 +132,7 @@ export class Button {
       color = this.disabled ? PAL.inkOff : this.selected || on ? PAL.ink : PAL.inkDim;
     } else {
       // ghost, and a disabled primary: a hairline box, so a grey slab never hides its label
-      ctx.fillStyle = this.disabled ? 'rgba(14,12,18,0.72)' : pressed ? PAL.panelSel : this.selected ? PAL.panelSel : on ? PAL.panelHi : 'rgba(14,12,18,0.72)';
+      ctx.fillStyle = this.disabled ? PAL.surface : pressed ? PAL.panelSel : this.selected ? PAL.panelSel : on ? PAL.panelHi : PAL.surface;
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = this.disabled ? PAL.line : this.selected || pressed ? this.accent : on ? PAL.lineHi : PAL.line;
       ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1);

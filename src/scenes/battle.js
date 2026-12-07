@@ -18,7 +18,7 @@ import {
 } from '../art/silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
-import { EASE as ease, DUR, roll } from '../engine/motion.js';
+import { EASE as ease, DUR, roll, breath } from '../engine/motion.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
 import { describeEffects, statusGlossary } from '../data/describe.js';
 import { CATEGORY } from '../data/scrolls.js';
@@ -904,7 +904,7 @@ export function battleScene(game) {
       if (this.coach) this.drawCoach(ctx, t);
       if (b.phase === 'won' || b.phase === 'lost') this.drawResult(ctx);
       if (this.menu) {
-        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillStyle = PAL.scrim;
         ctx.fillRect(0, 0, W, H);
         panel(ctx, W / 2 - 100, 100, 200, 156, {});
         ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, 100, 24, 2);
@@ -915,7 +915,7 @@ export function battleScene(game) {
     drawTopBar(ctx) {
       const h = this.b.hero;
       const f = this.fighterOf(h.who);
-      ctx.fillStyle = 'rgba(5,5,7,0.86)';
+      ctx.fillStyle = PAL.veil;
       ctx.fillRect(0, 0, W, 20);
       ctx.fillStyle = '#2a2228'; ctx.fillRect(0, 20, W, 1);
       text(ctx, h.name, 8, 4, { size: 12, bold: true, color: f.color || PAL.ink });
@@ -968,7 +968,7 @@ export function battleScene(game) {
       const won = b.phase === 'won' ? -SCALE : 0;
       const phase = b.party ? b.party.indexOf(h) * 0.5 : 0;
       drawSilhouette(ctx, rec, rim, x, FLOOR_Y + 4 - (frame != null ? 0 : this.bob(t, phase)) + won, SCALE, { frame });
-      if (a.flash > 0) { ctx.fillStyle = `rgba(200,30,30,${(a.flash * 1.5).toFixed(2)})`; ctx.fillRect(x - 24, FLOOR_Y - rec.height * SCALE - 4, 48, rec.height * SCALE + 4); }
+      if (a.flash > 0 && game.save.settings.shake) { ctx.fillStyle = `rgba(200,30,30,${(a.flash * 1.5).toFixed(2)})`; ctx.fillRect(x - 24, FLOOR_Y - rec.height * SCALE - 4, 48, rec.height * SCALE + 4); }
     },
 
     /** Companions on the field (and ones fading away), with their entrance when new. */
@@ -1073,7 +1073,7 @@ export function battleScene(game) {
       const top = floor - e.silhouette.height * SCALE - 8;
       const half = e.group ? e.silhouette.hw : 34;
       const l = x - half; const r = x + half; const bt = floor + 2;
-      const o = Math.floor(t * 3) % 2;
+      const o = breath(t) >= 0.5 ? 1 : 0; // the target brackets step in and out on the shared breath
       ctx.fillStyle = PAL.amber;
       for (const [px, py, dx, dy] of [[l, top, 1, 1], [r, top, -1, 1], [l, bt, 1, -1], [r, bt, -1, -1]]) {
         ctx.fillRect(px - (dx < 0 ? 8 : 0) + dx * o, py - (dy < 0 ? 2 : 0) + dy * o, 8, 2);
@@ -1169,7 +1169,8 @@ export function battleScene(game) {
       const { x, y } = ORB;
       const beads = 24;
       const lit = Math.floor((h.soul / r.soulMax) * beads);
-      const flash = h.ultReady && Math.floor(t * 4) % 2;
+      // the ready orb turns red on the shared breath; with 흔들림 off it holds steady
+      const flash = h.ultReady && (game.save.settings.shake ? breath(t) >= 0.5 : 1);
       for (let i = 0; i < beads; i++) {
         const ang = -Math.PI / 2 + (i / beads) * Math.PI * 2;
         const bx = Math.round(x + Math.cos(ang) * (ORB.r + 4)); const by = Math.round(y + Math.sin(ang) * (ORB.r + 4));
@@ -1252,9 +1253,11 @@ export function battleScene(game) {
           x = from.x + 10 + (x - from.x - 10) * k; y = from.y + 14 + (y - from.y - 14) * k;
           rot = rot * k + (1 - k) * -0.6; sc = 0.4 + 0.6 * k;
         }
-        if (s.kind === 'ult' && Math.floor(t * 3) % 2) {
+        if (s.kind === 'ult') {
+          // the ready ultimate breathes on the shared clock (DUR.loop); steady with 흔들림 off
+          const g = game.save.settings.shake ? breath(t) : 0.6;
           ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-          ctx.fillStyle = 'rgba(229,83,63,0.3)'; ctx.fillRect(-CARD_W * sc / 2 - 3, -CARD_H * sc / 2 - 3, CARD_W * sc + 6, CARD_H * sc + 6);
+          ctx.fillStyle = `rgba(229,83,63,${(0.12 + 0.28 * g).toFixed(2)})`; ctx.fillRect(-CARD_W * sc / 2 - 3, -CARD_H * sc / 2 - 3, CARD_W * sc + 6, CARD_H * sc + 6);
           ctx.restore();
         }
         this.drawFace(ctx, this.face(s.card, s.kind, playable), x, y, rot, sc);
@@ -1302,7 +1305,7 @@ export function battleScene(game) {
       const h = 28 + lines.length * 12;
       const x = Math.round(W / 2 - w / 2);
       const y = Math.max(24, 250 - h);
-      panel(ctx, x, y, w, h, { fill: 'rgba(14,12,18,0.96)', border: '#5a5058' });
+      panel(ctx, x, y, w, h, { fill: PAL.surface, border: '#5a5058' });
       text(ctx, u.name, x + 10, y + 8, { size: 12, bold: true, color: PAL.ink });
       lines.forEach((ln, k) => text(ctx, ln, x + 10, y + 26 + k * 12, { size: 10, color: PAL.inkDim, shadow: false }));
     },
@@ -1313,24 +1316,25 @@ export function battleScene(game) {
       const c = kind === 'ult' ? this.ultHero(this.sel.index).ultimate : (b.piles[kind].hand[this.sel.index] || {}).card;
       if (!c) return;
       const slot = this.handSlots().find((s) => s.kind === kind && s.index === this.sel.index);
-      const w = 220;
-      const body = wrap(ctx, describeEffects(c.effects), w - 20, 10);
+      const w = 236;
+      // the rules text is what the player reads before playing: body size (TYPE.body), 16px lines
+      const body = wrap(ctx, describeEffects(c.effects), w - 20, 12);
       // what the card's statuses do takes the flavour line's place
       const gloss = statusGlossary(c.effects).flatMap((g) => wrap(ctx, g, w - 20, 10));
       const flavor = gloss.length ? gloss : c.flavor ? wrap(ctx, c.flavor, w - 20, 10) : [];
-      const h = 46 + body.length * 13 + (flavor.length ? 6 + flavor.length * 12 : 0) + 16;
+      const h = 46 + body.length * 16 + (flavor.length ? 6 + flavor.length * 12 : 0) + 16;
       const at = slot ? this.placed(slot) : { x: W / 2 };
       // beside the raised card, on the side with more room
       const right = at.x < W / 2;
       const x = Math.round(right ? at.x + (CARD_W * FAN.lift) / 2 + 6 : at.x - (CARD_W * FAN.lift) / 2 - 6 - w);
       const y = Math.max(24, 300 - h);
-      panel(ctx, x, y, w, h, { fill: 'rgba(14,12,18,0.96)', border: KIND_COLOR[kind] });
+      panel(ctx, x, y, w, h, { fill: PAL.surface, border: KIND_COLOR[kind] });
       text(ctx, c.name, x + 10, y + 8, { size: 12, bold: true, color: KIND_COLOR[kind] });
       text(ctx, `의지 ${kind === 'ult' ? 0 : cardCost(b, c)} · ${kind === 'scroll' ? `스크롤 · ${CATEGORY[c.category] || ''}` : kind === 'ult' ? '혼향 필살기' : '스킬'}`, x + 10, y + 24, { size: 10, color: PAL.inkDim });
-      body.forEach((ln, k) => text(ctx, ln, x + 10, y + 40 + k * 13, { size: 10, color: PAL.ink }));
-      flavor.forEach((ln, k) => text(ctx, ln, x + 10, y + 46 + body.length * 13 + k * 12, { size: 10, color: PAL.inkFaint, shadow: false }));
+      body.forEach((ln, k) => text(ctx, ln, x + 10, y + 40 + k * 16, { size: 12, color: PAL.ink }));
+      flavor.forEach((ln, k) => text(ctx, ln, x + 10, y + 46 + body.length * 16 + k * 12, { size: 10, color: PAL.inkFaint, shadow: false }));
       const tip = needsTarget(c) && aliveEnemies(b).length > 1 ? '다시 누르기: 표시된 적 · 적 누르기: 그 적' : '한 번 더 누르면 사용';
-      text(ctx, tip, x + 10, y + h - 14, { size: 10, color: PAL.amber, shadow: false });
+      text(ctx, tip, x + 10, y + h - 14, { size: 10, color: PAL.inkDim, shadow: false });
     },
 
     /** Tutorial coach: words only (illustrations stay in dialogue). */
@@ -1340,7 +1344,7 @@ export function battleScene(game) {
       const lines = wrap(ctx, c.text, w - 20, 10);
       const h = 26 + lines.length * 13;
       const accent = c.speaker === 'namo' ? '#6fb7d6' : PAL.amber;
-      panel(ctx, x, y, w, h, { fill: 'rgba(10,9,13,0.92)' });
+      panel(ctx, x, y, w, h, { fill: PAL.surface });
       ctx.fillStyle = accent; ctx.fillRect(x, y, 24, 1);
       text(ctx, c.speaker === 'namo' ? '나모' : '당신', x + 12, y + 5, { size: 10, bold: true, color: accent });
       let left = Math.floor(c.t * 40);
@@ -1348,7 +1352,7 @@ export function battleScene(game) {
         text(ctx, ln.slice(0, Math.max(0, left)), x + 12, y + 19 + k * 13, { size: 10, color: PAL.ink });
         left -= ln.length;
       });
-      if (Math.floor(t * 2.5) % 2 === 0) text(ctx, this.queue.length ? '다음' : '닫기', x + w - 8, y + 5, { size: 10, align: 'right', color: PAL.inkFaint, shadow: false });
+      text(ctx, this.queue.length ? '다음' : '닫기', x + w - 8, y + 5, { size: 10, align: 'right', color: PAL.inkFaint, shadow: false, alpha: 1 - 0.5 * breath(t) });
       this.coachH = h;
     },
 
@@ -1378,7 +1382,7 @@ export function battleScene(game) {
 
     drawResult(ctx) {
       const won = this.b.phase === 'won';
-      ctx.fillStyle = 'rgba(5,5,7,0.78)';
+      ctx.fillStyle = PAL.veil;
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = won ? PAL.amber : PAL.blood; ctx.fillRect(W / 2 - 12, 116, 24, 2);
       text(ctx, won ? '승리' : '패배', W / 2, 128, { size: 24, bold: true, align: 'center', color: PAL.ink });

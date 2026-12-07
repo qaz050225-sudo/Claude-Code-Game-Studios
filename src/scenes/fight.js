@@ -22,7 +22,7 @@ const X = 24;
 /** The dimmed street every battle menu sits on. */
 function backdrop(ctx, t, title, sub) {
   drawBackground(ctx, { raw: '카멜롯 거리 · 밤', time: 'night' }, t);
-  ctx.fillStyle = 'rgba(5,5,7,0.8)';
+  ctx.fillStyle = PAL.veil;
   ctx.fillRect(0, 0, W, H);
   text(ctx, title, X, 18, { size: 16, bold: true, color: PAL.ink });
   if (sub) text(ctx, sub, X + 52, 22, { size: 10, color: PAL.inkDim });
@@ -106,7 +106,7 @@ export function exploreScene(game) {
     build() {
       const lv = level(game);
       this.buttons = [
-        ...DUNGEONS.map((d, i) => new Button({ x: X, y: 60 + i * 44, w: 220, h: 38, label: d.name, sub: `권장 Lv ${d.rec}${lv < d.rec ? ' · 어려워요' : ''}`,
+        ...DUNGEONS.map((d, i) => new Button({ x: X, y: 60 + i * 44, w: 220, h: 40, label: d.name, sub: `권장 Lv ${d.rec}${lv < d.rec ? ' · 어려워요' : ''}`,
           align: 'left', selected: this.selected === i, onClick: () => { this.selected = i; this.build(); } })),
         new Button({ x: W - X - 160, y: H - 56, w: 160, h: 32, label: '탐색 시작', sub: `행동력 ${STAMINA.exploreEntry}`, kind: 'primary', onClick: () => this.go() }),
         new Button({ x: W - X - 72, y: 12, w: 72, h: 24, label: '전투로', kind: 'text', onClick: () => this.director.go('fight') }),
@@ -256,7 +256,7 @@ export function raidScene(game) {
       const rw = raidReward(boss, this.diff);
       const done = (game.save.raids || {})[`${boss.id}.${this.diff}`] || 0;
       const iy = this.diffY(boss) + 48;
-      text(ctx, `${DIFFS[this.diff].name} · 권장 Lv ${boss.gates[this.diff]} · 경험치 ${rw.xp} · 잔향석 ${rw.echo}${done ? ` · 처치 ${done}회` : ''}`, x, iy, { size: 10, color: this.diff === 'sin' ? PAL.bloodHi : PAL.amber });
+      text(ctx, `${DIFFS[this.diff].name} · 권장 Lv ${boss.gates[this.diff]} · 경험치 ${rw.xp} · 잔향석 ${rw.echo}${done ? ` · 처치 ${done}회` : ''}`, x, iy, { size: 10, color: this.diff === 'sin' ? PAL.bloodHi : PAL.ink });
       const notes = { easy: '2페이즈 없음', medium: '2페이즈 없음 · 더 단단해요', hard: '2페이즈와 부하 소환 · 시작부터 고양', sin: '가장 어려움 · 강한 고양과 보호를 두르고 시작' };
       const partNotes = { hard: '부위마다 체력 · 매 턴 스킬 2개 · 시작부터 고양', sin: '가장 어려움 · 강한 고양과 보호를 두르고 시작' };
       text(ctx, boss.parts ? partNotes[this.diff] : notes[this.diff], x, iy + 18, { size: 10, color: PAL.inkFaint });

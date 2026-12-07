@@ -26,4 +26,9 @@ export const PAL = {
   bloodHi: '#e5533f',
   gear: '#6fa8d6', // equipment drops and gear names
   silhouette: '#07060a',
+  // grounds (taste-skill: few ground roles, used the same way on every screen)
+  veil: 'rgba(5,5,7,0.82)', // a menu screen over its scene
+  scrim: 'rgba(5,5,7,0.72)', // behind a modal or a sheet
+  cover: 'rgba(5,5,7,0.92)', // a log or a full cover
+  surface: 'rgba(14,12,18,0.92)', // a floating panel or a ghost button over art
 };

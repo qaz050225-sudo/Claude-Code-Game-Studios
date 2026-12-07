@@ -69,9 +69,9 @@ export function heroTab(game) {
         b.push(btn);
       });
       const isFighter = game.save.fighter === this.heroSel;
-      b.push(new Button({ x: W - X - 132, y: H - 42, w: 132, h: 26, label: isFighter ? '출전 중' : '출전으로 정하기', kind: 'primary', disabled: isFighter,
+      b.push(new Button({ x: W - X - 132, y: H - 44, w: 132, h: 28, label: isFighter ? '출전 중' : '출전으로 정하기', kind: 'primary', disabled: isFighter,
         onClick: () => { game.save.fighter = this.heroSel; game.persist(); this.director.notify(`${getCharacter(this.heroSel).name}이(가) 다시 하기에 출전해요`); this.build(); } }));
-      b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 22, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
+      b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
       if (this.picker) this.buildPicker();
       else this.buttons = b;
     },
@@ -102,15 +102,15 @@ export function heroTab(game) {
       b.push(new Button({ x: px + 12, y: by, w: 72, h: 24, label: '해제', size: 10, disabled: !cur,
         onClick: () => { equipItem(game.save, this.heroSel, slot, null); game.persist(); this.picker = null; this.build(); } }));
       if (pages > 1) {
-        b.push(new Button({ x: px + pw / 2 - 30, y: by, w: 26, h: 24, label: '‹', disabled: this.pickPage === 0, onClick: () => { this.pickPage -= 1; this.build(); } }));
-        b.push(new Button({ x: px + pw / 2 + 4, y: by, w: 26, h: 24, label: '›', disabled: this.pickPage >= pages - 1, onClick: () => { this.pickPage += 1; this.build(); } }));
+        b.push(new Button({ x: px + pw / 2 - 30, y: by, w: 24, h: 24, label: '‹', disabled: this.pickPage === 0, onClick: () => { this.pickPage -= 1; this.build(); } }));
+        b.push(new Button({ x: px + pw / 2 + 4, y: by, w: 24, h: 24, label: '›', disabled: this.pickPage >= pages - 1, onClick: () => { this.pickPage += 1; this.build(); } }));
       }
       b.push(new Button({ x: px + pw - 84, y: by, w: 72, h: 24, label: '닫기', size: 10, onClick: () => { this.picker = null; this.build(); } }));
       this.buttons = b;
     },
     drawHero(ctx, t) {
       drawBackground(ctx, { raw: '황혼 제1단속팀 사무실', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = PAL.veil; ctx.fillRect(0, 0, W, H);
       text(ctx, '덱', X, 20, { size: 16, bold: true, color: PAL.ink });
       const acc = game.save.account;
       text(ctx, `계정 Lv ${acc.level} · 모든 캐릭터 공통`, W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
@@ -133,7 +133,7 @@ export function heroTab(game) {
       const sx = mx + 50;
       const sw = mw - 50;
       text(ctx, c.name, sx, TOP + 18, { size: 16, bold: true, color: PAL.ink });
-      text(ctx, `${CLASSES[c.cls].name} · ${'★'.repeat(c.rarity)}${g.awaken ? ` · 각성 ${g.awaken}` : ''}`, sx, TOP + 38, { size: 10, color: PAL.amber });
+      text(ctx, `${CLASSES[c.cls].name} · ${'★'.repeat(c.rarity)}${g.awaken ? ` · 각성 ${g.awaken}` : ''}`, sx, TOP + 38, { size: 10, color: PAL.inkDim });
       const atMax = g.level >= GROWTH.maxLevel;
       text(ctx, `Lv ${g.level}`, sx, TOP + 56, { size: 12, color: PAL.ink });
       const bw = Math.max(30, sw - 42);
@@ -175,7 +175,7 @@ export function heroTab(game) {
         }
         return;
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = PAL.scrim; ctx.fillRect(0, 0, W, H);
       const bx = this.pickerBox;
       panel(ctx, bx.x, bx.y, bx.w, bx.h, {});
       const sl = SLOTS.find((s) => s.id === this.picker);

@@ -119,7 +119,7 @@ export function createDirector(screen, sound) {
     }
     if (d.modal) {
       const m = d.modal;
-      ctx.fillStyle = 'rgba(0,0,0,0.66)';
+      ctx.fillStyle = PAL.scrim;
       ctx.fillRect(0, 0, W, H);
       panel(ctx, W / 2 - 128, H / 2 - 52, 256, 116, {});
       ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, H / 2 - 52, 24, 2);

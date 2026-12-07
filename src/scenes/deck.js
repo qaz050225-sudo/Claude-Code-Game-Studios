@@ -93,14 +93,14 @@ export function deckScene(game) {
       });
       if (this.pages > 1) {
         const rx = gx + cols * (CARD_W + GAP) - GAP;
-        b.push(new Button({ x: rx - 52, y: 50, w: 24, h: 22, label: '‹', disabled: this.page === 0, onClick: () => this.turn(-1) }));
-        b.push(new Button({ x: rx - 24, y: 50, w: 24, h: 22, label: '›', disabled: this.page >= this.pages - 1, onClick: () => this.turn(1) }));
+        b.push(new Button({ x: rx - 52, y: 48, w: 24, h: 24, label: '‹', disabled: this.page === 0, onClick: () => this.turn(-1) }));
+        b.push(new Button({ x: rx - 24, y: 48, w: 24, h: 24, label: '›', disabled: this.page >= this.pages - 1, onClick: () => this.turn(1) }));
       }
       const v = validateDeck(this.deck, owned);
       this.check = v;
-      b.push(new Button({ x: W - X - 96, y: H - 42, w: 96, h: 26, label: '저장', kind: 'primary', disabled: !v.ok || !this.dirty(), onClick: () => this.save() }));
-      b.push(new Button({ x: W - X - 96 - 8 - 84, y: H - 42, w: 84, h: 26, label: '기본 덱', size: 10, onClick: () => { this.deck = STARTER_SCROLLS.slice(); this.build(); } }));
-      b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 22, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
+      b.push(new Button({ x: W - X - 96, y: H - 44, w: 96, h: 28, label: '저장', kind: 'primary', disabled: !v.ok || !this.dirty(), onClick: () => this.save() }));
+      b.push(new Button({ x: W - X - 96 - 8 - 84, y: H - 44, w: 84, h: 28, label: '기본 덱', size: 10, onClick: () => { this.deck = STARTER_SCROLLS.slice(); this.build(); } }));
+      b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
       this.buttons = [...this.tabButtons(), ...b];
     },
     save() {
@@ -121,7 +121,7 @@ export function deckScene(game) {
     wheel(dy) { this.turn(dy); },
     drawScroll(ctx, t) {
       drawBackground(ctx, { raw: '황혼 제1단속팀 사무실', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.84)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = PAL.veil; ctx.fillRect(0, 0, W, H);
       text(ctx, '덱', X, 20, { size: 16, bold: true, color: PAL.ink });
       const hero = getCharacter(game.save.fighter) || getCharacter('protagonist');
       text(ctx, `스킬 20장은 ${hero.name} 고정`, W - X, 25, { size: 10, color: PAL.inkFaint, align: 'right' });
@@ -153,7 +153,7 @@ export function deckScene(game) {
     build() { if (this.tab === 'hero') this.buildHero(); else this.buildScroll(); },
     draw(ctx, t) { if (this.tab === 'hero') this.drawHero(ctx, t); else this.drawScroll(ctx, t); },
     tabButtons() {
-      const tab = (id, label, x, w) => new Button({ x, y: 16, w, h: 22, label, kind: 'text', align: 'left', selected: this.tab === id,
+      const tab = (id, label, x, w) => new Button({ x, y: 16, w, h: 24, label, kind: 'text', align: 'left', selected: this.tab === id,
         onClick: () => { if (this.tab !== id) { this.tab = id; this.picker = null; this.build(); } } });
       return [tab('scroll', '스크롤', X + 40, 56), tab('hero', '캐릭터 · 장비', X + 100, 100)];
     },

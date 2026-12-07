@@ -1,6 +1,8 @@
 // Character draw. Unslop: one lit altar in the dark, the price on the one primary action,
 // rates in plain small text, results revealed one by one as silhouettes or gear.
 import { PAL } from '../art/palette.js';
+import { drawEchoGem } from '../art/echo-gem.js';
+import { breath } from '../engine/motion.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
 import { Button, panel, text, rule, wrap } from '../engine/draw.js';
@@ -42,9 +44,9 @@ export function gachaScene(game, rnd = Math.random) {
       }
       const by = H - 92;
       this.buttons = [
-        new Button({ x: X, y: by, w: 150, h: 34, label: `1회 뽑기`, sub: `잔향석 ${GACHA.cost}`, kind: 'primary', disabled: echo < GACHA.cost, onClick: () => this.doPull(1) }),
-        new Button({ x: X + 158, y: by, w: 150, h: 34, label: `${GACHA.multi}회 뽑기`, sub: `잔향석 ${GACHA.multiCost}`, disabled: echo < GACHA.multiCost, onClick: () => this.doPull(GACHA.multi) }),
-        new Button({ x: X - 4, y: H - 40, w: 72, h: 22, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }),
+        new Button({ x: X, y: by, w: 152, h: 36, label: `1회 뽑기`, sub: `잔향석 ${GACHA.cost}`, kind: 'primary', disabled: echo < GACHA.cost, onClick: () => this.doPull(1) }),
+        new Button({ x: X + 158, y: by, w: 152, h: 36, label: `${GACHA.multi}회 뽑기`, sub: `잔향석 ${GACHA.multiCost}`, disabled: echo < GACHA.multiCost, onClick: () => this.doPull(GACHA.multi) }),
+        new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }),
       ];
     },
     doPull(n) {
@@ -73,7 +75,7 @@ export function gachaScene(game, rnd = Math.random) {
     },
     draw(ctx, t) {
       drawBackground(ctx, { raw: '원탁 본거지 · 어두운 지하실', time: 'night' }, t);
-      ctx.fillStyle = 'rgba(5,5,7,0.62)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = PAL.scrim; ctx.fillRect(0, 0, W, H);
       text(ctx, '캐릭터 뽑기', X, 20, { size: 16, bold: true, color: PAL.ink });
       text(ctx, `잔향석 ${game.save.currency.echo || 0}`, W - X, 24, { size: 12, color: PAL.amber, align: 'right' });
       rule(ctx, X, 46, W - X * 2);
@@ -93,6 +95,8 @@ export function gachaScene(game, rnd = Math.random) {
         const bob = Math.floor((t * 1.1 + i * 0.37) % 2) ? 1 : 0;
         drawSilhouette(ctx, c.silhouette, '#2a2430', x, floor - bob, 1);
       });
+      // the 잔향석 you spend turns over the altar: the screen's one moment (taste-skill)
+      drawEchoGem(ctx, cx, 104 + Math.round(breath(t) * 2), t);
       text(ctx, waiting.length ? `아직 만나지 못한 원탁 ${waiting.length}명` : '모든 캐릭터를 만났어요', cx, floor + 14, { size: 10, align: 'center', color: PAL.inkFaint });
       // plain rules on the left
       const owned = CHARACTERS.filter((c) => game.save.roster[c.id]).length;
@@ -106,8 +110,8 @@ export function gachaScene(game, rnd = Math.random) {
         text(ctx, k, X, 66 + i * 22, { size: 10, color: PAL.inkFaint });
         text(ctx, v, X + 48, 66 + i * 22, { size: 10, color: PAL.ink });
       });
-      wrap(ctx, `중복 캐릭터는 각성(최대 5)으로 체력과 혼향 충전이 올라요. 중복 장비는 잔향석 ${GACHA.dupeItemEcho}로 돌아와요.`, Math.min(300, cx - 110 - X), 10)
-        .forEach((ln, i) => text(ctx, ln, X, 162 + i * 14, { size: 10, color: PAL.inkFaint }));
+      wrap(ctx, `중복 캐릭터는 각성(최대 5)으로 체력과 혼향 충전이 올라요. 중복 장비는 잔향석 ${GACHA.dupeItemEcho}로 돌아와요.`, Math.min(300, cx - 110 - X), 12)
+        .forEach((ln, i) => text(ctx, ln, X, 160 + i * 18, { size: 12, color: PAL.inkDim }));
       text(ctx, '잔향석은 스테이지 첫 클리어와 다시 하기 승리로 모여요', X, H - 112, { size: 10, color: PAL.inkDim });
     },
     drawResults(ctx, t) {

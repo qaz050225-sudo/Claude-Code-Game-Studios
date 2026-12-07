@@ -33,3 +33,11 @@ test('a rolled number with a delay holds at 0 until it starts', () => {
   assert.equal(roll(50, 0.2, 0.9, 0.3), 0);
   assert.equal(roll(50, 1.2, 0.9, 0.3), 50);
 });
+
+test('the shared breath loops over DUR.loop in held steps', async () => {
+  const { breath } = await import('../../../src/engine/motion.js');
+  assert.equal(breath(0), 0);
+  assert.equal(breath(DUR.loop / 2), 1);
+  assert.equal(breath(DUR.loop), 0);
+  for (let t = 0; t < DUR.loop; t += 0.05) assert.equal(breath(t) * 6, Math.round(breath(t) * 6));
+});
