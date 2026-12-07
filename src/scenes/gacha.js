@@ -16,7 +16,7 @@ import { GACHA, pull } from '../data/gacha.js';
 import { ensureGrowth } from '../data/progression.js';
 
 const X = 24;
-const RARITY_COLOR = { 5: '#ffd894', 4: '#b48cff', 3: '#6fa8d6' };
+const RARITY_COLOR = { 5: '#ffd894', 4: '#b48cff', 3: PAL.gear };
 const SLOT_NAME = Object.fromEntries(SLOTS.map((s) => [s.id, s.name]));
 const TILE_W = 76;
 const TILE_H = 136;

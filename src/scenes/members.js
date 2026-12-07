@@ -15,7 +15,7 @@ const X = 24;
 const TOP = 52;
 const LIST_W = 92;
 const ROW = 26;
-const RARITY_COLOR = { 5: '#ffd894', 4: '#b48cff', 3: '#6fa8d6' };
+const RARITY_COLOR = { 5: '#ffd894', 4: '#b48cff', 3: PAL.gear };
 const STAT_ROWS = [['hp', '체력'], ['atk', '공격'], ['def', '방어'], ['sanityRes', '정신 저항'], ['soul', '혼향']];
 
 /** Column positions for the current width. */

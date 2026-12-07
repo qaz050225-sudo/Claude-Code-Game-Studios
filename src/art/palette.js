@@ -15,11 +15,15 @@ export const PAL = {
   border: '#4a3a30',
   ink: '#ece4d6',
   inkDim: '#a39a8c',
-  inkFaint: '#6b6459',
+  inkFaint: '#8f877a', // labels and meta: 4.5:1 or more on every panel (tests/unit/ui/contrast)
+  inkOff: '#5e584f', // disabled text only
+  onAccent: '#1a120a', // the label on a solid amber button
   amber: '#e8b46a',
   amberHi: '#ffd894',
+  amberLo: '#c9944f', // a primary button while pressed
   lamp: '#ffb347',
   blood: '#c0392b',
   bloodHi: '#e5533f',
+  gear: '#6fa8d6', // equipment drops and gear names
   silhouette: '#07060a',
 };

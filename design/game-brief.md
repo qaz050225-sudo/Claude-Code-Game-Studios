@@ -231,7 +231,12 @@ Story source: `카멜롯_0막_시나리오___12스테이지.md` (0막 1~2·7스�
 - 수치는 `GROWTH`(progression.js), `GACHA`(gacha.js), `DIFFICULTY`(encounters.js), 장비 표(gear.js) 한 곳씩에서 조정해요.
 
 ## Keep
--
+- **UI 디자인 체계 (taste-skill + unslop):**
+  - 글자 크기는 `TYPE`(draw.js)의 다섯 단계 10·12·16·24·48만 써요. 10은 Galmuri9, 12는 Galmuri11 원래 크기예요. `tests/unit/ui/type-scale`이 지켜요.
+  - 읽는 글은 대비 기준을 지켜요. ink는 7:1, inkDim과 inkFaint는 4.5:1 이상이에요. inkFaint는 #8f877a로 밝혔고, 비활성 글씨만 inkOff를 써요. `tests/unit/ui/contrast`가 지켜요.
+  - 움직임은 `motion.js` 한 곳에서 정해요. 곡선은 하나(ease-out cubic)이고, 시간은 press 0.12, ui 0.18, enter 0.34, roll 0.9, loop 3초예요.
+  - 버튼은 손가락으로 누르면 0.12초 동안 1px 내려가고 한 톤 어두워져요. 비활성 버튼은 회색 판 대신 가는 테두리로 그려요. `npm run test:press`가 지켜요.
+  - 보상 숫자(전투 승리의 경험치·잔향석, 첫 클리어 잔향석)는 0부터 굴러 올라가 정확한 값에 멈춰요. 알림은 4px 떠오르며 나타나요.
 
 ## Avoid
 - 직접 그린 일러스트 (사용자가 준 흉상만 쓰고, 배경·카드·나머지 인물은 픽셀과 실루엣)

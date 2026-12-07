@@ -7,6 +7,7 @@ import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { Button, text, wrap, rule, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
+import { DUR } from '../engine/motion.js';
 import { chapterName, CHAPTERS } from '../story/chapters.js';
 
 /** Path layout: where the column sits and how far apart things are. */
@@ -252,7 +253,7 @@ export function storyScene(game) {
           return;
         }
         if (isNext) {
-          const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+          const pulse = 0.5 + 0.5 * Math.sin((t * Math.PI * 2) / DUR.loop);
           ctx.globalAlpha = 0.25 + 0.35 * pulse;
           ring(ctx, n.x, y, r + 4 + Math.round(pulse * 2), PAL.amber, 1);
           ctx.globalAlpha = 1;

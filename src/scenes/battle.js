@@ -18,6 +18,7 @@ import {
 } from '../art/silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
+import { EASE as ease, DUR, roll } from '../engine/motion.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
 import { describeEffects, statusGlossary } from '../data/describe.js';
 import { CATEGORY } from '../data/scrolls.js';
@@ -67,7 +68,7 @@ function layoutStage() {
   PILES.discard.x = W - 34;
   COACH.x = Math.round(W / 2 - COACH.w / 2);
 }
-const DRAW_TIME = 0.32;
+const DRAW_TIME = DUR.enter;
 /** One attack (9 frames) and the moment in it the blow lands, when its numbers show. */
 const ATK_TIME = ATTACK_FRAMES * FRAME_TIME;
 const HIT_DELAY = IMPACT_FRAME * FRAME_TIME;
@@ -82,7 +83,6 @@ const SUMMON = { dash: 0.3, kneel: 0.42, rise: 0.08, fromX: -70, fromY: -170, tr
 const SUMMON_TIME = SUMMON.dash + SUMMON.kneel + SUMMON.rise * (LAND_FRAMES - 1);
 const DEFAULT_SIL = { height: 86, build: 1, hair: 'short', coat: 'jacket', acc: 'none' };
 
-const ease = (k) => 1 - (1 - k) ** 3;
 
 const CHIP = {
   buff: { fill: '#14202a', border: '#3c6a88' },
@@ -487,7 +487,7 @@ export function battleScene(game) {
             const heroHit = isHeroKey(ev.target);
             const allyHit = typeof ev.target === 'string' && ev.target[0] === 'a';
             this.float(head, ev.v ? `-${ev.v}` : (ev.blocked ? '막음' : '0'), heroHit || allyHit ? PAL.bloodHi : PAL.ink, ev.v >= 14);
-            if (ev.blocked && ev.v) this.float({ x: head.x, y: head.y + 14 }, `방어 ${ev.blocked}`, '#6fa8d6');
+            if (ev.blocked && ev.v) this.float({ x: head.x, y: head.y + 14 }, `방어 ${ev.blocked}`, PAL.gear);
             const flip = !heroHit && !allyHit;
             if (!ev.v && ev.blocked) { this.fx.spawn('block', pos.x, pos.y, { height: pos.h, flip }); sfx('block'); break; }
             const kind = this.playedUlt || ev.v >= 14 ? 'crit' : ev.v >= 7 ? 'hit' : 'spark';
@@ -888,7 +888,7 @@ export function battleScene(game) {
       this.drawPiles(ctx);
       this.drawHand(ctx, t);
       for (const f of this.flying) {
-        const k = ease(f.t / 0.34);
+        const k = ease(Math.min(1, f.t / DUR.enter));
         this.drawFace(ctx, f.face, f.x + (f.to.x - f.x) * k, f.y + (f.to.y - f.y) * k, f.rot * (1 - k), f.s * (1 - 0.5 * k), 1 - k * 0.9);
       }
       if (this.sel) this.drawDetail(ctx);
@@ -1158,7 +1158,7 @@ export function battleScene(game) {
     },
 
     guardBadge(ctx, x, y, v) {
-      drawIcon(ctx, ICONS.defense, x, y, 1, '#6fa8d6');
+      drawIcon(ctx, ICONS.defense, x, y, 1, PAL.gear);
       text(ctx, String(v), x + 6, y + 5, { size: 10, align: 'center', baseline: 'middle', color: '#ffffff', bold: true });
     },
 
@@ -1286,7 +1286,7 @@ export function battleScene(game) {
         ctx.fillStyle = '#000'; ctx.fillRect(-2, -50, 5, 104);
         ctx.fillStyle = PAL.amber; ctx.fillRect(-1, -48, 1, 100);
         ctx.fillStyle = PAL.ink; ctx.fillRect(0, -48, 1, 100);
-        ctx.fillStyle = '#6fa8d6'; ctx.fillRect(1, -48, 1, 100);
+        ctx.fillStyle = PAL.gear; ctx.fillRect(1, -48, 1, 100);
         ctx.fillStyle = PAL.ink; ctx.fillRect(-2, -53, 5, 5);
         ctx.restore();
       }
@@ -1389,10 +1389,12 @@ export function battleScene(game) {
       if (won) {
         const a = this.award;
         const parts = [];
-        if (a && a.xp) parts.push(`경험치 +${a.xp}${a.to > a.from ? ` · 계정 Lv ${a.to} 달성` : ''}`);
-        if (a && a.echo) parts.push(`잔향석 +${a.echo}`);
+        // rewards count up once the banner has settled (motion tokens: DUR.roll)
+        const t = this.wonT;
+        if (a && a.xp) parts.push(`경험치 +${roll(a.xp, t, DUR.roll, 0.2)}${a.to > a.from && t > 0.2 + DUR.roll ? ` · 계정 Lv ${a.to} 달성` : ''}`);
+        if (a && a.echo) parts.push(`잔향석 +${roll(a.echo, t, DUR.roll, 0.35)}`);
         text(ctx, parts.length ? parts.join(' · ') : '이야기가 이어져요', W / 2, 186, { size: 10, align: 'center', color: a && a.to > a.from ? PAL.amberHi : PAL.ink });
-        if (a && a.drop) text(ctx, `장비 · ${a.drop.name}${a.dropNew ? '' : ' (중복 · 잔향석으로)'}`, W / 2, 204, { size: 10, align: 'center', color: '#6fa8d6' });
+        if (a && a.drop) text(ctx, `장비 · ${a.drop.name}${a.dropNew ? '' : ' (중복 · 잔향석으로)'}`, W / 2, 204, { size: 10, align: 'center', color: PAL.gear });
         if (!m) text(ctx, '이야기로 돌아가요', W / 2, 232, { size: 10, align: 'center', color: PAL.inkFaint });
         else if (m.kind === 'explore') {
           const next = m.round + 1;

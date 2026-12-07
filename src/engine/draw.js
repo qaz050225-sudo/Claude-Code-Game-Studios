@@ -1,6 +1,14 @@
 // Drawing helpers in logical pixels: pixel font text, wrapping, framed panels, buttons.
 import { PAL } from '../art/palette.js';
 
+/**
+ * The type scale (taste-skill): five steps on the pixel fonts' own grids, nothing in between.
+ * meta 10 (Galmuri9), body 12 (Galmuri11), head 16 (screen and section titles),
+ * banner 24 (2x body: victory, chapter names), title 48 (4x body: the game's name).
+ * tests/unit/ui/type-scale.test.mjs keeps every `size:` in the interface on these steps.
+ */
+export const TYPE = { meta: 10, body: 12, head: 16, banner: 24, title: 48 };
+
 /** Builds a canvas font string for the pixel fonts (12 = Galmuri11, 10 = Galmuri9). */
 export function font(size = 12, bold = false) {
   const family = size <= 10 ? 'Galmuri9' : 'Galmuri11';
@@ -94,7 +102,7 @@ export class Button {
    * @param {{x:number,y:number,w:number,h:number,label:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string,kind?:'primary'|'ghost'|'text',align?:'center'|'left',padLeft?:number}} o
    */
   constructor(o) {
-    Object.assign(this, { size: 12, selected: false, disabled: false, accent: PAL.amber, hover: false, sub: '', kind: 'ghost', align: 'center' }, o);
+    Object.assign(this, { size: 12, selected: false, disabled: false, accent: PAL.amber, hover: false, down: 0, sub: '', kind: 'ghost', align: 'center' }, o);
   }
 
   /** True when a logical point is inside. */
@@ -102,32 +110,41 @@ export class Button {
     return !this.disabled && p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h;
   }
 
-  /** Draws the button. */
+  /** Draws the button. `down` (seconds left of a press, set by the director) sinks it 1px. */
   draw(ctx) {
-    const { x, y, w, h } = this;
-    const on = this.hover && !this.disabled;
+    const { w, h } = this;
+    const x = this.x;
+    const pressed = this.down > 0 && !this.disabled;
+    const y = this.y + (pressed ? 1 : 0);
+    const on = (this.hover || pressed) && !this.disabled;
     const cx = this.align === 'left' ? x + (this.padLeft || 12) : x + w / 2;
     const cy = this.sub ? y + h / 2 - 6 : y + h / 2;
     let color;
-    if (this.kind === 'primary') {
-      ctx.fillStyle = this.disabled ? PAL.smoke : on ? PAL.amberHi : this.accent;
+    let subColor = PAL.inkFaint;
+    if (this.kind === 'primary' && !this.disabled) {
+      // the one solid action: lighter on hover, a shade darker while the finger is down
+      ctx.fillStyle = pressed ? PAL.amberLo : on ? PAL.amberHi : this.accent;
       ctx.fillRect(x, y, w, h);
-      color = '#1a120a';
+      color = PAL.onAccent;
+      subColor = '#4a3418';
     } else if (this.kind === 'text') {
       if (on || this.selected) { ctx.fillStyle = this.accent; ctx.fillRect(x, y + h - 2, Math.min(w, 16), 2); }
-      color = this.disabled ? PAL.inkFaint : this.selected ? PAL.ink : on ? PAL.ink : PAL.inkDim;
+      color = this.disabled ? PAL.inkOff : this.selected || on ? PAL.ink : PAL.inkDim;
     } else {
-      ctx.fillStyle = this.selected ? PAL.panelSel : on ? PAL.panelHi : 'rgba(14,12,18,0.72)';
+      // ghost, and a disabled primary: a hairline box, so a grey slab never hides its label
+      ctx.fillStyle = this.disabled ? 'rgba(14,12,18,0.72)' : pressed ? PAL.panelSel : this.selected ? PAL.panelSel : on ? PAL.panelHi : 'rgba(14,12,18,0.72)';
       ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = this.selected ? this.accent : on ? PAL.lineHi : PAL.line;
+      ctx.fillStyle = this.disabled ? PAL.line : this.selected || pressed ? this.accent : on ? PAL.lineHi : PAL.line;
       ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1);
       ctx.fillRect(x, y + 1, 1, h - 2); ctx.fillRect(x + w - 1, y + 1, 1, h - 2);
-      color = this.disabled ? PAL.inkFaint : this.selected ? PAL.amberHi : on ? PAL.ink : PAL.inkDim;
+      color = this.disabled ? PAL.inkOff : this.selected ? PAL.amberHi : on ? PAL.ink : PAL.inkDim;
+      if (this.disabled) subColor = PAL.inkOff;
     }
+    const solid = this.kind === 'primary' && !this.disabled;
     const align = this.align === 'left' ? 'left' : 'center';
     const tx = this.kind === 'text' && align === 'left' ? x : cx;
-    text(ctx, this.label, tx, cy, { size: this.size, color, align, baseline: 'middle', bold: this.kind === 'primary' || this.size >= 14, shadow: this.kind !== 'primary' });
-    if (this.sub) text(ctx, this.sub, tx, cy + 12, { size: 10, color: this.kind === 'primary' ? '#4a3418' : PAL.inkFaint, align, baseline: 'middle', shadow: false });
+    text(ctx, this.label, tx, cy, { size: this.size, color, align, baseline: 'middle', bold: this.kind === 'primary' || this.size >= 14, shadow: !solid });
+    if (this.sub) text(ctx, this.sub, tx, cy + 12, { size: 10, color: subColor, align, baseline: 'middle', shadow: false });
   }
 }
 

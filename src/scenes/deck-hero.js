@@ -26,7 +26,7 @@ export function itemColor(it) {
   return [
     { body: '#7d776f', hi: '#a8a199', detail: '#c9c2b8' },
     { body: '#8fa3b3', hi: '#c9d6e0', detail: '#e8eef4' },
-    { body: '#6fa8d6', hi: '#b8dcf6', detail: '#e8b46a' },
+    { body: PAL.gear, hi: '#b8dcf6', detail: '#e8b46a' },
     { body: '#b48cff', hi: '#ddcbff', detail: '#ffd894' },
     { body: '#ffd894', hi: '#fff4dc', detail: '#e5533f' },
   ][it.tier - 1];
@@ -132,7 +132,7 @@ export function heroTab(game) {
       drawSilhouette(ctx, c.silhouette, c.color, mx + 20, TOP + 108, 1);
       const sx = mx + 50;
       const sw = mw - 50;
-      text(ctx, c.name, sx, TOP + 18, { size: 14, bold: true, color: PAL.ink });
+      text(ctx, c.name, sx, TOP + 18, { size: 16, bold: true, color: PAL.ink });
       text(ctx, `${CLASSES[c.cls].name} · ${'★'.repeat(c.rarity)}${g.awaken ? ` · 각성 ${g.awaken}` : ''}`, sx, TOP + 38, { size: 10, color: PAL.amber });
       const atMax = g.level >= GROWTH.maxLevel;
       text(ctx, `Lv ${g.level}`, sx, TOP + 56, { size: 12, color: PAL.ink });

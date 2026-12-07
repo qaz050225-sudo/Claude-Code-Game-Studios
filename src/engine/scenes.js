@@ -2,6 +2,7 @@
 import { PAL } from '../art/palette.js';
 import { panel, text, measure, Button } from './draw.js';
 import { W, H } from './screen.js';
+import { DUR, tween } from './motion.js';
 
 /**
  * A scene is a plain object with any of:
@@ -78,7 +79,7 @@ export function createDirector(screen, sound) {
   };
 
   /** Shows a short message at the bottom of the screen. */
-  d.notify = (msg, secs = 2.2) => { d.toast = { msg, t: secs }; };
+  d.notify = (msg, secs = 2.2) => { d.toast = { msg, t: secs, secs }; };
 
   d.update = (dt) => {
     d.time += dt;
@@ -101,6 +102,8 @@ export function createDirector(screen, sound) {
       }
     }
     if (d.toast) { d.toast.t -= dt; if (d.toast.t <= 0) d.toast = null; }
+    for (const b of (d.current && d.current.buttons) || []) if (b.down > 0) b.down -= dt;
+    for (const b of (d.modal && d.modal.buttons) || []) if (b.down > 0) b.down -= dt;
     d.current && d.current.update && d.current.update(dt);
   };
 
@@ -126,9 +129,12 @@ export function createDirector(screen, sound) {
     }
     if (d.toast) {
       const w = measure(ctx, d.toast.msg) + 28;
-      const a = Math.min(1, d.toast.t * 3);
-      panel(ctx, (W - w) / 2, H - 46, w, 24, { alpha: a, border: PAL.amber });
-      text(ctx, d.toast.msg, W / 2, H - 34, { align: 'center', baseline: 'middle', alpha: a });
+      // fades and rises 4px in (DUR.ui), fades out over its last third of a second
+      const inK = tween(d.toast.secs - d.toast.t, DUR.ui);
+      const a = Math.min(1, d.toast.t * 3, inK);
+      const ty = H - 46 + Math.round((1 - inK) * 4);
+      panel(ctx, (W - w) / 2, ty, w, 24, { alpha: a, border: PAL.amber });
+      text(ctx, d.toast.msg, W / 2, ty + 12, { align: 'center', baseline: 'middle', alpha: a });
     }
     if (d.fade > 0) {
       ctx.fillStyle = `rgba(5,5,7,${d.fade})`;
@@ -137,6 +143,20 @@ export function createDirector(screen, sound) {
   };
 
   const busy = () => d.fadeDir > 0;
+
+  /**
+   * Runs a button and sinks it for DUR.press so a finger sees the press. A scene that rebuilds
+   * its buttons in onClick gets the press carried to the new button in the same place.
+   */
+  const pressButton = (btn) => {
+    btn.down = DUR.press;
+    const scene = d.current;
+    btn.onClick();
+    if (d.current !== scene) return;
+    const same = (scene.buttons || []).find((b) => b !== btn && b.x === btn.x && b.y === btn.y && b.w === btn.w && b.h === btn.h);
+    if (same) same.down = DUR.press;
+  };
+  d.pressButton = pressButton;
 
   // the logical width follows the device; scenes that place things from it lay out again
   if (screen.onResize) screen.onResize(() => d.current && d.current.layout && d.current.layout());
@@ -157,12 +177,12 @@ export function createDirector(screen, sound) {
     if (e.pointerType !== 'mouse') d.pointer = null;
     if (d.modal) {
       const mb = d.modal.buttons.find((b) => b.hit(p));
-      if (mb) { if (sound) sound.play('select'); mb.onClick(); }
+      if (mb) { if (sound) sound.play('select'); mb.down = DUR.press; mb.onClick(); }
       return;
     }
     const btn = (d.current.buttons || []).find((b) => b.hit(p));
     if (sound) sound.play(btn ? 'select' : 'touch');
-    if (btn) { btn.onClick(); return; }
+    if (btn) { pressButton(btn); return; }
     if (d.current.press) {
       held = { scene: d.current, x: p.x, y: p.y };
       d.current.press(p);

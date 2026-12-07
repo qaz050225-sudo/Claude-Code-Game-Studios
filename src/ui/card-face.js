@@ -9,7 +9,7 @@ import { STATUSES } from '../data/statuses.js';
 /** Card size in logical px. */
 export const CARD_W = 56;
 export const CARD_H = 84;
-export const KIND_COLOR = { skill: PAL.amber, scroll: '#6fa8d6', ult: PAL.bloodHi };
+export const KIND_COLOR = { skill: PAL.amber, scroll: PAL.gear, ult: PAL.bloodHi };
 export const KIND_FILL = { skill: '#1e1610', scroll: '#111823', ult: '#2a0e0c' };
 
 /** 12×12 pixel icons for the card art window, by skill type or scroll category. */

@@ -15,7 +15,7 @@ export function drawCardDetail(ctx, sel, x, y, w) {
   if (!sel) return;
   const { card: c, kind } = sel;
   ctx.fillStyle = KIND_COLOR[kind]; ctx.fillRect(x, y, 12, 2);
-  text(ctx, c.name, x, y + 8, { size: 14, bold: true, color: PAL.ink });
+  text(ctx, c.name, x, y + 8, { size: 16, bold: true, color: PAL.ink });
   const meta = [`의지 ${kind === 'ult' ? 0 : c.cost}`, cardTag(c, kind)];
   if (kind === 'scroll') meta.push(RARITY[c.rarity]);
   if (kind === 'ult') meta.push('혼향 게이지가 차면');

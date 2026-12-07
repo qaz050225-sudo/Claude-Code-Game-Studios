@@ -13,6 +13,7 @@ import { drawSilhouette } from '../art/silhouettes.js';
 import { drawBustSilhouette } from '../art/bust-silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
+import { DUR, roll } from '../engine/motion.js';
 import { option } from '../engine/save.js';
 import { parseDirection, parseCg, parseBackground } from '../story/directions.js';
 import { castFor, OFFSTAGE, isHero } from '../story/cast.js';
@@ -237,6 +238,7 @@ export function dialogueScene(game) {
     finish() {
       if (this.ended) return;
       this.ended = true;
+      this.endT = 0;
       this.line = null;
       this.skip = false;
       this.auto = false;
@@ -288,6 +290,7 @@ export function dialogueScene(game) {
       this.captions.forEach((c) => { c.t -= dt; });
       this.captions = this.captions.filter((c) => c.t > 0);
       if (this.banner) { this.banner.t -= dt; if (this.banner.t <= 0) this.banner = null; }
+      if (this.ended) this.endT = (this.endT || 0) + dt;
       if (this.shake > 0) this.shake -= dt;
       if (this.flash > 0) this.flash -= dt;
 
@@ -433,9 +436,9 @@ export function dialogueScene(game) {
       ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 12, 116, 24, 2);
       text(ctx, '스테이지 클리어', W / 2, 128, { size: 16, bold: true, color: PAL.ink, align: 'center' });
       text(ctx, stageLabel(this.stage), W / 2, 158, { size: 10, color: PAL.inkDim, align: 'center' });
-      text(ctx, this.reward ? `첫 클리어 보상 · 잔향석 ${this.reward}` : '보상은 이미 받았어요', W / 2, 186, { color: PAL.amber, align: 'center' });
+      text(ctx, this.reward ? `첫 클리어 보상 · 잔향석 ${roll(this.reward, this.endT || 0, DUR.roll, 0.3)}` : '보상은 이미 받았어요', W / 2, 186, { color: PAL.amber, align: 'center' });
       if (this.reward && this.newCards && this.newCards.length) {
-        text(ctx, `새 스크롤 · ${this.newCards.join(' · ')}`, W / 2, 206, { size: 10, color: '#6fa8d6', align: 'center' });
+        text(ctx, `새 스크롤 · ${this.newCards.join(' · ')}`, W / 2, 206, { size: 10, color: PAL.gear, align: 'center' });
         text(ctx, '로비의 덱에서 넣을 수 있어요', W / 2, 222, { size: 10, color: PAL.inkFaint, align: 'center' });
       }
     },

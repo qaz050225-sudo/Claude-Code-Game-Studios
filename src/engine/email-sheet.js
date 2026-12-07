@@ -6,16 +6,16 @@ import { PAL } from '../art/palette.js';
 const CSS = `
 .cm-sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);font-family:Galmuri11,monospace}
 .cm-card{width:300px;max-width:86vmax;padding:18px 18px 14px;background:${PAL.panel || '#15131a'};color:${PAL.ink || '#eee'};border:1px solid ${PAL.line || '#444'};box-sizing:border-box}
-.cm-card h2{margin:0 0 12px;font-size:14px;font-weight:bold}
+.cm-card h2{margin:0 0 12px;font-size:12px;font-weight:bold}
 .cm-card label{display:block;font-size:10px;color:${PAL.inkDim || '#aaa'};margin:8px 0 4px}
 .cm-card input{width:100%;box-sizing:border-box;padding:8px;font:12px Galmuri11,monospace;background:#0b0a0e;color:inherit;border:1px solid ${PAL.line || '#444'};border-radius:0}
 .cm-card input:focus{outline:1px solid ${PAL.amber || '#e8b04b'}}
 .cm-msg{min-height:14px;margin:10px 0 2px;font-size:10px;color:${PAL.amber || '#e8b04b'}}
 .cm-row{display:flex;gap:6px;margin-top:8px}
-.cm-row button{flex:1;padding:8px 4px;font:11px Galmuri11,monospace;background:transparent;color:inherit;border:1px solid ${PAL.line || '#444'};cursor:pointer}
+.cm-row button{flex:1;padding:8px 4px;font:12px Galmuri11,monospace;background:transparent;color:inherit;border:1px solid ${PAL.line || '#444'};cursor:pointer}
 .cm-row button.cm-main{background:${PAL.amber || '#e8b04b'};color:#111;border-color:transparent}
 .cm-row button:disabled{opacity:.5}
-.cm-link{background:none;border:0;color:${PAL.inkFaint || '#888'};font:10px Galmuri11,monospace;margin-top:10px;padding:0;cursor:pointer;text-decoration:underline}
+.cm-link{background:none;border:0;color:${PAL.inkFaint || '#888'};font:10px Galmuri9,monospace;margin-top:10px;padding:0;cursor:pointer;text-decoration:underline}
 `;
 
 /**

@@ -21,7 +21,7 @@ export function drawStamina(ctx, save, x, y, { align = 'right', label = true } =
   if (s.nextIn > 0 && align === 'right') {
     const sec = Math.ceil(s.nextIn / 1000);
     const left = `+1 ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-    text(ctx, left, x - measure(ctx, left, 9), y + 12, { size: 9, color: PAL.inkFaint });
+    text(ctx, left, x - measure(ctx, left, 10), y + 12, { size: 10, color: PAL.inkFaint });
   }
   return w;
 }
