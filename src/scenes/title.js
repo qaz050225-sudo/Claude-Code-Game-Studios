@@ -3,7 +3,7 @@
 // one amber rule, sentence case, no glow.
 import { PAL } from '../art/palette.js';
 import { createStage } from '../art/backgrounds.js';
-import { text, rule } from '../engine/draw.js';
+import { text, rule, measure } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { DUR, tween, breath } from '../engine/motion.js';
 
@@ -33,8 +33,13 @@ export function titleScene() {
       text(ctx, '황혼이 끝나지 않는 도시', W / 2, 178 + l.dy, { size: 12, color: PAL.inkDim, align: 'center', alpha: l.a });
       // the prompt fades in once, then breathes slowly in held steps (DUR.loop), never blinks
       const pin = tween(et, DUR.enter, INTRO.prompt);
-      const pa = pin * (1 - 0.4 * breath(et));
-      if (pa > 0) text(ctx, '눌러서 시작', W / 2, 282, { size: 10, color: PAL.inkDim, align: 'center', alpha: pa });
+      const pa = pin * (1 - 0.25 * breath(et));
+      if (pa > 0) {
+        // the one call to action sits on its own plate: raw grey on brick read at ~1.3:1 (taste atlas CTRST-SIMULTANEOUS)
+        const pw = measure(ctx, '눌러서 시작', 12) + 24;
+        ctx.globalAlpha = pin * 0.8; ctx.fillStyle = PAL.scrim; ctx.fillRect(Math.round(W / 2 - pw / 2), 276, Math.round(pw), 22); ctx.globalAlpha = 1;
+        text(ctx, '눌러서 시작', W / 2, 281, { size: 12, color: PAL.ink, align: 'center', alpha: pa });
+      }
       text(ctx, '프로토타입', W - 12, H - 18, { size: 10, color: PAL.inkFaint, align: 'right', shadow: false });
     },
     click() { this.director.go('lobby'); },

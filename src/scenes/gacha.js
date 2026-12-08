@@ -1,5 +1,6 @@
 // Character draw. Unslop: one lit altar in the dark, the price on the one primary action,
 // rates in plain small text, results revealed one by one as silhouettes or gear.
+import { buzz } from '../engine/haptics.js';
 import { PAL } from '../art/palette.js';
 import { drawEchoGem } from '../art/echo-gem.js';
 import { breath } from '../engine/motion.js';
@@ -68,6 +69,7 @@ export function gachaScene(game, rnd = Math.random) {
       if (now > before && now <= this.results.length) {
         const res = this.results[now - 1];
         if (game.sound) game.sound.play(res.kind === 'character' ? 'reveal' : 'draw');
+        if (res.rarity >= 5) buzz(game.save, 'pull');
         if (now === this.results.length) this.build();
       }
     },

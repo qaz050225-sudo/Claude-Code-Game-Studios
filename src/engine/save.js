@@ -42,6 +42,11 @@ export const OPTIONS = {
     { id: 'normal', label: '보통' },
     { id: 'large', label: '크게' },
   ],
+  /** A short buzz on card play, being hit and a 5-star pull (src/engine/haptics.js). */
+  vibrate: [
+    { id: true, label: '켜기' },
+    { id: false, label: '끄기' },
+  ],
   /** Colours that stay apart for red-green colour vision (src/ui/color-aid.js). */
   colorAid: [
     { id: false, label: '끄기' },
@@ -50,20 +55,20 @@ export const OPTIONS = {
 };
 
 /**
- * Settings for a first run: the OS's reduced-motion wish turns shaking off (impeccable,
+ * Settings for a first run: the OS's reduced-motion wish turns shaking and vibration off (impeccable,
  * hallmark). A stored save keeps whatever the player chose.
  * @param {object} settings
  * @param {{matchMedia?:Function}} [win]
  */
 export function firstRunSettings(settings, win = globalThis) {
   const reduce = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  return reduce ? { ...settings, shake: false } : { ...settings };
+  return reduce ? { ...settings, shake: false, vibrate: false } : { ...settings };
 }
 
 /** A fresh save. */
 export function defaultSave() {
   return {
-    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, music: 0.55, shake: true, textSize: 'normal', colorAid: false },
+    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, music: 0.55, shake: true, vibrate: true, textSize: 'normal', colorAid: false },
     progress: { cleared: {} },
     lobbyCharacter: 'protagonist',
     currency: { echo: 0 },

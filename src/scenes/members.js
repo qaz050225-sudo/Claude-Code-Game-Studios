@@ -111,7 +111,7 @@ export function membersScene(game) {
         const y = sy + Math.floor(i / 2) * 14;
         const v = pr.stats[k] || 0;
         text(ctx, label, x, y, { size: 10, color: PAL.inkDim });
-        text(ctx, k === 'sanityRes' || k === 'soul' ? `${v}%` : String(v), x + half - 8, y, { size: 10, color: PAL.ink, align: 'right' });
+        text(ctx, k === 'sanityRes' || k === 'soul' ? `${v}%` : String(v), x + half - 18, y, { size: 10, color: PAL.ink, align: 'right' }); // gutter > label gap (SPACE-GUTTER)
       });
       sy += 46;
       const set = pr.set;

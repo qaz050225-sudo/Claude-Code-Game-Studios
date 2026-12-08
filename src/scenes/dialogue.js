@@ -26,6 +26,10 @@ import { ENCOUNTERS } from '../data/encounters.js';
 
 /** The text box spans the screen, whatever its width (src/engine/screen.js). */
 const BOX = { x: 16, y: 270, w: 608, h: 82 };
+/** Lines of text the box shows; a longer line is cut off (tests/unit/story/line-fit.test.mjs). */
+export const BOX_LINES = 3;
+/** The width a line wraps to on a screen `w` wide. */
+export const boxTextWidth = (w) => w - 32 - 56;
 /** Everyone but the protagonist stands on the right; x is measured from the right edge. */
 const LAYOUT = { 1: [120], 2: [196, 90], 3: [250, 168, 86] };
 const layoutX = (n, k) => W - LAYOUT[n][k];
@@ -65,14 +69,14 @@ export function dialogueScene(game) {
     buttons: [],
 
     exit() { if (game.sound && game.sound.silence) game.sound.silence(); },
-    enter({ stageId, at = 0 }) {
+    enter({ stageId, at = 0, back = false }) {
       this.stage = game.stages.find((s) => s.id === stageId) || game.stages[0];
       Object.assign(this, {
         i: 0, bg: { place: '검은 화면', time: 'none' }, cast: [], speaker: null, line: null, log: [],
         bgm: null, captions: [], bgSwap: null, cg: null, banner: null, wait: 0, endAfter: false,
         black: 0, blackTarget: 0, blackHold: 0, shake: 0, shakeAmp: 0, flash: 0, battle: null, ended: false,
         auto: false, skip: false, leaving: false, showLog: false, logScroll: 0, autoTimer: 0, reward: 0, run: false,
-        heroFace: 'neutral', side: false, heroOn: false, heroAlpha: 0,
+        heroFace: 'neutral', side: false, heroOn: false, heroAlpha: 0, shownAt: [],
       });
       // each scene starts quiet; its [BGM] lines bring the music in (fast-forward replays them)
       if (game.sound && game.sound.music) game.sound.music(null);
@@ -80,7 +84,7 @@ export function dialogueScene(game) {
       while (this.i < Math.min(at, this.stage.commands.length)) this.apply(this.stage.commands[this.i++], true);
       this.buildHud();
       // a chapter's first stage opens on its name, assembling letter by letter (once per chapter)
-      const name = at === 0 && this.stage.num === 1 ? chapterName(this.stage.act) : '';
+      const name = at === 0 && !back && this.stage.num === 1 ? chapterName(this.stage.act) : '';
       if (name) { this.actCard = { name, place: (CHAPTERS[this.stage.act] || {}).place || '', t: 0, end: assembleTime([...name].length) + 1.6 }; this.buttons = []; return; }
       this.actCard = null;
       this.next();
@@ -88,15 +92,30 @@ export function dialogueScene(game) {
 
     buildHud() {
       const hud = [
+        ['되돌리기', () => this.back(), false],
         ['로그', () => { this.showLog = !this.showLog; this.logScroll = 0; }, this.showLog],
         ['자동', () => { this.auto = !this.auto; this.skip = false; this.buildHud(); }, this.auto],
         ['스킵', () => { this.skip = !this.skip; this.auto = false; this.buildHud(); }, this.skip],
         ['나가기', () => this.director.go('story'), false],
       ];
-      this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: W - 4 * 52 - 8 + k * 52, y: 6, w: 48, h: 20, label, size: 10, onClick, selected, kind: 'text' }));
+      this.buttons = hud.map(([label, onClick, selected], k) => new Button({ x: W - hud.length * 52 - 8 + k * 52, y: 6, w: 48, h: 20, label, size: 10, onClick, selected, kind: 'text', disabled: label === '되돌리기' && !this.canBack() }));
       if (this.ended) {
         this.buttons.push(new Button({ x: W / 2 - 80, y: 218, w: 160, h: 28, label: '스토리로', kind: 'primary', onClick: () => this.director.go('story') }));
       }
+    },
+
+    canBack() { return this.shownAt.length > 1 && !this.ended && !this.battle; },
+
+    /**
+     * Steps back one line: replays the stage silently up to the line before this one and shows
+     * it again, so places, cast, music and the log are as they were when it was first read.
+     */
+    back() {
+      if (!this.canBack()) return;
+      const kept = this.shownAt.slice(0, -2);
+      this.enter({ stageId: this.stage.id, at: this.shownAt[this.shownAt.length - 2], back: true });
+      this.shownAt = kept.concat(this.shownAt);
+      this.buildHud();
     },
 
     /** Leaves for the card battle; winning comes back to the command after the battle. */
@@ -213,6 +232,7 @@ export function dialogueScene(game) {
           if (this.side) this.heroFace = expressionFor('protagonist', cue || c.expr, this.heroFace);
           this.log.push({ name: c.name, expr: c.expr, text: c.text });
           if (silent) return false;
+          this.shownAt.push(this.i - 1);
           const info = castFor(c.name);
           this.line = { kind: 'say', name: c.name, expr: c.expr, text: c.text, shown: 0, color: info ? info.color : (OFFSTAGE.has(c.name) ? PAL.amber : PAL.ink) };
           return true;
@@ -224,6 +244,7 @@ export function dialogueScene(game) {
           if (cue) { this.heroFace = cue; this.heroOn = true; }
           this.log.push({ name: '', text: c.text });
           if (silent) return false;
+          this.shownAt.push(this.i - 1);
           this.line = { kind: 'narration', text: c.text, shown: 0 };
           return true;
         }
@@ -269,6 +290,7 @@ export function dialogueScene(game) {
       if (this.wait > 0) return;
       if (!this.lineDone()) { this.line.shown = this.line.text.length; return; }
       this.next();
+      if (this.shownAt.length === 2) this.buildHud(); // 되돌리기 wakes up on the second line
     },
 
     update(dt) {
@@ -414,7 +436,7 @@ export function dialogueScene(game) {
       }
       const shown = l.text.slice(0, Math.floor(l.shown));
       const color = l.kind === 'say' ? PAL.ink : '#bdb3a2';
-      wrap(ctx, shown, BOX.w - 56, 12).slice(0, 3).forEach((ln, k) => text(ctx, ln, tx, BOX.y + 14 + k * 20, { color }));
+      wrap(ctx, shown, boxTextWidth(W), 12).slice(0, BOX_LINES).forEach((ln, k) => text(ctx, ln, tx, BOX.y + 14 + k * 20, { color }));
       // the line is done: a small amber mark that bobs 1px on the shared breath, never blinks
       if (this.lineDone()) { ctx.fillStyle = PAL.amber; ctx.fillRect(BOX.x + BOX.w - 20, BOX.y + BOX.h - 14 + Math.round(breath(t)), 6, 2); }
       if (this.auto || this.skip) text(ctx, this.skip ? '스킵 중' : '자동', BOX.x + BOX.w - 28, BOX.y + BOX.h - 18, { size: 10, color: PAL.inkFaint, align: 'right' });
@@ -506,6 +528,7 @@ export function dialogueScene(game) {
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.advance(); }
       else if (e.key === 'a' || e.key === 'A') { this.auto = !this.auto; this.skip = false; this.buildHud(); }
       else if (e.key === 's' || e.key === 'S') { this.skip = !this.skip; this.auto = false; this.buildHud(); }
+      else if (e.key === 'Backspace' || e.key === 'ArrowLeft') { e.preventDefault(); this.back(); }
       else if (e.key === 'l' || e.key === 'L') { this.showLog = !this.showLog; this.logScroll = 0; }
       else if (e.key === 'Escape') { if (this.showLog) this.showLog = false; else this.director.go('story'); }
     },

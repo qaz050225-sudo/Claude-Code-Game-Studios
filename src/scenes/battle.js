@@ -12,6 +12,7 @@
 // Effects are pixelfx (src/battle/fx.js); sounds are pixelcore synth recipes (src/engine/sound.js).
 // Portrait illustrations are never used here: they belong to dialogue only.
 import { PAL } from '../art/palette.js';
+import { buzz } from '../engine/haptics.js';
 import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
 import {
   drawSilhouette, attackLunge, ATTACK_FRAMES, FRAME_TIME, IMPACT_FRAME, LAND_FRAMES,
@@ -500,7 +501,7 @@ export function battleScene(game) {
             if (heroHit) {
               const ha = this.anim[ev.target];
               if (ha) { ha.hit = 0.32; ha.flash = 0.2; }
-              sfx('hurt'); this.kick(0.25, 3);
+              sfx('hurt'); this.kick(0.25, 3); buzz(game.save, 'hit');
             } else if (allyHit) {
               const a = this.anim[ev.target];
               if (a) { a.hit = 0.32; a.flash = 0.2; }
@@ -709,6 +710,7 @@ export function battleScene(game) {
         this.fx.spawn('ult', hp.x, hp.y, { height: hp.h });
         sfx('ult'); this.kick(0.5, 5);
       }
+      buzz(game.save, 'card');
       this.tip('played');
       if (kind === 'scroll') this.tip('scroll');
       // an attack's numbers wait for the frame the blow lands on

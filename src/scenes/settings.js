@@ -1,4 +1,4 @@
-// Settings: account (Google or email sign-in, cloud save), text speed, auto speed, effects and music volume, screen shake, text size, colour aid, data reset.
+// Settings: account (Google or email sign-in, cloud save), text speed, auto speed, effects and music volume, screen shake, vibration, text size, colour aid, data reset.
 // Unslop: rows of plain labels with segmented options on a hairline grid, one accent for
 // the chosen option, nothing framed that does not need to be.
 import { PAL } from '../art/palette.js';
@@ -14,6 +14,7 @@ const ROWS = [
   { key: 'volume', label: '효과음', hint: '타격, 드로우, 회복, 터치 소리' },
   { key: 'music', label: '배경음', hint: '로비, 이야기, 전투 음악' },
   { key: 'shake', label: '화면 흔들림', hint: '연출의 흔들림과 번쩍임' },
+  { key: 'vibrate', label: '진동', hint: '카드 사용, 피격, 높은 등급 뽑기' },
   { key: 'textSize', label: '글자 크기', hint: '작은 글씨를 한 단계 크게' },
   { key: 'colorAid', label: '색 구분 보조', hint: '적록 색약에도 갈리는 색으로' },
 ];
@@ -78,7 +79,8 @@ export function settingsScene(game) {
           }));
         });
       });
-      b.push(new Button({ x: ox, y: TOP + ROWS.length * ROW + 2, w: OPT_W * 2 + 4, h: 24, label: '초기화', size: 10, accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
+      // reset lives in the header (behind its confirm) so the eight rows keep their 30 px rhythm at large text
+      b.push(new Button({ x: W - 24 - 72 - 8 - 96, y: 12, w: 96, h: 24, label: '데이터 초기화', size: 10, kind: 'text', accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
       b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: this.from === 'battle' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
       if (this.confirm) {
         this.buttons = [
@@ -111,9 +113,6 @@ export function settingsScene(game) {
         text(ctx, row.label, X, y + 2, { size: 12, color: PAL.ink });
         text(ctx, row.hint, X, y + 16, { size: 10, color: PAL.inkFaint });
       });
-      const y = TOP + ROWS.length * ROW;
-      text(ctx, '데이터', X, y + 2, { size: 12, color: PAL.ink });
-      text(ctx, '진행도와 설정을 처음 상태로', X, y + 16, { size: 10, color: PAL.inkFaint });
     },
     drawOver(ctx) {
       if (!this.confirm) return;
