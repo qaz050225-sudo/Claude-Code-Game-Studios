@@ -1,4 +1,4 @@
-// Settings: account (Google or email sign-in, cloud save), text speed, auto speed, effects and music volume, screen shake, data reset.
+// Settings: account (Google or email sign-in, cloud save), text speed, auto speed, effects and music volume, screen shake, text size, colour aid, data reset.
 // Unslop: rows of plain labels with segmented options on a hairline grid, one accent for
 // the chosen option, nothing framed that does not need to be.
 import { PAL } from '../art/palette.js';
@@ -14,10 +14,12 @@ const ROWS = [
   { key: 'volume', label: '효과음', hint: '타격, 드로우, 회복, 터치 소리' },
   { key: 'music', label: '배경음', hint: '로비, 이야기, 전투 음악' },
   { key: 'shake', label: '화면 흔들림', hint: '연출의 흔들림과 번쩍임' },
+  { key: 'textSize', label: '글자 크기', hint: '작은 글씨를 한 단계 크게' },
+  { key: 'colorAid', label: '색 구분 보조', hint: '적록 색약에도 갈리는 색으로' },
 ];
 const X = 24;
-const TOP = 104;
-const ROW = 38;
+const TOP = 102;
+const ROW = 30;
 const OPT_W = 64;
 const CLOUD = { idle: '클라우드 저장 켜짐', pending: '클라우드에 저장하는 중', synced: '클라우드에 저장됨', error: '클라우드 저장 실패 · 이 기기에는 저장돼요', off: '이 기기에 저장돼요' };
 /** The account line's save status. */
@@ -64,18 +66,19 @@ export function settingsScene(game) {
       ROWS.forEach((row, r) => {
         OPTIONS[row.key].forEach((o, i) => {
           b.push(new Button({
-            x: ox + i * (OPT_W + 4), y: TOP + r * ROW + 2, w: OPT_W, h: 26, label: o.label, size: 10,
+            x: ox + i * (OPT_W + 4), y: TOP + r * ROW + 2, w: OPT_W, h: 24, label: o.label, size: 10,
             selected: game.save.settings[row.key] === o.id,
             onClick: () => {
               game.save.settings[row.key] = o.id;
               game.persist();
               if (row.key === 'volume' && game.sound) game.sound.play('touch');
+              if (game.applySettings) game.applySettings();
               this.build();
             },
           }));
         });
       });
-      b.push(new Button({ x: ox, y: TOP + ROWS.length * ROW + 2, w: OPT_W * 2 + 4, h: 26, label: '초기화', size: 10, accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
+      b.push(new Button({ x: ox, y: TOP + ROWS.length * ROW + 2, w: OPT_W * 2 + 4, h: 24, label: '초기화', size: 10, accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
       b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: this.from === 'battle' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
       if (this.confirm) {
         this.buttons = [
@@ -83,6 +86,7 @@ export function settingsScene(game) {
           new Button({ x: W / 2 + 4, y: 204, w: 100, h: 28, label: '지우기', kind: 'primary', accent: PAL.blood, onClick: () => {
             Object.assign(game.save, defaultSave());
             game.persist();
+            if (game.applySettings) game.applySettings();
             this.confirm = false;
             this.build();
             this.director.notify('저장 데이터를 지웠어요');
@@ -105,11 +109,11 @@ export function settingsScene(game) {
       ROWS.forEach((row, r) => {
         const y = TOP + r * ROW;
         text(ctx, row.label, X, y + 2, { size: 12, color: PAL.ink });
-        text(ctx, row.hint, X, y + 18, { size: 10, color: PAL.inkFaint });
+        text(ctx, row.hint, X, y + 16, { size: 10, color: PAL.inkFaint });
       });
       const y = TOP + ROWS.length * ROW;
       text(ctx, '데이터', X, y + 2, { size: 12, color: PAL.ink });
-      text(ctx, '진행도와 설정을 처음 상태로', X, y + 18, { size: 10, color: PAL.inkFaint });
+      text(ctx, '진행도와 설정을 처음 상태로', X, y + 16, { size: 10, color: PAL.inkFaint });
     },
     drawOver(ctx) {
       if (!this.confirm) return;

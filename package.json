@@ -10,6 +10,7 @@
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "test:touch": "node tests/integration/battle/touch-hover.mjs",
     "test:press": "node tests/integration/ui/press.mjs",
+    "test:reach": "node tests/integration/ui/reach.mjs",
     "catalog": "node tools/content-catalog.mjs",
     "deploy": "npm run build && npx firebase-tools deploy --only hosting",
     "icons": "node tools/app-icons.mjs",

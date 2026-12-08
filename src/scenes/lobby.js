@@ -20,6 +20,7 @@ import { attendance, checkIn, attendanceReward, ATTENDANCE } from '../data/modes
 import { drawStamina } from '../ui/stamina.js';
 import { W, H } from '../engine/screen.js';
 import { DUR, tween, breath } from '../engine/motion.js';
+import { drawPixelIconAt } from '../ui/icons.js';
 
 /** The lobby's entrance plays once a session: words rise in, the menu follows. */
 let introPlayed = false;
@@ -128,7 +129,6 @@ export function lobbyScene(game) {
       this.att.stampT = 0;
       this.att.day = r.day;
       if (game.sound) game.sound.play('buff');
-      this.director.notify(`출석 ${r.day}일차 · 잔향석 +${r.echo}`);
       this.build();
     },
     back() { if (this.att) { this.att = null; this.build(); return true; } return false; },
@@ -175,8 +175,8 @@ export function lobbyScene(game) {
       // who waits under the lamp
       text(ctx, c.name, CHAR_X, FLOOR_Y + 16, { size: 12, bold: true, align: 'center', color: PAL.ink });
       text(ctx, `${CLASSES[c.cls].name} · Lv ${growthOf(game.save, c.id).level} · ${c.title}`, CHAR_X, FLOOR_Y + 36, { size: 10, align: 'center', color: PAL.inkDim });
-      text(ctx, '‹', CHAR_X - 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
-      text(ctx, '›', CHAR_X + 72, FLOOR_Y + 20, { size: 16, align: 'center', color: PAL.inkFaint });
+      drawPixelIconAt(ctx, 'left', CHAR_X - 72, FLOOR_Y + 22, PAL.inkFaint, 2);
+      drawPixelIconAt(ctx, 'right', CHAR_X + 72, FLOOR_Y + 22, PAL.inkFaint, 2);
       text(ctx, `${this.charIndex + 1} / ${this.list.length}`, CHAR_X, FLOOR_Y + 56, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false });
     },
     drawOver(ctx, t) {
@@ -197,10 +197,12 @@ export function lobbyScene(game) {
         const stamped = n <= st.count;
         const today = !st.done && n === st.next;
         const big = n % 7 === 0;
-        ctx.fillStyle = stamped ? '#1c1610' : today ? PAL.panelSel : PAL.surface;
+        // days are ground steps inside the panel, not boxes in a box: only today gets a ring,
+        // a weekly day a short rust bar on top
+        ctx.fillStyle = stamped ? '#1c1610' : today ? PAL.panelSel : PAL.panelHi;
         ctx.fillRect(cx, cy, 48, 60);
-        ctx.fillStyle = today ? PAL.amber : big ? PAL.rustHi : PAL.line;
-        ctx.fillRect(cx, cy, 48, 1); ctx.fillRect(cx, cy + 59, 48, 1); ctx.fillRect(cx, cy, 1, 60); ctx.fillRect(cx + 47, cy, 1, 60);
+        if (today) { ctx.fillStyle = PAL.amber; ctx.fillRect(cx, cy, 48, 1); ctx.fillRect(cx, cy + 59, 48, 1); ctx.fillRect(cx, cy, 1, 60); ctx.fillRect(cx + 47, cy, 1, 60); }
+        else if (big) { ctx.fillStyle = PAL.rustHi; ctx.fillRect(cx, cy, 16, 2); }
         text(ctx, `${n}일`, cx + 6, cy + 4, { size: 10, color: today ? PAL.amberHi : PAL.inkDim, shadow: false });
         drawEcho(ctx, cx + 24, cy + 30, big ? 2 : 1, n === ATTENDANCE.days ? PAL.amberHi : big ? PAL.amber : '#9ab0c8');
         text(ctx, String(attendanceReward(n)), cx + 24, cy + 44, { size: 10, align: 'center', color: big ? PAL.amberHi : PAL.ink, shadow: false });

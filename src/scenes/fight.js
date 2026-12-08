@@ -7,7 +7,7 @@
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
-import { Button, panel, text, rule, wrap } from '../engine/draw.js';
+import { Button, panel, text, rule, wrap, leading } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { chapterName } from '../story/chapters.js';
 import { ensureGrowth, ownedCharacters, raidParty } from '../data/progression.js';
@@ -69,7 +69,7 @@ export function fightScene(game) {
         drawGlyph(ctx, c.id, c.x + c.w / 2, c.y + 74, t, hover);
         text(ctx, c.label, c.x + c.w / 2, c.y + 120, { size: 16, bold: true, align: 'center', color: hover ? PAL.amberHi : PAL.ink });
         text(ctx, c.sub(), c.x + c.w / 2, c.y + 148, { size: 10, align: 'center', color: PAL.inkDim });
-        wrap(ctx, c.note, c.w - 20, 10).forEach((l, k) => text(ctx, l, c.x + c.w / 2, c.y + 166 + k * 13, { size: 10, align: 'center', color: PAL.inkFaint, shadow: false }));
+        wrap(ctx, c.note, c.w - 20, 10).forEach((l, k) => text(ctx, l, c.x + c.w / 2, c.y + 166 + k * leading(10, 13), { size: 10, align: 'center', color: PAL.inkFaint, shadow: false }));
       }
     },
     key(e) {
@@ -135,7 +135,10 @@ export function exploreScene(game) {
         `경험치 · 1라운드 ${exploreXp(d, 1)} · 5라운드 보스 ${exploreXp(d, 5)} · 라운드가 오를수록 더 많이`,
         '지면 탐색이 끝나요. 받은 경험치는 그대로예요',
       ];
-      rows.forEach((r, k) => wrap(ctx, `· ${r}`, tw, 10).forEach((l, j) => text(ctx, l, x, 172 + k * 22 + j * 12, { size: 10, color: PAL.inkDim, shadow: false })));
+      // each note takes as many lines as it wraps to, with a gap after it
+      let ry = 172;
+      const L = leading(10, 12);
+      rows.forEach((r) => { for (const l of wrap(ctx, `· ${r}`, tw, 10)) { text(ctx, l, x, ry, { size: 10, color: PAL.inkDim, shadow: false }); ry += L; } ry += 22 - L; });
     },
     key(e) {
       if (e.key === 'Escape') this.director.go('lobby');
@@ -237,7 +240,7 @@ export function raidScene(game) {
       text(ctx, boss.title, x, 56, { size: 10, color: PAL.inkDim });
       text(ctx, boss.name, x, 70, { size: 16, bold: true, color: PAL.ink });
       rule(ctx, x, 96, 24, PAL.amber);
-      wrap(ctx, boss.desc, W - x - X - (boss.parts ? 150 : 120), 10).forEach((l, k) => text(ctx, l, x, 108 + k * 14, { size: 10, color: PAL.ink, shadow: false }));
+      wrap(ctx, boss.desc, W - x - X - (boss.parts ? 150 : 120), 10).forEach((l, k) => text(ctx, l, x, 108 + k * leading(10, 14), { size: 10, color: PAL.ink, shadow: false }));
       if (boss.parts) {
         // too big for the corner: a small view of the head, chest and claw
         const k = 0.42;

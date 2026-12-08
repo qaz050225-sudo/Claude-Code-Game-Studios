@@ -65,8 +65,8 @@ export function cardsScene(game) {
       tab('skill', '스킬', X); tab('scroll', '스크롤', X + 56);
       if (this.tab === 'skill') {
         const cycle = (d) => { this.charIndex = (this.charIndex + d + CHARACTERS.length) % CHARACTERS.length; this.sel = null; this.build(); };
-        b.push(new Button({ x: X, y: 80, w: 24, h: 24, label: '‹', onClick: () => cycle(-1) }));
-        b.push(new Button({ x: X + 168, y: 80, w: 24, h: 24, label: '›', onClick: () => cycle(1) }));
+        b.push(new Button({ x: X, y: 80, w: 24, h: 24, label: '이전', icon: 'left', onClick: () => cycle(-1) }));
+        b.push(new Button({ x: X + 168, y: 80, w: 24, h: 24, label: '다음', icon: 'right', onClick: () => cycle(1) }));
       } else {
         let fx = X;
         for (const [id, label] of FILTERS) {
@@ -92,8 +92,8 @@ export function cardsScene(game) {
       });
       if (pages > 1) {
         const gx = X + cols * (CARD_W + GAP) - GAP;
-        b.push(new Button({ x: gx - 52, y: H - 40, w: 24, h: 24, label: '‹', disabled: this.page === 0, onClick: () => this.turn(-1) }));
-        b.push(new Button({ x: gx - 24, y: H - 40, w: 24, h: 24, label: '›', disabled: this.page >= pages - 1, onClick: () => this.turn(1) }));
+        b.push(new Button({ x: gx - 52, y: H - 40, w: 24, h: 24, label: '이전', icon: 'left', disabled: this.page === 0, onClick: () => this.turn(-1) }));
+        b.push(new Button({ x: gx - 24, y: H - 40, w: 24, h: 24, label: '다음', icon: 'right', disabled: this.page >= pages - 1, onClick: () => this.turn(1) }));
       }
       b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.director.go('lobby') }));
       this.buttons = b;

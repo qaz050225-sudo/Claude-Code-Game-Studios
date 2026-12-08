@@ -4,8 +4,9 @@ import { PAL } from '../art/palette.js';
 import { drawEchoGem } from '../art/echo-gem.js';
 import { breath } from '../engine/motion.js';
 import { drawBackground } from '../art/backgrounds.js';
+import { drawScanlines } from '../ui/texture.js';
 import { drawSilhouette } from '../art/silhouettes.js';
-import { Button, panel, text, rule, wrap } from '../engine/draw.js';
+import { Button, panel, text, rule, wrap, leading } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { getCharacter, CHARACTERS } from '../data/characters.js';
 import { ITEMS } from '../data/equipment.js';
@@ -16,6 +17,7 @@ import { itemColor } from './deck-hero.js';
 import { SLOTS } from '../data/statuses.js';
 import { GACHA, pull } from '../data/gacha.js';
 import { ensureGrowth } from '../data/progression.js';
+import { drawIconRow } from '../ui/icons.js';
 
 const X = 24;
 const RARITY_COLOR = { 5: '#ffd894', 4: '#b48cff', 3: PAL.gear };
@@ -76,6 +78,7 @@ export function gachaScene(game, rnd = Math.random) {
     draw(ctx, t) {
       drawBackground(ctx, { raw: '원탁 본거지 · 어두운 지하실', time: 'night' }, t);
       ctx.fillStyle = PAL.scrim; ctx.fillRect(0, 0, W, H);
+      drawScanlines(ctx, 0, 0, W, H);
       text(ctx, '캐릭터 뽑기', X, 20, { size: 16, bold: true, color: PAL.ink });
       text(ctx, `잔향석 ${game.save.currency.echo || 0}`, W - X, 24, { size: 12, color: PAL.amber, align: 'right' });
       rule(ctx, X, 46, W - X * 2);
@@ -136,14 +139,14 @@ export function gachaScene(game, rnd = Math.random) {
           const c = getCharacter(r.id);
           for (let k = 0; k < 3; k++) { ctx.fillStyle = `rgba(255,216,148,${0.05 + k * 0.03})`; ctx.fillRect(x + 10 + k * 6, y + 98 - k * 2, TILE_W - 20 - k * 12, 6); }
           drawSilhouette(ctx, c.silhouette, c.color, x + TILE_W / 2, y + 104, 1);
-          text(ctx, '★'.repeat(r.rarity), x + TILE_W / 2, y + 4, { size: 10, align: 'center', color });
+          drawIconRow(ctx, 'star', r.rarity, x + TILE_W / 2, y + 6, color, { align: 'center' });
           text(ctx, c.name, x + TILE_W / 2, y + 106, { size: 12, bold: true, align: 'center', color: PAL.ink });
         } else {
           const it = getItem(r.id);
           const ic = itemColor(it);
           text(ctx, SLOT_NAME[it.slot], x + TILE_W / 2, y + 8, { size: 10, align: 'center', color: ic.body });
           drawGearIcon(ctx, it.slot, x + TILE_W / 2 - 18, y + 24, 3, ic);
-          wrap(ctx, it.name, TILE_W - 8, 10).slice(0, 2).forEach((ln, k) => text(ctx, ln, x + TILE_W / 2, y + 66 + k * 12, { size: 10, align: 'center', color: PAL.ink }));
+          wrap(ctx, it.name, TILE_W - 8, 10).slice(0, 2).forEach((ln, k) => text(ctx, ln, x + TILE_W / 2, y + 66 + k * leading(10, 12), { size: 10, align: 'center', color: PAL.ink }));
           text(ctx, wearLabel(it, (id) => getCharacter(id).name), x + TILE_W / 2, y + 96, { size: 10, align: 'center', color: PAL.inkFaint });
           text(ctx, it.owner ? '세트' : gradeLabel(it), x + TILE_W / 2, y + 108, { size: 10, align: 'center', color: ic.body });
         }

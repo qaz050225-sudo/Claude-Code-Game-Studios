@@ -4,6 +4,8 @@ import scenarioMd from '../assets/story/scenario.md';
 import { createScreen } from './engine/screen.js';
 import { createDirector } from './engine/scenes.js';
 import { loadSave, writeSave } from './engine/save.js';
+import { setTextSize } from './engine/draw.js';
+import { setColorAid } from './ui/color-aid.js';
 import { parseScenario } from './story/parser.js';
 import { titleScene } from './scenes/title.js';
 import { lobbyScene } from './scenes/lobby.js';
@@ -45,7 +47,13 @@ async function boot() {
   };
   // cloud save in Firestore (saves/{uid}) for signed-in players
   game.cloud = createCloudSave({ onError: (m) => game.director && game.director.notify(m, 3) });
+  /** Applies the settings that change how everything draws: text size, colour aid. */
+  game.applySettings = () => {
+    setTextSize(game.save.settings.textSize);
+    setColorAid(!!game.save.settings.colorAid);
+  };
   const refresh = () => {
+    game.applySettings();
     if (game.director && ['lobby', 'settings', 'story', 'cards', 'members', 'deck', 'gacha', 'fight', 'explore', 'raid'].includes(game.director.name)) game.director.current.enter({});
   };
   // on sign-in pull the cloud save and keep whichever has more cleared stages (then the newer)
@@ -81,6 +89,7 @@ async function boot() {
   });
   game.save = loadSave(game.auth.account && game.auth.account.id);
   applyDev(game.save, game.auth.account);
+  game.applySettings();
   if (game.auth.account) { game.cloud.use(game.auth.account.id); syncCloud(game.auth.account.id); }
   // installable app: service worker + the browser's install prompt (settings shows the button)
   game.installer = createInstaller({ onChange: () => { if (game.director && game.director.name === 'settings') game.director.current.build(); } });

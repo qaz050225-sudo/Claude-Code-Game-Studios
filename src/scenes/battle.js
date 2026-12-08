@@ -16,7 +16,7 @@ import { createBattleStage, FLOOR_Y } from '../art/battle-stage.js';
 import {
   drawSilhouette, attackLunge, ATTACK_FRAMES, FRAME_TIME, IMPACT_FRAME, LAND_FRAMES,
 } from '../art/silhouettes.js';
-import { Button, panel, text, wrap, measure } from '../engine/draw.js';
+import { Button, panel, text, wrap, measure, leading } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { EASE as ease, DUR, roll, breath } from '../engine/motion.js';
 import { STATUSES, BATTLE_RULES } from '../data/statuses.js';
@@ -30,6 +30,8 @@ import { battleTrack, BOSS_MUSIC } from '../engine/music.js';
 import { activeDeck } from '../data/collection.js';
 import { getCharacter } from '../data/characters.js';
 import { fighterForStage, fighterProfile, awardBattle, addXp, ensureGrowth, raidParty } from '../data/progression.js';
+import { ROLE } from '../ui/color-aid.js';
+import { drawPixelIcon, ARROW_W } from '../ui/icons.js';
 import { CARD_W, CARD_H, KIND_COLOR, ICONS, drawIcon, paintCardFace, cardHint } from '../ui/card-face.js';
 import {
   createBattle, playCard, playUltimate, endTurn, stepEnemy, canPlay, cardCost, needsTarget,
@@ -85,8 +87,8 @@ const DEFAULT_SIL = { height: 86, build: 1, hair: 'short', coat: 'jacket', acc: 
 
 
 const CHIP = {
-  buff: { fill: '#14202a', border: '#3c6a88' },
-  debuff: { fill: '#2a1414', border: '#7a2a24' },
+  buff: { fill: '#14202a', get border() { return ROLE.buff; }, arrow: 'up' },
+  debuff: { fill: '#2a1414', get border() { return ROLE.debuff; }, arrow: 'down' },
   manifest: { fill: '#2a1430', border: '#b05ad6' },
   plain: { fill: '#1e1a1e', border: '#5a5058' },
 };
@@ -109,7 +111,9 @@ function statusChips(ctx, u, x, bottom, maxW, align = 'left') {
   for (const d of u.debuffs || []) items.push({ main: `${name(d.s)}${d.stacks}`, sub: d.turns, kind: 'debuff' });
   for (const [s, e] of Object.entries(u.buffs || {})) items.push({ main: `${name(s)}${e.stacks}`, sub: e.turns, kind: 'buff' });
   if (!items.length) return null;
-  const widths = items.map((it) => measure(ctx, it.main, 10) + (it.sub != null ? measure(ctx, String(it.sub), 10) + 4 : 0) + 8);
+  // a buff or debuff chip leads with a drawn arrow, so its meaning never rests on colour alone
+  const lead = (it) => (CHIP[it.kind].arrow ? ARROW_W : 0);
+  const widths = items.map((it) => measure(ctx, it.main, 10) + (it.sub != null ? measure(ctx, String(it.sub), 10) + 4 : 0) + 8 + lead(it));
   const rows = [[]];
   let used = 0;
   items.forEach((it, k) => {
@@ -127,7 +131,8 @@ function statusChips(ctx, u, x, bottom, maxW, align = 'left') {
       const w = widths[k];
       const c = CHIP[it.kind];
       panel(ctx, cx, y + r * 16, w, 14, { fill: c.fill, border: c.border });
-      text(ctx, it.main, cx + 4, y + r * 16 + 7, { size: 10, baseline: 'middle', color: PAL.ink, shadow: false });
+      if (c.arrow) drawPixelIcon(ctx, c.arrow, cx + 3, y + r * 16 + 4, it.kind === 'buff' ? '#8ac6e6' : '#e6a06a');
+      text(ctx, it.main, cx + 4 + lead(it), y + r * 16 + 7, { size: 10, baseline: 'middle', color: PAL.ink, shadow: false });
       if (it.sub != null) text(ctx, String(it.sub), cx + w - 4, y + r * 16 + 7, { size: 10, align: 'right', baseline: 'middle', color: PAL.inkFaint, shadow: false });
       cx += w + 2;
     }
@@ -486,7 +491,7 @@ export function battleScene(game) {
             if (!pos) break;
             const heroHit = isHeroKey(ev.target);
             const allyHit = typeof ev.target === 'string' && ev.target[0] === 'a';
-            this.float(head, ev.v ? `-${ev.v}` : (ev.blocked ? '막음' : '0'), heroHit || allyHit ? PAL.bloodHi : PAL.ink, ev.v >= 14);
+            this.float(head, ev.v ? `-${ev.v}` : (ev.blocked ? '막음' : '0'), heroHit || allyHit ? ROLE.hurt : PAL.ink, ev.v >= 14);
             if (ev.blocked && ev.v) this.float({ x: head.x, y: head.y + 14 }, `방어 ${ev.blocked}`, PAL.gear);
             const flip = !heroHit && !allyHit;
             if (!ev.v && ev.blocked) { this.fx.spawn('block', pos.x, pos.y, { height: pos.h, flip }); sfx('block'); break; }
@@ -509,7 +514,7 @@ export function battleScene(game) {
             break;
           }
           case 'heal':
-            if (pos) { this.float(head, `+${ev.v}`, '#7fd68a'); this.fx.spawn('heal', pos.x, pos.y, { height: pos.h }); sfx('heal'); }
+            if (pos) { this.float(head, `+${ev.v}`, ROLE.heal); this.fx.spawn('heal', pos.x, pos.y, { height: pos.h }); sfx('heal'); }
             break;
           case 'sanity': {
             const hp = this.heroFoot(ev.hw);
@@ -1106,7 +1111,7 @@ export function battleScene(game) {
         if (an && an.summon != null && an.summon < SUMMON.dash) continue;
         const x = this.allyX(al.slot);
         const bw = 40;
-        bar(ctx, x - bw / 2, FLOOR_Y + 8, bw, 4, al.hp / al.maxHp, '#7fd68a');
+        bar(ctx, x - bw / 2, FLOOR_Y + 8, bw, 4, al.hp / al.maxHp, ROLE.allyHp);
         text(ctx, al.name, x, FLOOR_Y + 13, { size: 10, align: 'center', color: al.taunt ? '#e6a64a' : al.color });
         // one pip per turn left; the last one (the enhanced turn) in amber
         const left = al.turns - al.acts;
@@ -1302,12 +1307,13 @@ export function battleScene(game) {
       const w = 280;
       const lines = unitGlossary(u).flatMap((g) => wrap(ctx, g, w - 20, 10).concat(['']));
       if (!lines.length || (u.dead)) { this.info = null; return; }
-      const h = 28 + lines.length * 12;
+      const LI = leading(10, 12);
+      const h = 28 + lines.length * LI;
       const x = Math.round(W / 2 - w / 2);
       const y = Math.max(24, 250 - h);
       panel(ctx, x, y, w, h, { fill: PAL.surface, border: '#5a5058' });
       text(ctx, u.name, x + 10, y + 8, { size: 12, bold: true, color: PAL.ink });
-      lines.forEach((ln, k) => text(ctx, ln, x + 10, y + 26 + k * 12, { size: 10, color: PAL.inkDim, shadow: false }));
+      lines.forEach((ln, k) => text(ctx, ln, x + 10, y + 26 + k * LI, { size: 10, color: PAL.inkDim, shadow: false }));
     },
 
     drawDetail(ctx) {
@@ -1322,7 +1328,8 @@ export function battleScene(game) {
       // what the card's statuses do takes the flavour line's place
       const gloss = statusGlossary(c.effects).flatMap((g) => wrap(ctx, g, w - 20, 10));
       const flavor = gloss.length ? gloss : c.flavor ? wrap(ctx, c.flavor, w - 20, 10) : [];
-      const h = 46 + body.length * 16 + (flavor.length ? 6 + flavor.length * 12 : 0) + 16;
+      const LF = leading(10, 12);
+      const h = 46 + body.length * 16 + (flavor.length ? 6 + flavor.length * LF : 0) + 16;
       const at = slot ? this.placed(slot) : { x: W / 2 };
       // beside the raised card, on the side with more room
       const right = at.x < W / 2;
@@ -1332,7 +1339,7 @@ export function battleScene(game) {
       text(ctx, c.name, x + 10, y + 8, { size: 12, bold: true, color: KIND_COLOR[kind] });
       text(ctx, `의지 ${kind === 'ult' ? 0 : cardCost(b, c)} · ${kind === 'scroll' ? `스크롤 · ${CATEGORY[c.category] || ''}` : kind === 'ult' ? '혼향 필살기' : '스킬'}`, x + 10, y + 24, { size: 10, color: PAL.inkDim });
       body.forEach((ln, k) => text(ctx, ln, x + 10, y + 40 + k * 16, { size: 12, color: PAL.ink }));
-      flavor.forEach((ln, k) => text(ctx, ln, x + 10, y + 46 + body.length * 16 + k * 12, { size: 10, color: PAL.inkFaint, shadow: false }));
+      flavor.forEach((ln, k) => text(ctx, ln, x + 10, y + 46 + body.length * 16 + k * LF, { size: 10, color: PAL.inkFaint, shadow: false }));
       const tip = needsTarget(c) && aliveEnemies(b).length > 1 ? '다시 누르기: 표시된 적 · 적 누르기: 그 적' : '한 번 더 누르면 사용';
       text(ctx, tip, x + 10, y + h - 14, { size: 10, color: PAL.inkDim, shadow: false });
     },
@@ -1342,14 +1349,15 @@ export function battleScene(game) {
       const c = this.coach;
       const { x, y, w } = COACH;
       const lines = wrap(ctx, c.text, w - 20, 10);
-      const h = 26 + lines.length * 13;
+      const LT = leading(10, 13);
+      const h = 26 + lines.length * LT;
       const accent = c.speaker === 'namo' ? '#6fb7d6' : PAL.amber;
       panel(ctx, x, y, w, h, { fill: PAL.surface });
       ctx.fillStyle = accent; ctx.fillRect(x, y, 24, 1);
       text(ctx, c.speaker === 'namo' ? '나모' : '당신', x + 12, y + 5, { size: 10, bold: true, color: accent });
       let left = Math.floor(c.t * 40);
       lines.forEach((ln, k) => {
-        text(ctx, ln.slice(0, Math.max(0, left)), x + 12, y + 19 + k * 13, { size: 10, color: PAL.ink });
+        text(ctx, ln.slice(0, Math.max(0, left)), x + 12, y + 19 + k * LT, { size: 10, color: PAL.ink });
         left -= ln.length;
       });
       text(ctx, this.queue.length ? '다음' : '닫기', x + w - 8, y + 5, { size: 10, align: 'right', color: PAL.inkFaint, shadow: false, alpha: 1 - 0.5 * breath(t) });

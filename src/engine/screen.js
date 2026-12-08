@@ -18,6 +18,32 @@ export function widthFor(vw, vh) {
 }
 
 /**
+ * The part of the window clear of notches and rounded corners (ui-ux-pro-max safe areas):
+ * its size and centre, in CSS px of the window as it is held.
+ * @param {{top?:number,right?:number,bottom?:number,left?:number}} inset env(safe-area-inset-*)
+ */
+export function safeRect(vw, vh, inset = {}) {
+  const t = inset.top || 0; const r = inset.right || 0; const b = inset.bottom || 0; const l = inset.left || 0;
+  const w = Math.max(1, vw - l - r);
+  const h = Math.max(1, vh - t - b);
+  return { w, h, cx: l + w / 2, cy: t + h / 2 };
+}
+
+/** Reads env(safe-area-inset-*) through a probe element (0 where the browser has none). */
+function readInsets() {
+  if (typeof document === 'undefined' || !document.body) return {};
+  let probe = document.getElementById('safe-probe');
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.id = 'safe-probe';
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(probe);
+  }
+  const cs = getComputedStyle(probe);
+  return { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+}
+
+/**
  * Creates the screen on a canvas element.
  * @param {HTMLCanvasElement} canvas
  * @param {() => string|number} [getScaleSetting] unused; kept for old saves
@@ -30,8 +56,10 @@ export function createScreen(canvas) {
   screen.resize = () => {
     const dpr = window.devicePixelRatio || 1;
     screen.rotated = window.innerHeight > window.innerWidth;
-    const vw = screen.rotated ? window.innerHeight : window.innerWidth;
-    const vh = screen.rotated ? window.innerWidth : window.innerHeight;
+    // fit inside the safe area, so a notch or a rounded corner never covers a button
+    const safe = safeRect(window.innerWidth, window.innerHeight, readInsets());
+    const vw = screen.rotated ? safe.h : safe.w;
+    const vh = screen.rotated ? safe.w : safe.h;
     const before = W;
     W = widthFor(vw, vh);
     screen.scale = Math.max(1, Math.ceil((vh * dpr) / H));
@@ -42,8 +70,8 @@ export function createScreen(canvas) {
     canvas.style.width = `${W * css}px`;
     canvas.style.height = `${H * css}px`;
     canvas.style.position = 'fixed';
-    canvas.style.left = '50%';
-    canvas.style.top = '50%';
+    canvas.style.left = `${safe.cx}px`;
+    canvas.style.top = `${safe.cy}px`;
     canvas.style.transform = `translate(-50%, -50%)${screen.rotated ? ' rotate(90deg)' : ''}`;
     ctx.imageSmoothingEnabled = false;
     if (W !== before) screen.listeners.forEach((f) => f(W));

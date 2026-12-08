@@ -3,6 +3,7 @@ import { PAL } from '../art/palette.js';
 import { panel, text, measure, Button } from './draw.js';
 import { W, H } from './screen.js';
 import { DUR, tween } from './motion.js';
+import { pick } from './touch.js';
 
 /**
  * A scene is a plain object with any of:
@@ -14,7 +15,8 @@ import { DUR, tween } from './motion.js';
  *     Return true when handled; otherwise the director goes to the lobby, and in the lobby
  *     (or on the title) asks whether to leave the game.
  *
- * d.ask({title, sub, yes, no, onYes, onNo, sticky}) shows a yes/no box over any scene. A sticky
+ * d.ask({title, sub, yes, no, onYes, onNo, sticky}) shows a two-button box over any scene; name
+ * both buttons by what they do (impeccable: '나가기 / 계속하기', never a bare yes or no). A sticky
  * box (leaving the game) stays up when back is pressed again: only its buttons close it.
  */
 /**
@@ -49,7 +51,7 @@ export function createDirector(screen, sound) {
   };
 
   /** Shows a yes/no box over the scene. */
-  d.ask = ({ title, sub = '', yes = '예', no = '아니오', onYes, onNo, sticky = false }) => {
+  d.ask = ({ title, sub = '', yes = '확인', no = '취소', onYes, onNo, sticky = false }) => {
     const close = (fn) => () => { d.modal = null; if (fn) fn(); };
     d.modal = {
       title, sub, sticky,
@@ -66,7 +68,7 @@ export function createDirector(screen, sound) {
   /** Asks whether to leave the game; only 예 leaves. */
   d.confirmExit = () => {
     if (d.modal) return;
-    d.ask({ title: '게임을 나갈까요?', sub: '진행 상황은 저장돼요', sticky: true, onYes: () => d.onExit && d.onExit() });
+    d.ask({ title: '게임을 나갈까요?', sub: '진행 상황은 저장돼요', sticky: true, yes: '나가기', no: '계속하기', onYes: () => d.onExit && d.onExit() });
   };
 
   /** The back button: the scene's own back, else the lobby, and in the lobby leaving the game. */
@@ -84,7 +86,7 @@ export function createDirector(screen, sound) {
   d.update = (dt) => {
     d.time += dt;
     if (d.fadeDir !== 0) {
-      d.fade += d.fadeDir * dt * 4;
+      d.fade += d.fadeDir * dt / (d.fadeDir > 0 ? DUR.fadeOut : DUR.fadeIn);
       if (d.fadeDir > 0 && d.fade >= 1) {
         d.fade = 1;
         const { name, params } = d.pending;
@@ -176,11 +178,11 @@ export function createDirector(screen, sound) {
     const p = screen.toLogical(e);
     if (e.pointerType !== 'mouse') d.pointer = null;
     if (d.modal) {
-      const mb = d.modal.buttons.find((b) => b.hit(p));
+      const mb = pick(d.modal.buttons, p);
       if (mb) { if (sound) sound.play('select'); mb.down = DUR.press; mb.onClick(); }
       return;
     }
-    const btn = (d.current.buttons || []).find((b) => b.hit(p));
+    const btn = pick(d.current.buttons || [], p);
     if (sound) sound.play(btn ? 'select' : 'touch');
     if (btn) { pressButton(btn); return; }
     if (d.current.press) {

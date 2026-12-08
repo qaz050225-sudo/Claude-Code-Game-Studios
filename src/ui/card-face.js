@@ -82,18 +82,20 @@ export function paintCardFace(c, kind, o = {}) {
   g.fillStyle = '#000'; g.fillRect(1, 1, 15, 15);
   g.fillStyle = dim ? '#4a4440' : color; g.fillRect(2, 2, 13, 13);
   g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(3, 3, 4, 2);
-  text(g, String(cost), 8.5, 9, { size: 10, bold: true, align: 'center', baseline: 'middle', color: '#140e0a', shadow: false });
+  text(g, String(cost), 8.5, 9, { size: 10, bold: true, align: 'center', baseline: 'middle', color: '#140e0a', shadow: false, fixed: true });
   // name and number
-  wrap(g, c.name, CARD_W - 8, 10).slice(0, 2).forEach((ln, k) => text(g, ln, CARD_W / 2, 42 + k * 10, { size: 10, align: 'center', color: dim ? PAL.inkFaint : PAL.ink, shadow: false }));
+  wrap(g, c.name, CARD_W - 8, 10, false, true).slice(0, 2).forEach((ln, k) => text(g, ln, CARD_W / 2, 42 + k * 10, { size: 10, align: 'center', color: dim ? PAL.inkFaint : PAL.ink, shadow: false, fixed: true }));
   const hint = cardHint(c);
-  if (hint) text(g, hint, CARD_W / 2, 68, { size: 10, align: 'center', color: dim ? '#6a5a40' : PAL.amberHi, shadow: false });
+  if (hint) text(g, hint, CARD_W / 2, 68, { size: 10, align: 'center', color: dim ? '#6a5a40' : PAL.amberHi, shadow: false, fixed: true });
   // type label: quiet text in the top-right corner beside the cost (it was a 7px strip that
   // clipped its own 10px label; unslop: a label is text, not another box inside the card)
-  text(g, cardTag(c, kind), CARD_W - 4, 4, { size: 10, align: 'right', color: dim ? PAL.inkOff : PAL.inkDim, shadow: false });
+  text(g, cardTag(c, kind), CARD_W - 4, 4, { size: 10, align: 'right', color: dim ? PAL.inkOff : PAL.inkDim, shadow: false, fixed: true });
   return cv;
 }
 
 const cache = new Map();
+/** Forgets every painted face (the colours or the text size changed). */
+export function clearFaceCache() { cache.clear(); }
 /** A cached face for the given card, kind, cost, dim state and pixel scale. */
 export function cachedFace(c, kind, o = {}) {
   const key = `${c.id || c.name}|${kind}|${o.cost ?? ''}|${!!o.dim}|${o.scale || 2}`;
@@ -109,16 +111,18 @@ export class CardTile {
   constructor(o) { Object.assign(this, { hover: false, selected: false, dim: false, badge: '', scale: () => 2 }, o); this.w = CARD_W; this.h = CARD_H; }
   hit(p) { return p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h; }
   draw(ctx) {
-    const lift = this.hover && !this.dim ? -2 : 0;
-    const x = this.x; const y = this.y + lift;
+    // hover is one signal on the tile itself, a hairline ring; nothing moves (hallmark gate 11)
+    const x = this.x; const y = this.y;
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x + 2, y + 3, this.w, this.h);
     if (this.selected) { ctx.fillStyle = PAL.amberHi; ctx.fillRect(x - 2, y - 2, this.w + 4, this.h + 4); }
+    else if (this.hover && !this.dim) { ctx.fillStyle = PAL.lineHi; ctx.fillRect(x - 1, y - 1, this.w + 2, this.h + 2); }
     ctx.drawImage(cachedFace(this.card, this.kind, { dim: this.dim, scale: this.scale() }), x, y, this.w, this.h);
     if (this.badge) {
       const bw = this.badge.length * 6 + 8;
-      ctx.fillStyle = '#000'; ctx.fillRect(x + this.w - bw - 1, y - 5, bw, 12);
-      ctx.fillStyle = this.selected ? PAL.amberHi : PAL.lineHi; ctx.fillRect(x + this.w - bw - 1, y + 6, bw, 1);
-      text(ctx, this.badge, x + this.w - bw / 2 - 1, y + 1, { size: 10, align: 'center', baseline: 'middle', color: PAL.ink, shadow: false });
+      // sits on the gap above the card, clear of the type label in its top-right corner
+      ctx.fillStyle = '#000'; ctx.fillRect(x + this.w - bw, y - 13, bw, 12);
+      ctx.fillStyle = this.selected ? PAL.amberHi : PAL.lineHi; ctx.fillRect(x + this.w - bw, y - 2, bw, 1);
+      text(ctx, this.badge, x + this.w - bw / 2, y - 7, { size: 10, align: 'center', baseline: 'middle', color: PAL.ink, shadow: false, fixed: true });
     }
   }
 }

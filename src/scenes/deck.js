@@ -93,12 +93,12 @@ export function deckScene(game) {
       });
       if (this.pages > 1) {
         const rx = gx + cols * (CARD_W + GAP) - GAP;
-        b.push(new Button({ x: rx - 52, y: 48, w: 24, h: 24, label: '‹', disabled: this.page === 0, onClick: () => this.turn(-1) }));
-        b.push(new Button({ x: rx - 24, y: 48, w: 24, h: 24, label: '›', disabled: this.page >= this.pages - 1, onClick: () => this.turn(1) }));
+        b.push(new Button({ x: rx - 52, y: 48, w: 24, h: 24, label: '이전', icon: 'left', disabled: this.page === 0, onClick: () => this.turn(-1) }));
+        b.push(new Button({ x: rx - 24, y: 48, w: 24, h: 24, label: '다음', icon: 'right', disabled: this.page >= this.pages - 1, onClick: () => this.turn(1) }));
       }
       const v = validateDeck(this.deck, owned);
       this.check = v;
-      b.push(new Button({ x: W - X - 96, y: H - 44, w: 96, h: 28, label: '저장', kind: 'primary', disabled: !v.ok || !this.dirty(), onClick: () => this.save() }));
+      b.push(new Button({ x: W - X - 96, y: H - 44, w: 96, h: 28, label: v.ok && !this.dirty() ? '저장됨' : '저장', kind: 'primary', disabled: !v.ok || !this.dirty(), onClick: () => this.save() }));
       b.push(new Button({ x: W - X - 96 - 8 - 84, y: H - 44, w: 84, h: 28, label: '기본 덱', size: 10, onClick: () => { this.deck = STARTER_SCROLLS.slice(); this.build(); } }));
       b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
       this.buttons = [...this.tabButtons(), ...b];
@@ -107,7 +107,6 @@ export function deckScene(game) {
       game.save.deck = this.deck.slice();
       game.persist();
       this.saved = this.deck.slice();
-      this.director.notify('덱을 저장했어요');
       this.build();
     },
     leave() {

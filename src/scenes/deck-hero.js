@@ -4,7 +4,7 @@
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
-import { Button, panel, text, rule, wrap } from '../engine/draw.js';
+import { Button, panel, text, rule, wrap, measure, leading } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { getCharacter, CLASSES } from '../data/characters.js';
 import { SETS, COMBOS } from '../data/equipment.js';
@@ -12,6 +12,7 @@ import { SLOTS, STATS } from '../data/statuses.js';
 import { getItem, canWear, gradeLabel } from '../data/items.js';
 import { ownedCharacters, growthOf, xpToNext, fighterProfile, equipped, equipItem, holderOf, GROWTH } from '../data/progression.js';
 import { drawGearIcon } from '../ui/gear-icons.js';
+import { drawIconRow, drawPixelIcon } from '../ui/icons.js';
 
 const X = 24;
 const TOP = 52;
@@ -70,7 +71,7 @@ export function heroTab(game) {
       });
       const isFighter = game.save.fighter === this.heroSel;
       b.push(new Button({ x: W - X - 132, y: H - 44, w: 132, h: 28, label: isFighter ? '출전 중' : '출전으로 정하기', kind: 'primary', disabled: isFighter,
-        onClick: () => { game.save.fighter = this.heroSel; game.persist(); this.director.notify(`${getCharacter(this.heroSel).name}이(가) 다시 하기에 출전해요`); this.build(); } }));
+        onClick: () => { game.save.fighter = this.heroSel; game.persist(); this.build(); } }));
       b.push(new Button({ x: X - 4, y: H - 40, w: 72, h: 24, label: '로비로', kind: 'text', align: 'left', onClick: () => this.leave() }));
       if (this.picker) this.buildPicker();
       else this.buttons = b;
@@ -90,7 +91,7 @@ export function heroTab(game) {
       const cur = equipped(game.save, this.heroSel)[slot];
       mine.slice(this.pickPage * per, this.pickPage * per + per).forEach((it, i) => {
         const holder = holderOf(game.save, it.id);
-        const btn = new Button({ x: px + 12, y: py + 48 + i * 34, w: pw - 24, h: 30, size: 10, align: 'left', padLeft: 30, selected: it.id === cur,
+        const btn = new Button({ x: px + 12, y: py + 48 + i * 34, w: pw - 24, h: 30, size: 10, kind: 'row', align: 'left', padLeft: 30, selected: it.id === cur,
           label: `${it.name}${holder && holder !== this.heroSel ? ` · ${getCharacter(holder).name} 착용 중` : ''}`,
           sub: `${gradeLabel(it)} · ${statLine(it.stats)}`,
           onClick: () => { equipItem(game.save, this.heroSel, slot, it.id); game.persist(); this.picker = null; this.build(); } });
@@ -102,8 +103,8 @@ export function heroTab(game) {
       b.push(new Button({ x: px + 12, y: by, w: 72, h: 24, label: '해제', size: 10, disabled: !cur,
         onClick: () => { equipItem(game.save, this.heroSel, slot, null); game.persist(); this.picker = null; this.build(); } }));
       if (pages > 1) {
-        b.push(new Button({ x: px + pw / 2 - 30, y: by, w: 24, h: 24, label: '‹', disabled: this.pickPage === 0, onClick: () => { this.pickPage -= 1; this.build(); } }));
-        b.push(new Button({ x: px + pw / 2 + 4, y: by, w: 24, h: 24, label: '›', disabled: this.pickPage >= pages - 1, onClick: () => { this.pickPage += 1; this.build(); } }));
+        b.push(new Button({ x: px + pw / 2 - 30, y: by, w: 24, h: 24, label: '이전', icon: 'left', disabled: this.pickPage === 0, onClick: () => { this.pickPage -= 1; this.build(); } }));
+        b.push(new Button({ x: px + pw / 2 + 4, y: by, w: 24, h: 24, label: '다음', icon: 'right', disabled: this.pickPage >= pages - 1, onClick: () => { this.pickPage += 1; this.build(); } }));
       }
       b.push(new Button({ x: px + pw - 84, y: by, w: 72, h: 24, label: '닫기', size: 10, onClick: () => { this.picker = null; this.build(); } }));
       this.buttons = b;
@@ -133,7 +134,13 @@ export function heroTab(game) {
       const sx = mx + 50;
       const sw = mw - 50;
       text(ctx, c.name, sx, TOP + 18, { size: 16, bold: true, color: PAL.ink });
-      text(ctx, `${CLASSES[c.cls].name} · ${'★'.repeat(c.rarity)}${g.awaken ? ` · 각성 ${g.awaken}` : ''}`, sx, TOP + 38, { size: 10, color: PAL.inkDim });
+      { // class, then the rarity as drawn stars, then the awakening step
+        const head = `${CLASSES[c.cls].name}  `;
+        text(ctx, head, sx, TOP + 38, { size: 10, color: PAL.inkDim });
+        const hw = measure(ctx, head, 10);
+        const sw2 = drawIconRow(ctx, 'star', c.rarity, sx + hw, TOP + 40, PAL.inkDim);
+        if (g.awaken) text(ctx, `  각성 ${g.awaken}`, sx + hw + sw2, TOP + 38, { size: 10, color: PAL.inkDim });
+      }
       const atMax = g.level >= GROWTH.maxLevel;
       text(ctx, `Lv ${g.level}`, sx, TOP + 56, { size: 12, color: PAL.ink });
       const bw = Math.max(30, sw - 42);
@@ -155,10 +162,11 @@ export function heroTab(game) {
           const on = pr.set.combos.includes(k);
           const combo = set.combos[k];
           const slotNames = COMBOS[k].slots.map((sl) => SLOTS.find((x) => x.id === sl).name).join('·');
-          const head = W < 640 ? `${on ? '●' : '○'} ${combo.name}` : `${on ? '●' : '○'} ${combo.name} (${slotNames})`;
-          text(ctx, head, mx, y, { size: 10, color: on ? PAL.amberHi : PAL.inkDim }); y += 13;
+          const head = W < 640 ? combo.name : `${combo.name} (${slotNames})`;
+          drawPixelIcon(ctx, on ? 'dot' : 'dotEmpty', mx, y + 3, on ? PAL.amberHi : PAL.inkDim);
+          text(ctx, head, mx + 8, y, { size: 10, color: on ? PAL.amberHi : PAL.inkDim }); y += 13;
           const skills = Object.values(combo.skills).map((s) => s.name).join(', ');
-          for (const ln of wrap(ctx, W < 640 ? combo.text : `${combo.text} 스킬: ${skills}`, mw - 12, 10).slice(0, 2)) { if (y > H - 56) break; text(ctx, ln, mx + 10, y, { size: 10, color: on ? PAL.ink : PAL.inkFaint }); y += 13; }
+          for (const ln of wrap(ctx, W < 640 ? combo.text : `${combo.text} 스킬: ${skills}`, mw - 12, 10).slice(0, 2)) { if (y > H - 56) break; text(ctx, ln, mx + 10, y, { size: 10, color: on ? PAL.ink : PAL.inkFaint }); y += leading(10, 13); }
           y += 2;
         }
       }

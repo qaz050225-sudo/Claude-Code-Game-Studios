@@ -1,5 +1,6 @@
 // Drawing helpers in logical pixels: pixel font text, wrapping, framed panels, buttons.
 import { PAL } from '../art/palette.js';
+import { drawPixelIconAt } from '../ui/icons.js';
 
 /**
  * The type scale (taste-skill): five steps on the pixel fonts' own grids, nothing in between.
@@ -9,8 +10,24 @@ import { PAL } from '../art/palette.js';
  */
 export const TYPE = { meta: 10, body: 12, head: 16, banner: 24, title: 48 };
 
+let large = false;
+/**
+ * The 글자 크기 setting. 'large' draws the meta step (10) on the body font (12), the one
+ * lift that stays on the pixel fonts' own grids; a label marked `fixed` keeps its size.
+ */
+export function setTextSize(id) { large = id === 'large'; }
+
+/**
+ * The line step for wrapped text: `base` as laid out for normal text, opened up when large
+ * text lifts the meta step to 12 px so wrapped lines never touch.
+ */
+export function leading(size, base) {
+  return large && size === TYPE.meta ? Math.max(base + 3, 16) : base;
+}
+
 /** Builds a canvas font string for the pixel fonts (12 = Galmuri11, 10 = Galmuri9). */
-export function font(size = 12, bold = false) {
+export function font(size = 12, bold = false, fixed = false) {
+  if (large && !fixed && size === TYPE.meta) size = TYPE.body;
   const family = size <= 10 ? 'Galmuri9' : 'Galmuri11';
   return `${bold ? 'bold ' : ''}${size}px ${family}, monospace`;
 }
@@ -19,10 +36,10 @@ export function font(size = 12, bold = false) {
  * Draws text with an optional 1px drop shadow.
  * @param {CanvasRenderingContext2D} ctx
  */
-export function text(ctx, str, x, y, { size = 12, bold = false, color = PAL.ink, align = 'left', baseline = 'top', shadow = true, alpha = 1 } = {}) {
+export function text(ctx, str, x, y, { size = 12, bold = false, color = PAL.ink, align = 'left', baseline = 'top', shadow = true, alpha = 1, fixed = false } = {}) {
   ctx.save();
   ctx.globalAlpha *= alpha;
-  ctx.font = font(size, bold);
+  ctx.font = font(size, bold, fixed);
   ctx.textAlign = align;
   ctx.textBaseline = baseline;
   if (shadow) {
@@ -38,9 +55,9 @@ export function text(ctx, str, x, y, { size = 12, bold = false, color = PAL.ink,
  * Wraps text to a width, breaking at spaces when it can and between Korean syllables when not.
  * @returns {string[]}
  */
-export function wrap(ctx, str, maxW, size = 12, bold = false) {
+export function wrap(ctx, str, maxW, size = 12, bold = false, fixed = false) {
   ctx.save();
-  ctx.font = font(size, bold);
+  ctx.font = font(size, bold, fixed);
   const lines = [];
   for (const para of String(str).split('\n')) {
     let line = '';
@@ -68,9 +85,9 @@ export function wrap(ctx, str, maxW, size = 12, bold = false) {
 }
 
 /** Measures text width in logical pixels. */
-export function measure(ctx, str, size = 12, bold = false) {
+export function measure(ctx, str, size = 12, bold = false, fixed = false) {
   ctx.save();
-  ctx.font = font(size, bold);
+  ctx.font = font(size, bold, fixed);
   const w = ctx.measureText(str).width;
   ctx.restore();
   return w;
@@ -95,11 +112,11 @@ export function panel(ctx, x, y, w, h, { fill = PAL.panel, border = PAL.line, al
 /**
  * A clickable button. Scenes keep a list of these; the scene manager handles hover and clicks.
  * Kinds (unslop): 'primary' is the one solid amber action on a screen, 'ghost' is a hairline
- * button, 'text' is a bare label with a short rule on hover. `selected` marks a chosen option.
+ * button, 'text' is a bare label with a short rule on hover, 'row' is a list row inside a panel. `selected` marks a chosen option.
  */
 export class Button {
   /**
-   * @param {{x:number,y:number,w:number,h:number,label:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string,kind?:'primary'|'ghost'|'text',align?:'center'|'left',padLeft?:number}} o
+   * @param {{x:number,y:number,w:number,h:number,label:string,icon?:string,onClick:Function,size?:number,selected?:boolean,disabled?:boolean,accent?:string,sub?:string,kind?:'primary'|'ghost'|'text'|'row',align?:'center'|'left',padLeft?:number}} o
    */
   constructor(o) {
     Object.assign(this, { size: 12, selected: false, disabled: false, accent: PAL.amber, hover: false, down: 0, sub: '', kind: 'ghost', align: 'center' }, o);
@@ -118,7 +135,9 @@ export class Button {
     const y = this.y + (pressed ? 1 : 0);
     const on = (this.hover || pressed) && !this.disabled;
     const cx = this.align === 'left' ? x + (this.padLeft || 12) : x + w / 2;
-    const cy = this.sub ? y + h / 2 - 6 : y + h / 2;
+    // a two-line button opens its gap a little when large text lifts the sub line to 12 px
+    const gap = Math.min(leading(10, 12), 14);
+    const cy = this.sub ? y + h / 2 - gap / 2 : y + h / 2;
     let color;
     let subColor = PAL.inkFaint;
     if (this.kind === 'primary' && !this.disabled) {
@@ -127,6 +146,12 @@ export class Button {
       ctx.fillRect(x, y, w, h);
       color = PAL.onAccent;
       subColor = '#4a3418';
+    } else if (this.kind === 'row') {
+      // a list row inside a panel: a ground step and a rule under it, never a box in a box
+      if (on || this.selected) { ctx.fillStyle = this.selected ? PAL.panelSel : PAL.panelHi; ctx.fillRect(x, y, w, h); }
+      ctx.fillStyle = PAL.line; ctx.fillRect(x, y + h - 1, w, 1);
+      if (this.selected) { ctx.fillStyle = this.accent; ctx.fillRect(x, y, 2, h - 1); }
+      color = this.disabled ? PAL.inkOff : this.selected ? PAL.amberHi : on ? PAL.ink : PAL.inkDim;
     } else if (this.kind === 'text') {
       if (on || this.selected) { ctx.fillStyle = this.accent; ctx.fillRect(x, y + h - 2, Math.min(w, 16), 2); }
       color = this.disabled ? PAL.inkOff : this.selected || on ? PAL.ink : PAL.inkDim;
@@ -143,8 +168,10 @@ export class Button {
     const solid = this.kind === 'primary' && !this.disabled;
     const align = this.align === 'left' ? 'left' : 'center';
     const tx = this.kind === 'text' && align === 'left' ? x : cx;
-    text(ctx, this.label, tx, cy, { size: this.size, color, align, baseline: 'middle', bold: this.kind === 'primary' || this.size >= 14, shadow: !solid });
-    if (this.sub) text(ctx, this.sub, tx, cy + 12, { size: 10, color: subColor, align, baseline: 'middle', shadow: false });
+    // an `icon` (src/ui/icons.js) is drawn on the pixel grid in place of a label
+    if (this.icon) drawPixelIconAt(ctx, this.icon, Math.round(cx), Math.round(cy), color);
+    else text(ctx, this.label, tx, cy, { size: this.size, color, align, baseline: 'middle', bold: this.kind === 'primary' || this.size >= 14, shadow: !solid });
+    if (this.sub) text(ctx, this.sub, tx, cy + gap, { size: 10, color: subColor, align, baseline: 'middle', shadow: false });
   }
 }
 

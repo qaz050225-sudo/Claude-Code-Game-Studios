@@ -5,11 +5,12 @@
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawSilhouette } from '../art/silhouettes.js';
-import { Button, text, rule, wrap } from '../engine/draw.js';
+import { Button, text, rule, wrap, leading } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { getCharacter, CLASSES } from '../data/characters.js';
 import { ownedCharacters, growthOf, fighterProfile, GROWTH } from '../data/progression.js';
 import { drawCardDetail } from '../ui/card-detail.js';
+import { drawIconRow, drawPixelIcon } from '../ui/icons.js';
 
 const X = 24;
 const TOP = 52;
@@ -87,18 +88,22 @@ export function membersScene(game) {
       drawSilhouette(ctx, sil, c.color, mx + 30, foot + 4 - (Math.floor(t * 1.6) % 2), 1, {});
       const ix = mx + 70;
       const iw = mw - 70;
-      text(ctx, '★'.repeat(c.rarity), ix, TOP + 2, { size: 10, color: RARITY_COLOR[c.rarity] || PAL.inkDim });
+      drawIconRow(ctx, 'star', c.rarity, ix, TOP + 4, RARITY_COLOR[c.rarity] || PAL.inkDim);
       text(ctx, c.name, ix, TOP + 16, { size: 16, bold: true, color: c.color });
       let yy = TOP + 38;
-      for (const ln of wrap(ctx, c.title, iw, 10)) { text(ctx, ln, ix, yy, { size: 10, color: PAL.ink }); yy += 13; }
-      for (const ln of wrap(ctx, `${CLASSES[c.cls].name} · ${c.role}`, iw, 10)) { text(ctx, ln, ix, yy, { size: 10, color: PAL.inkDim }); yy += 13; }
-      for (const ln of wrap(ctx, c.affiliation, iw, 10)) { text(ctx, ln, ix, yy, { size: 10, color: PAL.inkFaint }); yy += 13; }
+      for (const ln of wrap(ctx, c.title, iw, 10)) { text(ctx, ln, ix, yy, { size: 10, color: PAL.ink }); yy += leading(10, 13); }
+      for (const ln of wrap(ctx, `${CLASSES[c.cls].name} · ${c.role}`, iw, 10)) { text(ctx, ln, ix, yy, { size: 10, color: PAL.inkDim }); yy += leading(10, 13); }
+      for (const ln of wrap(ctx, c.affiliation, iw, 10)) { text(ctx, ln, ix, yy, { size: 10, color: PAL.inkFaint }); yy += leading(10, 13); }
 
       // growth and stats
       let sy = foot + 14;
       rule(ctx, mx, sy - 4, mw);
       text(ctx, `Lv ${g.level}`, mx, sy + 2, { size: 12, bold: true, color: PAL.ink });
-      text(ctx, `각성 ${'◆'.repeat(g.awaken)}${'◇'.repeat(GROWTH.maxAwaken - g.awaken)}`, mx + mw, sy + 4, { size: 10, color: PAL.inkDim, align: 'right' });
+      { // 각성: filled gems for each step taken, hollow for the rest, drawn on the pixel grid
+        const gw = GROWTH.maxAwaken * 8 - 1;
+        for (let k = 0; k < GROWTH.maxAwaken; k++) drawPixelIcon(ctx, k < g.awaken ? 'gem' : 'gemEmpty', mx + mw - gw + k * 8, sy + 5, k < g.awaken ? PAL.amber : PAL.inkFaint);
+        text(ctx, '각성', mx + mw - gw - 4, sy + 4, { size: 10, color: PAL.inkDim, align: 'right' });
+      }
       sy += 20;
       const half = Math.floor(mw / 2);
       STAT_ROWS.forEach(([k, label], i) => {
@@ -114,7 +119,7 @@ export function membersScene(game) {
         text(ctx, `세트 「${set.set.name}」 ${set.count}/8${set.combos.length ? ` · 조합 ${set.combos.length}` : ''}`, mx, sy, { size: 10, color: set.count ? PAL.amber : PAL.inkFaint });
         sy += 16;
       }
-      for (const ln of wrap(ctx, c.bio, mw, 10).slice(0, Math.max(1, Math.floor((H - 48 - sy) / 13)))) { text(ctx, ln, mx, sy, { size: 10, color: PAL.inkFaint }); sy += 13; }
+      for (const ln of wrap(ctx, c.bio, mw, 10).slice(0, Math.max(1, Math.floor((H - 48 - sy) / leading(10, 13))))) { text(ctx, ln, mx, sy, { size: 10, color: PAL.inkFaint }); sy += leading(10, 13); }
 
       // skills: rows (buttons) and the chosen one's text
       ctx.fillStyle = PAL.line; ctx.fillRect(rx - 8, TOP, 1, H - 44 - TOP);
@@ -128,8 +133,8 @@ export function membersScene(game) {
       drawCardDetail(ctx, { card, kind: ult ? 'ult' : 'skill', owner: ult ? '' : note }, rx, TOP + 16 + skills.length * 22 + 8, rw);
       if (ult && c.soul.desc) {
         const lines = wrap(ctx, c.soul.desc, rw, 10);
-        let uy = H - 46 - lines.length * 13;
-        for (const ln of lines) { text(ctx, ln, rx, uy, { size: 10, color: PAL.inkFaint }); uy += 13; }
+        let uy = H - 46 - lines.length * leading(10, 13);
+        for (const ln of lines) { text(ctx, ln, rx, uy, { size: 10, color: PAL.inkFaint }); uy += leading(10, 13); }
       }
     },
     key(e) {

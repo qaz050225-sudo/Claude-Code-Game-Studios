@@ -12,6 +12,8 @@ export const DUR = {
   enter: 0.34, // a card or banner arriving
   roll: 0.9, // a reward counting up
   loop: 3, // one breath of an idle glow (taste-skill: 2.5 to 4 s)
+  fadeIn: 0.25, // a scene arriving out of black
+  fadeOut: 0.17, // a scene leaving: about 2/3 of the arrival, so a tap feels answered at once
 };
 
 /**

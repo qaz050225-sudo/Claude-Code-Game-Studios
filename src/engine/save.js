@@ -37,12 +37,33 @@ export const OPTIONS = {
     { id: true, label: '켜기' },
     { id: false, label: '끄기' },
   ],
+  /** Large lifts the 10 px meta text onto the 12 px body font (src/engine/draw.js). */
+  textSize: [
+    { id: 'normal', label: '보통' },
+    { id: 'large', label: '크게' },
+  ],
+  /** Colours that stay apart for red-green colour vision (src/ui/color-aid.js). */
+  colorAid: [
+    { id: false, label: '끄기' },
+    { id: true, label: '켜기' },
+  ],
 };
+
+/**
+ * Settings for a first run: the OS's reduced-motion wish turns shaking off (impeccable,
+ * hallmark). A stored save keeps whatever the player chose.
+ * @param {object} settings
+ * @param {{matchMedia?:Function}} [win]
+ */
+export function firstRunSettings(settings, win = globalThis) {
+  const reduce = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  return reduce ? { ...settings, shake: false } : { ...settings };
+}
 
 /** A fresh save. */
 export function defaultSave() {
   return {
-    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, music: 0.55, shake: true },
+    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, music: 0.55, shake: true, textSize: 'normal', colorAid: false },
     progress: { cleared: {} },
     lobbyCharacter: 'protagonist',
     currency: { echo: 0 },
@@ -76,7 +97,9 @@ export function mergeSave(stored) {
 /** Loads the save, or a fresh one. */
 export function loadSave(accountId) {
   try {
-    return mergeSave(JSON.parse(localStorage.getItem(saveKey(accountId)) || 'null'));
+    const raw = localStorage.getItem(saveKey(accountId));
+    if (!raw) { const d = defaultSave(); d.settings = firstRunSettings(d.settings); return d; }
+    return mergeSave(JSON.parse(raw));
   } catch {
     return defaultSave();
   }

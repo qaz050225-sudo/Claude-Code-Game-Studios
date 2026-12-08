@@ -9,6 +9,7 @@ import { STAGE_REWARDS } from '../data/collection.js';
 import { getScroll } from '../data/scrolls.js';
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
+import { drawScanlines } from '../ui/texture.js';
 import { drawSilhouette } from '../art/silhouettes.js';
 import { drawBustSilhouette } from '../art/bust-silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
@@ -330,6 +331,7 @@ export function dialogueScene(game) {
       ctx.save();
       if (this.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * this.shakeAmp * 2), Math.round((Math.random() - 0.5) * this.shakeAmp * 2));
       drawBackground(ctx, this.bg, t);
+      drawScanlines(ctx, -8, -8, W + 16, H + 16);
       for (const c of this.cast) {
         const speaking = c.key === this.speaker;
         const m = speaking ? exprMotion(c.expr, c.age, !game.save.settings.shake) : { x: 0, y: 0 };

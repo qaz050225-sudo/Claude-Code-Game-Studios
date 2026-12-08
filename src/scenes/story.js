@@ -5,7 +5,7 @@ import { STAMINA, spendStamina } from '../data/modes.js';
 import { drawStamina } from '../ui/stamina.js';
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
-import { Button, text, wrap, rule, measure } from '../engine/draw.js';
+import { Button, text, wrap, rule, measure, leading } from '../engine/draw.js';
 import { W, H } from '../engine/screen.js';
 import { breath } from '../engine/motion.js';
 import { chapterName, CHAPTERS } from '../story/chapters.js';
@@ -319,7 +319,7 @@ export function storyScene(game) {
       wrap(ctx, teaser, tw, 12).slice(0, 4).forEach((l, i) => text(ctx, l, x, 136 + i * 20, { color: PAL.ink, shadow: false }));
       const who = [...new Set(s.commands.filter((c) => c.type === 'say' && c.name !== '???' && c.name !== '당신' && c.name !== '아서').map((c) => c.name))];
       text(ctx, '등장', x, 228, { size: 10, color: PAL.inkFaint });
-      wrap(ctx, who.join(' · '), tw, 10).slice(0, 3).forEach((l, i) => text(ctx, l, x, 244 + i * 14, { size: 10, color: PAL.inkDim, shadow: false }));
+      wrap(ctx, who.join(' · '), tw, 10).slice(0, 3).forEach((l, i) => text(ctx, l, x, 244 + i * leading(10, 14), { size: 10, color: PAL.inkDim, shadow: false }));
     },
 
     key(e) {
