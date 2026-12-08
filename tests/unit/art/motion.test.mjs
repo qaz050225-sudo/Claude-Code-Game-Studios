@@ -35,6 +35,8 @@ test('the Caerleon rooftop is its own place and the archive tower keeps its own'
   assert.equal(placeOf({ raw: '카얼리온 본부 · 지하 창고 · 밤' }), 'basement');
   assert.equal(placeOf({ raw: '카얼리온 본부 정문 · 밤' }), 'street');
   assert.equal(placeOf({ raw: '카얼리온 본부 · 1층 로비 · 밤' }), 'tower');
+  // Act 3's storeroom is not the Round Table's cellar hideout
+  assert.equal(placeOf({ raw: '카얼리온 본부 · 22층 창고 · 밤' }), 'workshop');
   // '구역' is not a station: only '역 ' (a station name) or '승강장' picks the platform
   assert.equal(placeOf({ raw: '카얼리온 구역 · 지하 수로 · 밤' }), 'basement');
   assert.equal(placeOf({ raw: '카얼리온 구역 · 외곽 초소 거리 · 밤' }), 'street');

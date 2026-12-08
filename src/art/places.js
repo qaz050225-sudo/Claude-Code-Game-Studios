@@ -737,7 +737,9 @@ function front(sc) {
 
 /** Which painter a [배경] line uses, by keyword, first match wins. */
 const PLACES = [
-  ['검은 화면', 'black'], ['본부 옥상', 'hq'], ['본부 앞', 'plaza'], ['정문 앞', 'plaza'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['로비', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], [/(^|\s)역(\s|$)/, 'platform'], // a station on its own, never the 역 in 구역
+  ['검은 화면', 'black'], ['본부 옥상', 'hq'], ['본부 앞', 'plaza'], ['정문 앞', 'plaza'], ['80층', 'hq'], ['옥상', 'hq'], ['돌문', 'gate'], ['문지기', 'gate'], ['침식의 벽', 'gate'], ['갱도', 'tunnel'], ['관문', 'tunnel'], ['아발론', 'tunnel'], ['정비창', 'workshop'], ['공방', 'workshop'], ['기록실', 'tower'], ['로비', 'tower'],
+  // shortcut: act 3's floors reuse painters (lab and storeroom = workshop, stairs and halls = tower); paint a lab of its own if it reads wrong
+  ['연구소', 'workshop'], ['부단장실', 'office'], ['지하 창고', 'basement'], ['창고', 'workshop'], ['계단', 'tower'], ['복도', 'tower'], ['홀', 'tower'], ['탑', 'tower'], ['객실', 'train'], ['승강장', 'platform'], [/(^|\s)역(\s|$)/, 'platform'], // a station on its own, never the 역 in 구역
   ['사무실 문', 'door'], ['사무실', 'office'], ['본거지', 'basement'], ['지하', 'basement'],
   ['시장', 'market'], ['공터', 'lot'], ['골목', 'alley'], ['큰길', 'street'], ['거리', 'street'],
 ];

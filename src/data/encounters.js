@@ -28,6 +28,8 @@ export const DIFFICULTY = {
   0: { hp: 1.15, dmg: 1.1 },
   1: { hp: 2.3, dmg: 2.6, ramp: 0.01, openingFrom: 8, opening: [{ s: 'scent', v: 1 }], bossOpening: [{ s: 'joy', v: 3 }] },
   2: { hp: 2.6, dmg: 2.2, ramp: 0.05, openingFrom: 1, opening: [{ s: 'scent', v: 1 }, { s: 'joy', v: 2 }], bossOpening: [{ s: 'joy', v: 5 }, { s: 'scent', v: 2 }] },
+  // act 3 is fought at the level cap (20) in tier-5 gear, so it climbs gently; tuned with tools/balance-sim.mjs
+  3: { hp: 3.0, dmg: 2.4, ramp: 0.01, openingFrom: 1, opening: [{ s: 'scent', v: 1 }, { s: 'joy', v: 2 }], bossOpening: [{ s: 'joy', v: 5 }, { s: 'scent', v: 2 }] },
 };
 
 /** An enemy with its act's difficulty applied. Tutorials (noDeath) stay as written. */
@@ -395,7 +397,7 @@ export const ENEMIES = {
       { name: '독 바른 칼', dmg: 30, status: { s: 'despair', v: 2, target: 'hero' } },
     ],
   },
-  // 2-16 on: Caerleon soldiers changed with iron and Avalon (Act 3's machine Fomor)
+  // 2-16 on: Caerleon soldiers changed with iron and Avalon (the second kind of Fomor)
   husk: {
     name: '카얼리온 병사', title: '말 없는 병사', hp: 320, color: '#7a8a7a',
     silhouette: { height: 92, build: 1.3, hair: 'bald', coat: 'armor', acc: 'claws' },
@@ -433,6 +435,80 @@ export const ENEMIES = {
         { name: '검은 증기', san: 15, status: { s: 'fear', v: 3, target: 'hero' } },
         { name: '쇠문 내려치기', dmg: 150 },
         { name: '선도의 문', dmg: 210, status: { s: 'despair', v: 2, target: 'hero' } },
+      ],
+    },
+  },
+  // ── Act 3 · 80층 ── (Fomor of two kinds: born in Avalon, and people changed by Caerleon)
+  // 3-9 · mid-boss: a giant changed in the lab, hooks where its hands were
+  hook: {
+    name: '갈고리손', title: '개조된 포모르', hp: 1020, color: '#8a9a8a',
+    silhouette: { height: 104, build: 1.9, hair: 'bald', coat: 'rags', acc: 'claws' },
+    pattern: [
+      { name: '갈고리 내려찍기', dmg: 110 },
+      { name: '끌어당기기', dmg: 60, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '쇠사슬 휘두르기', dmg: 45, hits: 2, status: { s: 'regret', v: 1, target: 'hero' } },
+      { name: '쇳소리 비명', san: 12, status: { s: 'fear', v: 2, target: 'hero' } },
+    ],
+    phase2: {
+      hp: 640, color: '#7a8a6a',
+      silhouette: { height: 104, build: 2.0, hair: 'bald', coat: 'rags', acc: 'claws' },
+      summon: ['husk'],
+      pattern: [
+        { name: '갈고리 난도질', dmg: 50, hits: 3, status: { s: 'despair', v: 1, target: 'hero' } },
+        { name: '파고드는 갈고리', dmg: 140, status: { s: 'erosion', v: 1, target: 'hero' } },
+        { name: '뜯어낸 사슬', guard: 140, status: { s: 'joy', v: 2, target: 'self' } },
+      ],
+    },
+  },
+  // 3-14 on: what got out of the lab's broken tanks
+  specimen: {
+    name: '실험체', title: '연구소의 실험체', hp: 340, color: '#8ab08a',
+    silhouette: { height: 86, build: 1.1, hair: 'bald', coat: 'rags', acc: 'claws' },
+    pattern: [
+      { name: '초록 물 뿌리기', dmg: 40, status: { s: 'erosion', v: 1, target: 'hero' } },
+      { name: '발작', dmg: 30, hits: 3 },
+      { name: '흐느낌', san: 10, status: { s: 'despair', v: 1, target: 'hero' } },
+    ],
+  },
+  // 3-17 · mid-boss: about ten people fused into one body
+  flesh: {
+    name: '합쳐진 것', title: '연구소의 실험체', hp: 1000, color: '#b07a6a',
+    silhouette: { shape: 'flesh', height: 120, hw: 50 },
+    pattern: [
+      { name: '열 개의 팔', dmg: 30, hits: 4 },
+      { name: '열 사람의 신음', san: 16, status: { s: 'fear', v: 3, target: 'hero' } },
+      { name: '짓뭉개기', dmg: 130, status: { s: 'stun', v: 1, target: 'hero' } },
+      { name: '살덩이 벽', guard: 160, status: { s: 'joy', v: 2, target: 'self' } },
+    ],
+    phase2: {
+      hp: 580, color: '#c06a5a',
+      silhouette: { shape: 'flesh', height: 120, hw: 50, broken: true },
+      summon: ['specimen'],
+      pattern: [
+        { name: '뜯겨 나간 팔', dmg: 45, hits: 3, status: { s: 'erosion', v: 1, target: 'hero' } },
+        { name: '한꺼번에 우는 얼굴', san: 20, status: { s: 'despair', v: 2, target: 'hero' } },
+        { name: '덮쳐 누르기', dmg: 190, status: { s: 'regret', v: 2, target: 'hero' } },
+      ],
+    },
+  },
+  // 3-24 · boss: Caerleon's vice-leader, who ordered the plaza massacre
+  turquine: {
+    name: '터퀸 경', title: '카얼리온 부단장', human: true, hp: 950, ...pick('터퀸 경'),
+    pattern: [
+      { name: '대검 베기', dmg: 110 },
+      { name: '명령서', san: 12, status: { s: 'regret', v: 2, target: 'hero' } },
+      { name: '자세 잡기', guard: 150, status: { s: 'joy', v: 2, target: 'self' } },
+      { name: '어깨 치기', dmg: 70, status: { s: 'stun', v: 1, target: 'hero' } },
+    ],
+    phase2: {
+      hp: 580, color: '#d05a40',
+      silhouette: { height: 96, build: 1.3, hair: 'short', coat: 'armor', acc: 'sword' },
+      summon: ['cGuard'],
+      pattern: [
+        { name: '연속 베기', dmg: 55, hits: 3, status: { s: 'despair', v: 1, target: 'hero' } },
+        { name: '처형 명령', san: 16, status: { s: 'fear', v: 3, target: 'hero' } },
+        { name: '산 채로', dmg: 100, status: { s: 'stun', v: 1, target: 'hero' } },
+        { name: '카얼리온의 땅', dmg: 220, status: { s: 'regret', v: 2, target: 'hero' } },
       ],
     },
   },
@@ -674,6 +750,97 @@ export const ENCOUNTERS = {
     title: '본부의 개조병', hero: 'protagonist',
     enemies: ['husk', 'brute', 'husk'], scrolls: STARTER_SCROLLS, seed: 221,
     reinforce: [{ turn: 3, enemy: 'husk' }],
+  },
+  '3-3': {
+    title: '5층의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'crawler', 'husk'], scrolls: STARTER_SCROLLS, seed: 303,
+  },
+  '3-4': {
+    title: '사무실의 포모르', hero: 'protagonist',
+    enemies: ['mud', 'screamer', 'mud'], scrolls: STARTER_SCROLLS, seed: 304,
+  },
+  '3-5': {
+    title: '계단참의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'husk'], scrolls: STARTER_SCROLLS, seed: 305,
+    reinforce: [{ turn: 3, enemy: 'brute' }],
+  },
+  '3-6': {
+    title: '창고 앞의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'brute', 'husk'], scrolls: STARTER_SCROLLS, seed: 306,
+  },
+  '3-7': {
+    title: '26층의 포모르', hero: 'protagonist',
+    enemies: ['crawler', 'shell', 'screamer'], scrolls: STARTER_SCROLLS, seed: 307,
+  },
+  '3-8': {
+    title: '30층의 개조병', hero: 'protagonist',
+    enemies: ['brute', 'husk', 'husk'], scrolls: STARTER_SCROLLS, seed: 308,
+  },
+  '3-9': {
+    title: '35층의 갈고리손', hero: 'protagonist',
+    enemies: ['hook'], scrolls: STARTER_SCROLLS, seed: 309,
+  },
+  '3-10': {
+    title: '계단의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'husk', 'husk'], scrolls: STARTER_SCROLLS, seed: 310,
+  },
+  '3-11': {
+    title: '42층의 포모르', hero: 'protagonist',
+    enemies: ['shell', 'screamer', 'mimic'], scrolls: STARTER_SCROLLS, seed: 311,
+  },
+  '3-12': {
+    title: '45층의 개조병', hero: 'protagonist',
+    enemies: ['brute', 'husk', 'brute'], scrolls: STARTER_SCROLLS, seed: 312,
+  },
+  '3-13': {
+    title: '49층의 포모르', hero: 'protagonist',
+    enemies: ['mimic', 'shell', 'crawler'], scrolls: STARTER_SCROLLS, seed: 313,
+  },
+  '3-14': {
+    title: '연구소의 실험체', hero: 'protagonist',
+    enemies: ['specimen', 'mud', 'specimen'], scrolls: STARTER_SCROLLS, seed: 314,
+  },
+  '3-15': {
+    title: '깨진 우리의 실험체', hero: 'protagonist',
+    enemies: ['specimen', 'shell', 'specimen'], scrolls: STARTER_SCROLLS, seed: 315,
+  },
+  '3-16': {
+    title: '도망친 실험체', hero: 'protagonist',
+    enemies: ['specimen', 'screamer', 'specimen'], scrolls: STARTER_SCROLLS, seed: 316,
+    reinforce: [{ turn: 3, enemy: 'specimen' }],
+  },
+  '3-17': {
+    title: '합쳐진 것', hero: 'protagonist',
+    enemies: ['flesh'], scrolls: STARTER_SCROLLS, seed: 317,
+  },
+  '3-18': {
+    title: '58층의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'brute', 'husk'], scrolls: STARTER_SCROLLS, seed: 318,
+  },
+  '3-19': {
+    title: '62층의 개조병', hero: 'protagonist',
+    enemies: ['brute', 'husk', 'brute'], scrolls: STARTER_SCROLLS, seed: 319,
+  },
+  '3-20': {
+    title: '66층의 포모르', hero: 'protagonist',
+    enemies: ['mimic', 'screamer', 'shell'], scrolls: STARTER_SCROLLS, seed: 320,
+  },
+  '3-21': {
+    title: '70층의 개조병', hero: 'protagonist',
+    enemies: ['husk', 'brute', 'husk'], scrolls: STARTER_SCROLLS, seed: 321,
+    reinforce: [{ turn: 3, enemy: 'husk' }],
+  },
+  '3-22': {
+    title: '카얼리온 최후의 경비대', hero: 'protagonist',
+    enemies: ['cGuard', 'cGunner', 'cGuard'], scrolls: STARTER_SCROLLS, seed: 322,
+  },
+  '3-23': {
+    title: '부단장실 앞의 개조병', hero: 'protagonist',
+    enemies: ['brute', 'specimen', 'husk'], scrolls: STARTER_SCROLLS, seed: 323,
+  },
+  '3-24': {
+    title: '부단장 터퀸 경', hero: 'protagonist',
+    enemies: ['turquine'], scrolls: STARTER_SCROLLS, seed: 324,
   },
 };
 

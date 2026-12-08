@@ -8,9 +8,10 @@ const md = readFileSync(new URL('../../../assets/story/scenario.md', import.meta
 const stages = parseScenario(md);
 const byId = Object.fromEntries(stages.map((s) => [s.id, s]));
 
-test('scenario parses every stage of acts 0, 1 and 2 in order', () => {
+test('scenario parses every stage of acts 0 to 3 in order', () => {
   const act2 = Array.from({ length: 21 }, (_, i) => `2-${i + 1}`);
-  assert.deepEqual(stages.map((s) => s.id), ['0-1', '0-2', '0-3', '0-4', '0-5', '0-6', '0-7', '1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10', '1-11', '1-12', '1-13', '1-14', '1-15', ...act2]);
+  const act3 = Array.from({ length: 25 }, (_, i) => `3-${i + 1}`);
+  assert.deepEqual(stages.map((s) => s.id), ['0-1', '0-2', '0-3', '0-4', '0-5', '0-6', '0-7', '1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10', '1-11', '1-12', '1-13', '1-14', '1-15', ...act2, ...act3]);
   assert.equal(byId['0-1'].title, '카멜롯으로 가는 길');
   assert.equal(byId['0-2'].title, '첫 임무');
 });

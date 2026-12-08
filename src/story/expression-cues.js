@@ -95,7 +95,6 @@ export const EXPRESSION_CUES = [
   { stage: '1-6', name: '', match: '콩죽은 맛이 없었다', expr: 'sad' },
   { stage: '1-7', name: '', match: '처음부터 아니었다', expr: 'sad' },
   { stage: '1-8', name: '', match: '이상하게 오래 남았다', expr: 'sad' },
-  { stage: '1-9', name: '아서', match: 'C는 무슨 뜻입니까', expr: 'serious' },
   { stage: '1-10', name: '', match: '깔아서 만든 뚜껑', expr: 'angry' },
   { stage: '1-11', name: '아서', match: '잠이 안 옵니다', expr: 'neutral' },
   { stage: '1-11', name: '', match: '아직은 아니었다', expr: 'serious' },

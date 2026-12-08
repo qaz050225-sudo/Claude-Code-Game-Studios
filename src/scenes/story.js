@@ -102,12 +102,13 @@ export function storyScene(game) {
         y += 32 + NODE_R + 20;
         const list = game.stages.filter((s) => s.act === act);
         let prev = null;
+        const lastBattle = list.reduce((at, s, k) => (s.hasBattle ? k : at), -1);
         list.forEach((s, k) => {
           if (prev && s.num > prev.num + 1) {
             nodes.push({ gap: true, act, label: `${prev.num + 1}–${s.num - 1}`, x: cx + wobble(i), y, r: NODE_R - 2 });
             i++; y += NODE_GAP;
           }
-          const boss = s.hasBattle && k === list.length - 1 && act > 0;
+          const boss = k === lastBattle && act > 0;
           nodes.push({ stage: s, act, x: cx + wobble(i), y, r: boss ? BOSS_R : (s.hasBattle ? NODE_R : NODE_R - 2), boss });
           prev = s; i++; y += NODE_GAP;
         });

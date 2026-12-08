@@ -426,6 +426,31 @@ const MONSTERS = {
     }
     return m;
   },
+  // 합쳐진 것: about ten people fused into one heap: heads, arms and legs pushing out of it
+  flesh(r) {
+    const W = 96; const Hh = 152; const m = new Mask(W, Hh); const g = Hh - 2; const cx = 46;
+    const h = r.height || 120; const top = g - h;
+    // the heap: lumps of bodies piled on each other
+    m.ellipse(cx, g - h * 0.32, 36, h * 0.3);
+    m.ellipse(cx - 14, g - h * 0.6, 20, h * 0.22); m.ellipse(cx + 12, g - h * 0.64, 22, h * 0.24);
+    m.ellipse(cx - 2, g - h * 0.82, 14, h * 0.14);
+    // heads at odd angles, one at the top, the rest sunk into the sides
+    for (const [x, y, rr] of [[cx - 2, top + 6, 7], [cx - 30, g - h * 0.62, 6], [cx + 32, g - h * 0.7, 6], [cx + 20, g - h * 0.9, 5], [cx - 22, g - h * 0.84, 5], [cx + 38, g - h * 0.38, 5]]) m.ellipse(x, y, rr, rr + 1);
+    // arms reaching out and down
+    for (const [x0, y0, x1, y1] of [[cx - 30, g - h * 0.5, cx - 44, g - h * 0.2], [cx - 24, g - h * 0.7, cx - 42, g - h * 0.86], [cx + 30, g - h * 0.56, cx + 46, g - h * 0.3], [cx + 26, g - h * 0.8, cx + 44, g - h * 0.96], [cx - 8, g - h * 0.9, cx - 16, top - 2], [cx + 34, g - h * 0.2, cx + 47, g - 4]]) {
+      m.line(x0, y0, x1, y1, 3); m.ellipse(x1, y1, 2.5, 2.5);
+    }
+    // legs it walks on, too many and of different lengths
+    for (const [x, d] of [[cx - 28, -4], [cx - 16, 2], [cx - 4, -2], [cx + 8, 3], [cx + 20, -1], [cx + 30, 1]]) m.poly([[x - 3, g - h * 0.12 + d], [x + 3, g - h * 0.12 + d], [x + 4, g], [x - 4, g]]);
+    // dark mouths and eye holes
+    for (const [x, y] of [[cx - 2, top + 7], [cx - 30, g - h * 0.62], [cx + 32, g - h * 0.7], [cx + 4, g - h * 0.45], [cx - 12, g - h * 0.35]]) m.ellipse(x, y, 1.6, 2.2, 0);
+    if (r.broken) {
+      // phase two: torn open down the middle, loose arms hanging from the tear
+      m.poly([[cx - 2, g - h * 0.75], [cx + 4, g - h * 0.75], [cx + 6, g - h * 0.25], [cx - 4, g - h * 0.25]], 0);
+      for (const [x0, y0, x1, y1] of [[cx - 2, g - h * 0.6, cx - 10, g - h * 0.4], [cx + 4, g - h * 0.5, cx + 12, g - h * 0.3], [cx, g - h * 0.7, cx + 8, g - h * 0.58]]) m.line(x0, y0, x1, y1, 2);
+    }
+    return m;
+  },
 };
 
 const cache = new Map();
