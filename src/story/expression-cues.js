@@ -100,7 +100,7 @@ export const EXPRESSION_CUES = [
   { stage: '1-11', name: '아서', match: '잠이 안 옵니다', expr: 'neutral' },
   { stage: '1-11', name: '', match: '아직은 아니었다', expr: 'serious' },
   { stage: '1-13', name: '아서', match: '갑옷은 그보다 적어', expr: 'serious' },
-  { stage: '1-15', name: '', match: '내려가 봐야 알 것 같았다', expr: 'serious' },
+  { stage: '1-15', name: '', match: '그래도 길은 아래로 나 있었다', expr: 'serious' },
 ];
 
 /**
