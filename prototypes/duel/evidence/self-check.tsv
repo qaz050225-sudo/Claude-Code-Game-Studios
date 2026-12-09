@@ -1,4 +1,4 @@
-time	2026-12-09 13:05:59
+time	2026-12-09 15:09:08
 not_assessed	keep	the brief has no Keep section
 checklist	F1	pass	game.js:121	챔피언 체력 = 목숨, 챔피언은 공격력 없음, 스킬 카드 5장이 덱에 섞임 (덱 45장 = 동료 ≤20 + 스크롤 + 스킬 5)	makeSide puts deck allies+scrolls (40) plus 5 skills into one shuffled 45-card deck; champion has HP only, no attack (play.png)
 checklist	F2	pass	game.js:285	의지 1에서 시작해 턴마다 +1 (최대 10), 시작 손패 4/5장, 손패 10장, 필드 6칸, 덱이 비면 피해	startTurn raises max will by 1 to will_max, draws 1; hand_first/second 4/5, hand_limit 10, field_slots 6, fatigue in drawCards (play.png shows 의지 2/3)
@@ -18,24 +18,26 @@ checklist	C1	pass	config.js:7	터퀸 경은 체력 25, 낯가림 벽과 급함 �
 checklist	C2	pass	cards.js:175	아서(18~24)보다 체력이 많다.	아서 HP 18~24 by combo vs 25
 browser	HeadlessChrome/158.0.0.0
 scene	play	0	title
-scene	play	1	play
-digits	log	bold 12px Galmuri11, monospace	proportional	3
+scene	play	1	intro
+scene	play	5	play
 digits	log	10px Galmuri9, monospace	proportional	3
-measure	step-time	play	0.516	16.800	38
-lane	play	stop	0.6	349
+measure	step-time	play	0.479	14.600	38
+lane	play	stop	0.6	430
 uncaught	play	0
-text	play	canvas	374,31,452,53	39.0	15.50	inside	터퀸 경
-text	play	canvas	526,29,556,51	39.0	10.24	inside	25
-text	play	canvas	358,603,402,625	39.0	15.50	inside	아서
-text	play	canvas	464,601,540,623	39.0	9.54	inside	22/22
-text	play	canvas	1139,395,1217,417	39.0	2.64	inside	상대 턴
+text	play	canvas	466,86,530,104	30.0	7.04	inside	터퀸 경
+text	play	canvas	534,83,564,105	39.0	10.24	inside	25
+text	play	canvas	438,654,474,672	30.0	7.04	inside	아서
+text	play	canvas	510,651,540,673	39.0	10.24	inside	22
+text	play	canvas	1180,298,1218,316	30.0	5.48	inside	상대
+text	play	canvas	1190,322,1206,340	30.0	5.48	inside	턴
+text	play	canvas	1186,396,1216,414	30.0	7.30	inside	0/0
+text	play	canvas	1186,228,1216,246	30.0	5.76	inside	0/0
 text	play	canvas	28,584,112,602	30.0	2.64	inside	자동 공격
 text	play	canvas	152,584,162,602	30.0	2.60	inside	A
 text	play	canvas	28,628,82,646	30.0	2.64	inside	융합 1
 text	play	canvas	155,628,163,646	30.0	2.60	inside	F
 text	play	canvas	28,672,104,690	30.0	2.64	inside	혼향 5턴
 text	play	canvas	152,672,162,690	30.0	2.60	inside	H
-text	play	canvas	531,303,745,333	54.0	10.83	inside	터퀸 경의 턴 1
 screen	play	drawn
 shot	play	prototypes/duel/evidence/play.png
-responds	same	4
+not_assessed	responds	no key reached the play scene: start --keys with what leaves the title

@@ -5,6 +5,7 @@
 // through tune.<name> (index.html). Rule numbers come from design/gdd/duel.md.
 window.CONFIG = {
   seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
+  arthur_combo: { value: 0, min: 0, max: 4, step: 1 },     // 아서가 장착한 조합 (0 기본 · 1 α · 2 β · 3 γ · 4 일반) — 결투 중엔 고르지 않는다
   foe_hp: { value: 25, min: 10, max: 40, step: 1 },        // 터퀸 경 체력 (기사 25)
   will_max: { value: 10, min: 5, max: 12, step: 1 },        // 최대 의지 상한
   hand_first: { value: 4, min: 2, max: 7, step: 1 },        // 선공 시작 손패
@@ -20,5 +21,6 @@ window.CONFIG = {
   sync_count: { value: 3, min: 2, max: 5, step: 1 },        // 동기화: 기계 동료 수
   anim_speed: { value: 1, min: 0.5, max: 2, step: 0.1 },   // 연출 속도 배율 (뽑기·소환·공격·마법)
   ai_delay: { value: 0.7, min: 0.1, max: 2, step: 0.1 },    // 적 행동 사이 간격 (초)
+  auto_end_delay: { value: 0.9, min: 0.3, max: 3, step: 0.1 }, // 할 행동이 없을 때 턴이 저절로 끝나기까지 (초)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 };

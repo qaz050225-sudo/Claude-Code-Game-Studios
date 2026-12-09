@@ -11,9 +11,10 @@
   @font-face { font-family: 'Galmuri11'; src: url('vendor/fonts/Galmuri11.woff2') format('woff2'); font-weight: 400; }
   @font-face { font-family: 'Galmuri11'; src: url('vendor/fonts/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; }
   @font-face { font-family: 'Galmuri9'; src: url('vendor/fonts/Galmuri9.woff2') format('woff2'); }
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
   body { font-variant-numeric: tabular-nums; }
-  canvas { display: block; margin: 0 auto; cursor: pointer; image-rendering: pixelated; touch-action: none; }
+  canvas { display: block; margin: 0 auto; cursor: pointer; image-rendering: pixelated; touch-action: none; outline: none; -webkit-tap-highlight-color: transparent; }
+  canvas:focus { outline: none; }
 </style>
 </head>
 <body>

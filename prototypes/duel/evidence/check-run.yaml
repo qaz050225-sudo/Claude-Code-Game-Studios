@@ -4,7 +4,7 @@
 kind: check-run/1
 engine: web
 browser: "HeadlessChrome/158.0.0.0"
-time: "2026-12-09 13:05:59"
+time: "2026-12-09 15:09:08"
 checks:
   - id: boots
     result: pass
@@ -107,10 +107,12 @@ brief_checklist:
     item: "아서(18~24)보다 체력이 많다."
 measures:
   - id: step-time
-    value: 16.800
+    value: 14.600
     unit: ms
     by: browser
-    detail: "mean 0.516 ms, slowest 16.800 ms, 38 steps"
+    detail: "mean 0.479 ms, slowest 14.600 ms, 38 steps"
 not_assessed:
   - what: "keep"
     why: "the brief has no Keep section"
+  - what: "responds"
+    why: "no key reached the play scene: start --keys with what leaves the title"

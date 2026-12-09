@@ -14,8 +14,7 @@ const STEP = 1 / 60;
 const W = 640, H = 360;          // one art pixel = one internal pixel
 const PIXEL = true;
 const TITLE = '카멜롯 결투';
-const CONTROLS = ['카드 누르기: 효과 보기 · 다시 누르거나 대상 누르기: 내기', '동료 누르기 → 적 누르기: 공격 · 챔피언 1.5초 꾹: 정보',
-  '키보드 1~9 카드 · A 자동 공격 · F 융합 · H 혼향 · Space 턴 종료 · P 멈춤 · M 소리'];
+const CONTROLS = ['키보드 1~9 카드 · A 자동 공격 · F 융합 · H 혼향 · Space 턴 종료 · P 멈춤 · M 소리'];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
 let seed;
 function rng() { // mulberry32; every gameplay random call reads this, never Math.random
@@ -81,9 +80,10 @@ const mouse = { x: -1, y: -1, kind: 'mouse', isDown: false };
 const pointerQ = [];
 function toLogical(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
 canvas.addEventListener('pointermove', e => { Object.assign(mouse, toLogical(e)); mouse.kind = e.pointerType; });
-canvas.addEventListener('pointerdown', e => { startAudio(); const p = toLogical(e); Object.assign(mouse, p); mouse.kind = e.pointerType; mouse.isDown = true; pointerQ.push({ ...p, type: 'down', right: e.button === 2 }); });
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); const p = toLogical(e); Object.assign(mouse, p); mouse.kind = e.pointerType; mouse.isDown = true; pointerQ.push({ ...p, type: 'down', right: e.button === 2 }); });
 addEventListener('pointerup', e => { const p = toLogical(e); mouse.isDown = false; pointerQ.push({ ...p, type: 'up' }); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // no tap flash, no double-tap zoom
 
 // ---- Audio ----------------------------------------------------------------------------
 let audio = null, muted = false;
@@ -138,8 +138,8 @@ let scene, state, ui;
 let uidN = 1;
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed;
-  state = { t: 0, score: 0, gained: '', combo: ui ? ui.combo : 0 };
-  ui = { combo: ui ? ui.combo : 0, sel: null, modal: null, hover: null, banner: null };
+  state = { t: 0, score: 0, gained: '', combo: tune.arthur_combo };
+  ui = { combo: tune.arthur_combo, sel: null, modal: null, hover: null, banner: null };
 }
 const D = (o) => DEFS[o.id];
 function makeSide(key, name, champHp, deckKey, skills) {
@@ -161,12 +161,17 @@ function startGame() {
   me.combo = combo.key;
   const foe = makeSide('foe', FOE.name, tune.foe_hp, FOE.deck, FOE.skills);
   me.other = foe; foe.other = me;
-  state = { t: 0, score: 0, gained: '', combo: ui.combo, turnId: 0, active: 'me', me, foe, removed: 0, log: [], fx: [],
-    aiT: 0, over: null };
-  ui.sel = null; ui.modal = null; ui.banner = null; ui.focus = null; resetMotion();
-  drawCards(me, tune.hand_first, false, true); drawCards(foe, tune.hand_second, false, true);
-  log(`결투 시작 — 아서(${combo.name}) 선공, 터퀸 경 후공`);
-  startTurn(me);
+  // the coin decides who opens; play waits on it (phase 'coin') and then calls beginDuel
+  state = { t: 0, score: 0, gained: '', combo: ui.combo, turnId: 0, active: null, me, foe, removed: 0, log: [], fx: [],
+    aiT: 0, over: null, phase: 'coin', first: rng() < 0.5 ? 'me' : 'foe', coinT: 0 };
+  ui.sel = null; ui.modal = null; ui.banner = null; ui.focus = null; ui.big = null; ui.tip = null; resetMotion();
+}
+function beginDuel() {
+  const first = state[state.first], second = first.other;
+  state.phase = 'duel';
+  drawCards(first, tune.hand_first, false, true); drawCards(second, tune.hand_second, false, true);
+  log(`결투 시작 — ${first.name} 선공, ${second.name} 후공`);
+  startTurn(first);
 }
 
 // ---- Engine helpers (E: what cards.js calls) ----------------------------------------------
@@ -310,7 +315,7 @@ function startTurn(s) {
   state.turnId += 1; state.active = s.key; s.turns += 1;
   s.maxWill = Math.min(tune.will_max, s.maxWill + 1); s.will = s.maxWill;
   for (const a of s.field) { a.used = 0; a.taunt = false; a.aiSkip = false; }
-  if (!(s.key === 'me' && s.turns === 1)) drawCards(s, 1); // the first player skips the first draw
+  if (!(s.key === state.first && s.turns === 1)) drawCards(s, 1); // the first player skips the first draw
   if (s.key === 'foe' && s.field.length) { const a = s.field[Math.floor(rng() * s.field.length)]; a.atk += 1; float(a, '명령서 +1', C.gold); }
   ui.banner = { t: s.key === 'me' ? `내 턴 ${s.turns}` : `터퀸 경의 턴 ${s.turns}`, life: 1.2 };
   ui.sel = null; ui.modal = null; state.aiT = tune.ai_delay * 1.5;
@@ -364,7 +369,7 @@ function attack(a, t) {
   a.used += 1;
   log(`${a.name} → ${t.champ ? t.side.name : t.name} (${da})`);
   if (t.champ) hitChamp(t.side, da);
-  else { const dt = atkOf(t); hitAlly(t, da); hitAlly(a, dt); if (t.hp <= 0 && D(a).onKill) D(a).onKill(a); }
+  else { hitAlly(t, da); if (t.hp <= 0 && D(a).onKill) D(a).onKill(a); } // the attacker takes no damage back (duel.md 3.4)
   cleanup();
 }
 function fusePairs(s) {
@@ -448,11 +453,8 @@ function chooseAttack(a) {
   if (opts[0].champ) return opts[0];
   const am = atkOf(a); let best = null, bs = 0;
   for (const t of opts) {
-    const kill = am >= t.hp, live = atkOf(t) < a.hp;
-    let sc = 0;
-    if (kill && live) sc = 100 + atkOf(t) * 3 + DEFS[t.id].cost;
-    else if (kill && atkOf(t) >= am) sc = 50 + atkOf(t);
-    else if (live && am > 0) sc = 20 + atkOf(t);
+    const kill = am >= t.hp;
+    const sc = am <= 0 ? 0 : kill ? 100 + atkOf(t) * 3 + DEFS[t.id].cost : 20 + atkOf(t) + Math.min(am, t.hp);
     if (sc > bs) { bs = sc; best = t; }
   }
   return best;
@@ -482,34 +484,33 @@ function aiStep() {
 
 
 // ---- Layout (backbuffer px) --------------------------------------------------------------
-const FW = 50, FH = 70, FGAP = 4;                 // a field card
-const ROW_Y = { foe: 78, me: 176 };
-function fieldRect(key, i, n) { const tot = n * FW + (n - 1) * FGAP; return { x: Math.round(320 - tot / 2 + i * (FW + FGAP)), y: ROW_Y[key], w: FW, h: FH }; }
+const FW = 56, FH = 78, FGAP = 4;                 // a field card
+const ROW_Y = { foe: 76, me: 164 };
+function fieldRect(key, i, n) { const tot = n * FW + (n - 1) * FGAP; return { x: Math.round(306 - tot / 2 + i * (FW + FGAP)), y: ROW_Y[key], w: FW, h: FH }; }
 function allyCenter(a) { const r = allyRectV(a); return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null; }
 const CHAMP_R = { foe: { x: 292, y: 6, w: 56, h: 64 }, me: { x: 280, y: 250, w: 80, h: 104 } }; // the figure's hit box
 function champCenter(s) { const r = CHAMP_R[s.key]; return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
-const PLATE = { foe: { x: 180, y: 10, w: 104, h: 44 }, me: { x: 172, y: 296, w: 104, h: 44 } };
-const HW = 52, HH = 72;                           // a hand card
-const BW = 30, BH = 42;                           // a card back in 터퀸 경's hand
-const DECK = { me: { x: 600, y: 226 }, foe: { x: 604, y: 54 } }; // the two draw piles (top left)
-function handPose(i, n) { // my fan, bottom right; the pose is the card's centre
-  const span = Math.min(196, (n - 1) * 34), t = n > 1 ? i / (n - 1) : 0.5;
-  return { x: Math.round(604 - span + t * span), y: 304 + Math.round(Math.pow((t - 0.5) * 2, 2) * 8), ang: (t - 0.5) * (n > 1 ? Math.min(0.42, 0.07 * (n - 1)) : 0) };
+const PLATE = { foe: { x: 228, y: 38, w: 58, h: 28 }, me: { x: 214, y: 322, w: 60, h: 28 } }; // name and health, small
+const HW = 60, HH = 84;                           // a hand card, and my deck
+const BW = 30, BH = 42;                           // a card back in 터퀸 경's hand, and his deck
+const DECK = { me: { x: 572, y: 270 }, foe: { x: 604, y: 4 } };
+function handPose(i, n) { // my fan sits left of my deck and never covers it; the pose is the card's centre
+  const span = Math.min(140, (n - 1) * 26), t = n > 1 ? i / (n - 1) : 1;
+  return { x: Math.round(536 - span + t * span), y: 313 + Math.round(Math.pow((t - 0.5) * 2, 2) * 6), ang: (t - 0.5) * (n > 1 ? Math.min(0.32, 0.06 * (n - 1)) : 0) };
 }
-function foePose(i, n) { // 터퀸 경's fan hangs from the top, right of the centre, every back in view
-  const span = Math.min(190, (n - 1) * 22), t = n > 1 ? i / (n - 1) : 0.5;
-  return { x: Math.round(388 + t * span), y: 26 - Math.round(Math.pow((t - 0.5) * 2, 2) * 4), ang: -(t - 0.5) * (n > 1 ? Math.min(0.36, 0.06 * (n - 1)) : 0) };
+function foePose(i, n) { // 터퀸 경's fan hangs left of his deck, every back in view
+  const span = Math.min(170, (n - 1) * 19), t = n > 1 ? i / (n - 1) : 1;
+  return { x: Math.round(585 - span + t * span), y: 26 - Math.round(Math.pow((t - 0.5) * 2, 2) * 4), ang: -(t - 0.5) * (n > 1 ? Math.min(0.36, 0.06 * (n - 1)) : 0) };
 }
 function inCard(p, x, y, ang, w, h) { // point inside a card centred on x, y and turned by ang
   const dx = p.x - x, dy = p.y - y, c = Math.cos(-ang), s = Math.sin(-ang);
   const lx = dx * c - dy * s, ly = dx * s + dy * c;
   return Math.abs(lx) < w / 2 && Math.abs(ly) < h / 2;
 }
-const BTN = {
-  end: { x: 548, y: 192, w: 84, h: 24 },
-  auto: { x: 8, y: 288, w: 80, h: 18 }, fuse: { x: 8, y: 310, w: 80, h: 18 }, hh: { x: 8, y: 332, w: 80, h: 18 },
-};
-const DETAIL = { x: 6, y: 6, w: 168 };
+const END = { x: 600, y: 160, r: 21, ring: 29 };  // the round end-turn button; both wills run around its ring
+const onEnd = (p) => Math.hypot(p.x - END.x, p.y - END.y) <= END.r + 2;
+const BTN = { auto: { x: 8, y: 288, w: 80, h: 18 }, fuse: { x: 8, y: 310, w: 80, h: 18 }, hh: { x: 8, y: 332, w: 80, h: 18 } };
+const DETAIL = { x: 6, y: 6, w: 164 };
 
 // ---- Pixel art helpers ----------------------------------------------------------------------
 function hash(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -785,16 +786,18 @@ function paintFace(id, enh, cost, base, atk, hp, atkBase, hpBase, w, h) {
 }
 const handFace = (c, s) => { const d = DEFS[c.id]; const hp = d.hp + (s.combo === 'n' && d.per === '급함' ? 1 : 0); return paintFace(c.id, c.enh, costOf(s, c), c.enh ? d.eCost : d.cost, d.atk, hp, d.atk, d.hp, HW, HH); };
 const fieldFace = (a) => { const d = DEFS[a.id]; return paintFace(a.id, false, d.cost, d.cost, atkOf(a), a.hp, d.atk, a.hp < a.max ? a.hp + 1 : d.hp, FW, FH); };
-let BACK = null;
-function cardBack() { // one back for both decks: iron frame, a riveted plate, the lamp mark
-  if (BACK) return BACK;
-  const { cv, g } = offscreen(BW + 2, BH + 2);
-  R(g, 0, 0, BW + 2, BH + 2, PAL.void); R(g, 1, 1, BW, BH, '#3a3036'); R(g, 2, 2, BW - 2, BH - 2, '#1c1620');
-  for (let yy = 4; yy < BH - 2; yy += 3) R(g, 3, yy, BW - 4, 1, '#221a26');
-  R(g, 7, 12, BW - 12, BH - 22, '#2a2024'); R(g, 8, 13, BW - 14, 1, '#4a3c40');
-  const cx = 1 + BW / 2; R(g, cx - 1, 17, 2, 2, PAL.rust); R(g, cx - 2, 19, 4, 4, PAL.amber); R(g, cx - 1, 20, 2, 2, PAL.amberHi); R(g, cx - 3, 24, 6, 1, PAL.rust);
-  rivets(g, 1, 1, BW, BH);
-  return (BACK = cv);
+const BACKS = new Map();
+function cardBack(w, h) { // one back for both decks: iron frame, a riveted plate, the lamp mark
+  const key = w + 'x' + h; if (BACKS.has(key)) return BACKS.get(key);
+  const { cv, g } = offscreen(w + 2, h + 2); BACKS.set(key, cv);
+  R(g, 0, 0, w + 2, h + 2, PAL.void); R(g, 1, 1, w, h, '#3a3036'); R(g, 2, 2, w - 2, h - 2, '#1c1620');
+  for (let yy = 4; yy < h - 2; yy += 3) R(g, 3, yy, w - 4, 1, '#221a26');
+  const px = Math.round(w * 0.22), py = Math.round(h * 0.28);
+  R(g, px, py, w + 2 - px * 2, h + 2 - py * 2, '#2a2024'); R(g, px + 1, py + 1, w - px * 2, 1, '#4a3c40');
+  const u = w >= 50 ? 2 : 1, cx = 1 + w / 2, cy = 1 + h / 2;  // the lamp: a rust stem, an amber flame
+  R(g, cx - u, cy - 5 * u, 2 * u, 2 * u, PAL.rust); R(g, cx - 2 * u, cy - 3 * u, 4 * u, 4 * u, PAL.amber); R(g, cx - u, cy - 2 * u, 2 * u, 2 * u, PAL.amberHi); R(g, cx - 3 * u, cy + 2 * u, 6 * u, u, PAL.rust);
+  rivets(g, 1, 1, w, h);
+  return cv;
 }
 
 // ---- Motion: tweens on the fixed tick, eased, drawn in whole pixels ------------------------
@@ -945,8 +948,8 @@ function updateHand(s, dt) {
     const P = mine ? handPose(i, n) : foePose(i, n), up = mine && ui.focus && ui.focus.card === c;
     const tx = P.x, ty = P.y - (up ? 30 : 0), ta = up ? 0 : P.ang;
     if (c.vx === undefined) { // a new card comes off the pile (or out of the champion, for 혼향)
-      const src = c.src === 'champ' ? champCenter(s) : { x: DECK[s.key].x + BW / 2 + 1, y: DECK[s.key].y + BH / 2 + 1 };
-      c.vx = src.x; c.vy = src.y; c.va = 0; c.vs = mine ? BW / HW : 1; c.flip = 0;
+      const src = c.src === 'champ' ? champCenter(s) : mine ? { x: DECK.me.x + HW / 2 + 1, y: DECK.me.y + HH / 2 + 1 } : { x: DECK.foe.x + BW / 2 + 1, y: DECK.foe.y + BH / 2 + 1 };
+      c.vx = src.x; c.vy = src.y; c.va = 0; c.vs = 1; c.flip = 0;
       c.fly = { t: -0.12 * fresh++, d: 0.44, x0: src.x, y0: src.y, s0: c.vs };
     }
     if (c.fly) {
@@ -1009,7 +1012,7 @@ function drawMyHand(g) {
     if (c.vx === undefined) continue;
     const fl = Math.abs(Math.cos((1 - (c.flip ?? 1)) * Math.PI));
     const face = (c.flip ?? 1) >= 0.5 ? handFace(c, me) : null;
-    if (!face) { drawCardAt(g, cardBack(), c.vx, c.vy, c.va, fl * c.vs * HW / BW, c.vs * HH / BH); continue; }
+    if (!face) { drawCardAt(g, cardBack(HW, HH), c.vx, c.vy, c.va, fl * c.vs, c.vs); continue; }
     drawCardAt(g, face, c.vx, c.vy, c.va, fl * c.vs, c.vs);
     if (c.fly) continue;
     g.save(); g.translate(Math.round(c.vx), Math.round(c.vy)); g.rotate(c.va);
@@ -1020,21 +1023,21 @@ function drawMyHand(g) {
   }
 }
 function drawFoeHand(g) {
-  for (const c of state.foe.hand) if (!c.casting && c.vx !== undefined) drawCardAt(g, cardBack(), c.vx, c.vy, c.va, c.vs, c.vs);
+  for (const c of state.foe.hand) if (!c.casting && c.vx !== undefined) drawCardAt(g, cardBack(BW, BH), c.vx, c.vy, c.va, c.vs, c.vs);
 }
 function drawCasts(g) {
   for (const s of [state.foe, state.me]) for (const c of s.hand) {
     if (!c.casting || !c.cast) continue;
     const k = c.cast, fl = Math.abs(Math.cos((1 - k.flip) * Math.PI));
-    if (k.flip < 0.5) { drawCardAt(g, cardBack(), k.x, k.y, k.a, fl * k.s * HW / BW, k.s * HH / BH); continue; }
+    if (k.flip < 0.5) { drawCardAt(g, cardBack(HW, HH), k.x, k.y, k.a, fl * k.s, k.s); continue; }
     let face = handFace(c, s); if (k.fade > 0) face = dither(g, face, 0, 0, k.fade);
     drawCardAt(g, face, k.x, k.y, k.a, fl * k.s, k.s);
   }
 }
 function drawDeck(g, s) {
   const n = s.deck.length; if (!n) return;
-  const p = DECK[s.key], layers = Math.min(3, Math.ceil(n / 12));
-  for (let i = layers - 1; i >= 0; i--) g.drawImage(cardBack(), p.x + i, p.y + i);
+  const p = DECK[s.key], mine = s.key === 'me', layers = Math.min(3, Math.ceil(n / 12));
+  for (let i = layers - 1; i >= 0; i--) g.drawImage(mine ? cardBack(HW, HH) : cardBack(BW, BH), p.x - i, p.y - i);
 }
 function drawSlots(g) {
   for (const key of ['foe', 'me']) for (let i = 0; i < tune.field_slots; i++) {
@@ -1079,12 +1082,37 @@ function drawFloats(g) { // numbers jump up fast, hold, and fade in two steps; t
   g.globalAlpha = 1;
 }
 
-// ---- Champions and their plates ------------------------------------------------------------
-function willGems(g, x, y, s) { for (let i = 0; i < tune.will_max; i++) { const on = i < s.will, have = i < s.maxWill; R(g, x + i * 6 + 1, y, 3, 5, on ? PAL.gear : have ? '#24364a' : '#1a1a20'); R(g, x + i * 6, y + 1, 5, 3, on ? PAL.gear : have ? '#24364a' : '#1a1a20'); } }
-function hpBar(g, x, y, w, s) {
-  R(g, x, y, w, 5, PAL.void); const f = Math.max(0, Math.round((w - 2) * s.champ.hp / s.champ.max));
-  R(g, x + 1, y + 1, w - 2, 3, '#2a1010'); R(g, x + 1, y + 1, f, 3, rage(s) ? PAL.bloodHi : PAL.blood);
-  R(g, x + 1 + Math.round((w - 2) * tune.rage_ratio), y, 1, 5, PAL.amberHi);
+// ---- Champions, their plates, the round button and the wills ------------------------------------
+function gem(g, x, y, c) { R(g, x + 1, y, 3, 5, c); R(g, x, y + 1, 5, 3, c); }
+function willArc(g, s, lower) { // the gems follow the button's ring: mine under it, 터퀸 경's over it
+  const n = tune.will_max;
+  for (let i = 0; i < n; i++) {
+    const k = n > 1 ? i / (n - 1) : 0.5, a = lower ? Math.PI * (0.85 - 0.7 * k) : -Math.PI * (0.85 - 0.7 * k);
+    const x = Math.round(END.x + Math.cos(a) * END.ring) - 2, y = Math.round(END.y + Math.sin(a) * END.ring) - 2;
+    const on = i < s.will, have = i < s.maxWill;
+    R(g, x - 1, y - 1, 7, 7, PAL.void);
+    gem(g, x, y, on ? (lower ? PAL.gear : '#c87a6a') : have ? '#24364a' : '#17161c');
+    if (on) R(g, x + 1, y + 1, 1, 1, '#e8f4ff');
+  }
+  const ly = lower ? END.y + END.ring + 8 : END.y - END.ring - 18;
+  text(g, `${s.will}/${s.maxWill}`, END.x, ly, 10, lower ? PAL.gear : '#c87a6a', 'center');
+}
+function disc(g, cx, cy, r, c) { for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy + r * 0.6)); R(g, cx - w, cy + dy, w * 2 + 1, 1, c); } }
+function drawEnd(g) {
+  const mine = state.active === 'me' && !state.over && !busy() && !M.auto && state.phase === 'duel';
+  const down = mine && mouse.isDown && onEnd(mouse), cy = END.y + (down ? 1 : 0);
+  // a faint ring the gems sit on
+  for (let i = 0; i < 64; i += 2) { const a = i / 64 * Math.PI * 2; R(g, Math.round(END.x + Math.cos(a) * END.ring), Math.round(END.y + Math.sin(a) * END.ring), 1, 1, 'rgba(120,110,100,0.35)'); }
+  disc(g, END.x, END.y + 2, END.r + 1, 'rgba(0,0,0,0.5)');
+  disc(g, END.x, cy, END.r + 1, PAL.void);
+  disc(g, END.x, cy, END.r, mine ? (down ? '#c9944f' : PAL.amber) : PAL.panel);
+  disc(g, END.x, cy - 1, END.r - 3, mine ? (down ? '#b5833f' : '#d9a560') : PAL.surface);
+  R(g, END.x - 8, cy - END.r + 2, 16, 1, mine ? PAL.amberHi : PAL.lineHi);
+  for (const a of [0.25, 0.75, 1.25, 1.75]) { const x = Math.round(END.x + Math.cos(a * Math.PI) * (END.r - 2)) - 1, y = Math.round(cy + Math.sin(a * Math.PI) * (END.r - 2)) - 1; R(g, x, y, 2, 2, PAL.rivet); }
+  const tc = mine ? PAL.onAccent : PAL.inkFaint;
+  text(g, state.active === 'me' ? '턴' : '상대', END.x, cy - 11, 10, tc, 'center', false, false);
+  text(g, state.active === 'me' ? '종료' : '턴', END.x, cy + 1, 10, tc, 'center', false, false);
+  willArc(g, state.me, true); willArc(g, state.foe, false);
 }
 function plateBox(g, r) { R(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, PAL.void); R(g, r.x, r.y, r.w, r.h, PAL.surface); R(g, r.x, r.y, r.w, 1, PAL.lineHi); rivets(g, r.x, r.y, r.w, r.h); }
 function drawChamps(g) {
@@ -1099,10 +1127,12 @@ function drawChamps(g) {
       const k = Math.min(1, ui.press.held / 1.5), n = 24;
       for (let i = 0; i < Math.round(n * k); i++) { const a = -Math.PI / 2 + i / n * Math.PI * 2; R(g, cx + Math.cos(a) * (r.w / 2 + 6) - 1, r.y + r.h / 2 + Math.sin(a) * (r.h / 2 + 6) - 1, 2, 2, PAL.amberHi); }
     }
-    const p = PLATE[s.key]; plateBox(g, p);
-    text(g, s.key === 'me' ? '아서' : '터퀸 경', p.x + 6, p.y + 5, 12, PAL.ink, 'left', true);
-    text(g, s.key === 'me' ? `${Math.max(0, s.champ.hp)}/${s.champ.max}` : `${Math.max(0, s.champ.hp)}`, p.x + p.w - 6, p.y + 4, 12, '#ff9a8a', 'right', true);
-    hpBar(g, p.x + 6, p.y + 20, p.w - 12, s); willGems(g, p.x + 6, p.y + 30, s);
+    const p = PLATE[s.key]; plateBox(g, p);  // the name, the health as one figure, a thin bar
+    text(g, s.key === 'me' ? '아서' : '터퀸 경', p.x + 4, p.y + 4, 10, PAL.inkDim, 'left');
+    text(g, String(Math.max(0, s.champ.hp)), p.x + p.w - 4, p.y + 3, 12, rage(s) ? PAL.bloodHi : '#ff9a8a', 'right', true);
+    const bw = p.w - 8, f = Math.max(0, Math.round(bw * s.champ.hp / s.champ.max));
+    R(g, p.x + 4, p.y + 20, bw, 3, '#2a1010'); R(g, p.x + 4, p.y + 20, f, 3, rage(s) ? PAL.bloodHi : PAL.blood);
+    R(g, p.x + 4 + Math.round(bw * tune.rage_ratio), p.y + 19, 1, 5, PAL.amberHi);
   }
 }
 function button(g, r, label, on, primary, key) {
@@ -1116,55 +1146,99 @@ function button(g, r, label, on, primary, key) {
   if (key) { const kw = measure(key, 10) + 6; R(g, r.x + r.w - kw - 3, r.y + 3, kw, r.h - 6, on ? PAL.line : '#16141a'); text(g, key, r.x + r.w - kw / 2 - 3, r.y + Math.round((r.h - 10) / 2), 10, on ? PAL.inkDim : PAL.inkOff, 'center', false, false); }
 }
 
-// ---- Detail (top left) and champion info -------------------------------------------------------
-function detailLines(f) {
-  const out = []; const add = (t, c = PAL.inkDim, size = 10) => out.push({ t, c, size });
-  const c = f.card, a = f.ally, d = DEFS[(c || a).id];
-  add(d.name, PAL.ink, 12);
-  if (d.kind === 'ally') {
-    add(`${d.tribe} · 비용 ${c ? costOf(state.me, c) : d.cost} · ${a ? `${atkOf(a)}/${a.hp}` : `${d.atk}/${d.hp}`}`, PAL.inkFaint);
-    const per = a ? a.per : d.per; add(`${per} — ${PERSONALITY[per]}`, PER_C[per]);
-    for (const k of d.kws) add(`${k} — ${KEYWORDS[k]}`, a && kwOn(a, k) ? C.violet : '#9a86b4');
-    if (d.text) add(d.text, PAL.ink);
-  } else {
-    const kind = KIND[c && c.enh ? 'ult' : d.kind];
-    add(`${kind.label} · 비용 ${c ? costOf(state.me, c) : d.cost}`, kind.c);
-    add(c && c.enh ? d.eText : d.text, PAL.ink);
-    if (d.kind === 'skill' && !(c && c.enh)) add(`혼향 — ${d.eText}`, PAL.bloodHi);
-    for (const k of d.kws) add(`${k} — ${KEYWORDS[k]}`, C.violet);
+// ---- Rich text: terms (성격, 키워드, 혼향) show in blue and open a small tip -------------------------
+const TERM_C = '#8cc4f0';
+function termText(k) {
+  if (PERSONALITY[k]) return `성격 · ${PERSONALITY[k]}`;
+  if (KEYWORDS[k]) return `${['융합', '신사', '악당'].includes(k) ? '키워드' : '조건'} · ${KEYWORDS[k]}`;
+  if (k === '혼향') return `스킬 하나를 강화판으로 바꾼다 · 내 ${tune.honhyang_turn}턴부터, 판마다 ${tune.honhyang_uses}번`;
+  return '';
+}
+let TERMS = null;
+function termList() { return TERMS || (TERMS = [...Object.keys(PERSONALITY), ...Object.keys(KEYWORDS), '혼향'].sort((a, b) => b.length - a.length)); }
+function richLine(g, s, x, y, size, color, bold, hits) { // draws one line; terms are blue and recorded for taps
+  const segs = []; let i = 0, plain = '';
+  while (i < s.length) {
+    const k = termList().find((t) => s.startsWith(t, i));
+    if (k) { if (plain) segs.push([plain, false]); plain = ''; segs.push([k, true]); i += k.length; } else plain += s[i++];
   }
-  return out;
+  if (plain) segs.push([plain, false]);
+  let cx = x;
+  for (const [t, term] of segs) {
+    text(g, t, cx, y, size, term ? TERM_C : color, 'left', bold);
+    const w = measure(t, size, bold);
+    if (term) { R(g, cx, y + size + 1, w, 1, 'rgba(140,196,240,0.45)'); if (hits) hits.push({ x: cx - 2, y: y - 2, w: w + 4, h: size + 6, k: t }); }
+    cx += w;
+  }
+}
+function drawTip(g) {
+  const tp = ui.tip; if (!tp) return;
+  const body = wrap(termText(tp.k), 150, 10), w = 162, h = 22 + body.length * 12;
+  const x = Math.max(4, Math.min(W - w - 4, tp.x - w / 2)), y = tp.y + 14 + h < H ? tp.y + 14 : tp.y - h - 4;
+  R(g, x - 1, y - 1, w + 2, h + 2, PAL.void); R(g, x, y, w, h, '#14202c'); R(g, x, y, w, 1, TERM_C);
+  text(g, tp.k, x + 6, y + 5, 12, TERM_C, 'left', true);
+  body.forEach((l, i) => text(g, l, x + 6, y + 20 + i * 12, 10, PAL.ink, 'left'));
+}
+
+// ---- Detail: a short card top left; tap it for the full card ---------------------------------------
+function focusDef(f) { return DEFS[(f.card || f.ally).id]; }
+function metaLine(f) {
+  const c = f.card, a = f.ally, d = focusDef(f);
+  if (d.kind === 'ally') return { t: `${d.tribe} · 비용 ${c ? costOf(state.me, c) : d.cost} · ${a ? `${atkOf(a)}/${a.hp}` : `${d.atk}/${d.hp}`}`, c: PAL.inkFaint };
+  const kind = KIND[c && c.enh ? 'ult' : d.kind]; return { t: `${kind.label} · 비용 ${c ? costOf(state.me, c) : d.cost}`, c: kind.c };
+}
+function termsOf(f) { const d = focusDef(f); return [...(d.kind === 'ally' ? [f.ally ? f.ally.per : d.per] : []), ...d.kws, ...(d.kind === 'skill' && !(f.card && f.card.enh) ? ['혼향'] : [])]; }
+function effectOf(f) { const d = focusDef(f); return (f.card && f.card.enh ? d.eText : d.text) || ''; }
+function liveFocus() {
+  const f = ui.focus; if (!f || !(f.card || f.ally)) return null;
+  if (f.ally && !f.ally.side.field.includes(f.ally)) { ui.focus = null; return null; }
+  if (f.card && (!state.me.hand.includes(f.card) || f.card.casting)) { ui.focus = null; return null; }
+  return f;
 }
 function drawDetail(g) {
-  const f = ui.focus; if (!f || !(f.card || f.ally)) return;
-  if (f.ally && !f.ally.side.field.includes(f.ally)) { ui.focus = null; return; }
-  if (f.card && (!state.me.hand.includes(f.card) || f.card.casting)) { ui.focus = null; return; }
-  const lines = [];
-  for (const l of detailLines(f)) wrap(l.t, DETAIL.w - 12, l.size).forEach((t) => lines.push({ ...l, t }));
-  const h = 8 + lines.reduce((n, l) => n + (l.size === 12 ? 16 : 13), 0) + 4;
-  plateBox(g, { x: DETAIL.x, y: DETAIL.y, w: DETAIL.w, h });
-  let y = DETAIL.y + 6;
-  for (const l of lines) { text(g, l.t, DETAIL.x + 6, y, l.size, l.c, 'left', l.size === 12); y += l.size === 12 ? 16 : 13; }
+  ui.detailRect = null; const f = liveFocus(); if (!f || ui.big) return;
+  const d = focusDef(f), eff = wrap(effectOf(f), DETAIL.w - 12, 10), more = eff.length > 2;
+  const h = 6 + 15 + 13 + 13 + Math.min(2, eff.length) * 12 + 4, r = { x: DETAIL.x, y: DETAIL.y, w: DETAIL.w, h };
+  plateBox(g, r); ui.detailRect = r;
+  let y = r.y + 5;
+  text(g, shortName(d.name, r.w - 22), r.x + 6, y, 12, PAL.ink, 'left', true);
+  R(g, r.x + r.w - 12, y + 2, 7, 7, PAL.void); R(g, r.x + r.w - 11, y + 5, 5, 1, PAL.amber); R(g, r.x + r.w - 9, y + 3, 1, 5, PAL.amber); // "+": more
+  y += 15; const m = metaLine(f); text(g, m.t, r.x + 6, y, 10, m.c, 'left');
+  y += 13; richLine(g, termsOf(f).join(' · '), r.x + 6, y, 10, PAL.inkDim, false, ui.terms);
+  y += 13; eff.slice(0, 2).forEach((l, i) => text(g, i === 1 && more ? l.slice(0, Math.max(1, l.length - 2)) + '…' : l, r.x + 6, y + i * 12, 10, PAL.ink, 'left'));
+}
+function bigBox(lines) { const h = 16 + lines.reduce((n, l) => n + (l.size === 12 ? 18 : 14), 0); return { x: 140, y: Math.max(8, Math.round(176 - h / 2)), w: 360, h }; }
+function drawLines(g, box, lines) {
+  plateBox(g, box); let y = box.y + 8;
+  for (const l of lines) { richLine(g, l.t, box.x + 10, y, l.size, l.c, l.size === 12, ui.terms); y += l.size === 12 ? 18 : 14; }
+}
+function pushWrapped(out, t, c = PAL.inkDim, size = 10) { if (t) wrap(t, 336, size).forEach((x) => out.push({ t: x, c, size })); }
+function drawBig(g) {
+  const f = ui.big; if (!f) return;
+  if (!liveFocus() || ui.focus !== f) { ui.big = null; return; }
+  const d = focusDef(f), lines = [];
+  pushWrapped(lines, d.name, PAL.ink, 12);
+  const m = metaLine(f); pushWrapped(lines, m.t, m.c);
+  if (d.kind === 'ally') pushWrapped(lines, `성격 ${f.ally ? f.ally.per : d.per}`, PAL.inkDim);
+  if (d.kws.length) pushWrapped(lines, `키워드 ${d.kws.join(' · ')}`, PAL.inkDim);
+  pushWrapped(lines, effectOf(f), PAL.ink);
+  if (d.kind === 'skill' && !(f.card && f.card.enh)) pushWrapped(lines, `혼향 ${d.eText}`, PAL.bloodHi);
+  pushWrapped(lines, '파란 글씨를 누르면 뜻이 나온다', PAL.inkFaint);
+  R(g, 0, 0, W, H, PAL.scrim); ui.bigRect = bigBox(lines); drawLines(g, ui.bigRect, lines);
 }
 function drawChampInfo(g) {
   const s = ui.info; if (!s) return;
   R(g, 0, 0, W, H, PAL.scrim);
-  const me = s.key === 'me', combo = COMBOS[ui.combo];
-  const lines = [];
-  const add = (t, c = PAL.inkDim, size = 10) => wrap(t, 352, size).forEach((x) => lines.push({ t: x, c, size }));
-  add(me ? `아서 — ${combo.name} (${combo.sub})` : '터퀸 경 — 기사', PAL.ink, 12);
-  add(`체력 ${Math.max(0, s.champ.hp)}/${s.champ.max} · 의지 ${s.will}/${s.maxWill} · 덱 ${s.deck.length} · 혼향 ${tune.honhyang_uses - s.hhUsed}/${tune.honhyang_uses}`, PAL.inkFaint);
-  add(`패시브 — ${me ? combo.passive : FOE.passive}`, PAL.amber);
-  if (me) add(`덱 규칙 — ${combo.rule}`, PAL.inkDim);
+  const me = s.key === 'me', combo = COMBOS[ui.combo], lines = [];
+  pushWrapped(lines, me ? `아서 — ${combo.name} (${combo.sub})` : '터퀸 경 — 기사', PAL.ink, 12);
+  pushWrapped(lines, `체력 ${Math.max(0, s.champ.hp)}/${s.champ.max} · 의지 ${s.will}/${s.maxWill} · 덱 ${s.deck.length} · 혼향 ${tune.honhyang_uses - s.hhUsed}/${tune.honhyang_uses}`, PAL.inkFaint);
+  pushWrapped(lines, `패시브 ${me ? combo.passive : FOE.passive}`, PAL.amber);
+  if (me) pushWrapped(lines, `덱 규칙 ${combo.rule}`, PAL.inkDim);
   const on = [['광폭', rage(s)], ['가속', accel(s)], ['불굴', unyield(s)], ['향기', scent(s)], ['동기화', sync(s)]].filter(([, v]) => v).map(([k]) => k);
-  add(`켜진 조건 — ${on.length ? on.join(' · ') : '없음'} · 제거 ${state.removed}`, C.violet);
-  add('챔피언 스킬', PAL.ink, 12);
-  for (const id of s.skills) { const d = DEFS[id]; add(`${s.enh.has(id) ? '[강화] ' : ''}${d.name} (${d.cost}) ${d.text}`, PAL.ink); add(`  혼향: ${d.eText}`, PAL.bloodHi); }
-  const h = 12 + lines.reduce((n, l) => n + (l.size === 12 ? 17 : 13), 0);
-  const box = { x: 136, y: Math.max(8, Math.round(180 - h / 2)), w: 368, h };
-  plateBox(g, box);
-  let y = box.y + 8;
-  for (const l of lines) { text(g, l.t, box.x + 8, y, l.size, l.c, 'left', l.size === 12); y += l.size === 12 ? 17 : 13; }
+  pushWrapped(lines, `켜진 조건 ${on.length ? on.join(' · ') : '없음'} · 제거 ${state.removed}`, C.violet);
+  pushWrapped(lines, '챔피언 스킬', PAL.ink, 12);
+  for (const id of s.skills) { const d = DEFS[id]; pushWrapped(lines, `${s.enh.has(id) ? '[강화] ' : ''}${d.name} (${d.cost}) ${d.text}`, PAL.ink); pushWrapped(lines, `  혼향 ${d.eText}`, PAL.bloodHi); }
+  ui.infoRect = bigBox(lines); drawLines(g, ui.infoRect, lines);
 }
 
 // ---- The board ----------------------------------------------------------------------------------
@@ -1178,6 +1252,7 @@ function targetSet() {
 function drawBoard(g) {
   if (!HALL) HALL = bakeHall();
   const me = state.me, foe = state.foe, tg = targetSet();
+  ui.terms = [];
   const sx = M.shake > 0 ? Math.round((vrng() - 0.5) * 2 * M.shake) : 0, sy = M.shake > 0 ? Math.round((vrng() - 0.5) * 2 * M.shake) : 0;
   g.save(); g.translate(sx, sy);
   g.drawImage(HALL, 0, 0); lampFlames(g, state.t);
@@ -1190,17 +1265,67 @@ function drawBoard(g) {
   drawBolts(g);
   g.restore();
   const mine = state.active === 'me' && !state.over && !busy() && !M.auto;
-  button(g, BTN.end, state.active === 'me' ? '턴 종료' : '상대 턴', mine, true);
+  drawEnd(g);
   button(g, BTN.auto, '자동 공격', mine && me.field.some((a) => chooseAttack(a)), false, 'A');
   button(g, BTN.fuse, `융합 ${fuseCost(me)}`, mine && canFuse(me), false, 'F');
   button(g, BTN.hh, me.turns < tune.honhyang_turn ? `혼향 ${tune.honhyang_turn}턴` : `혼향 ${tune.honhyang_uses - me.hhUsed}`, mine && canHH(me), false, 'H');
   drawMyHand(g);
   drawCasts(g);
   drawFloats(g);
-  if (ui.banner) { g.globalAlpha = Math.min(1, ui.banner.life * 2); R(g, 0, 148, W, 24, PAL.veil); R(g, 0, 148, W, 1, PAL.rust); R(g, 0, 171, W, 1, PAL.rust); text(g, ui.banner.t, 320, 152, 16, PAL.amber, 'center', true); g.globalAlpha = 1; }
-  drawDetail(g);
+  if (ui.banner) { g.globalAlpha = Math.min(1, ui.banner.life * 2); R(g, 0, 148, W, 24, PAL.veil); R(g, 0, 148, W, 1, PAL.rust); R(g, 0, 171, W, 1, PAL.rust); text(g, ui.banner.t, 306, 152, 16, PAL.amber, 'center', true); g.globalAlpha = 1; }
+  if (state.phase === 'coin') { drawCoin(g); return; }
+  if (!ui.big && !ui.info) drawDetail(g);
   if (ui.modal) drawModal(g);
+  if (ui.big || ui.info) ui.terms = [];
+  drawBig(g);
   drawChampInfo(g);
+  drawTip(g);
+}
+
+// ---- The coin: who goes first, drawn in code --------------------------------------------------------
+const COIN = { x: 306, land: 186, r: 15, toss: 0.5, fall: 1.9, done: 3.1 };
+function coinFace(g, cx, cy, sx, arthur) { // the emblem, squeezed by the spin
+  const c = arthur ? PAL.amberHi : '#e8ecf0', d = arthur ? PAL.rust : '#5a6470';
+  const px = (x, y, w, h, col) => { const l = Math.round(cx + x * sx), r = Math.round(cx + (x + w) * sx); R(g, Math.min(l, r), cy + y, Math.max(1, Math.abs(r - l)), h, col); };
+  if (arthur) { px(-1, -7, 2, 3, d); px(-3, -4, 6, 6, c); px(-1, -3, 2, 3, '#fff3d0'); px(-4, 3, 8, 2, d); px(-2, 5, 4, 2, d); }
+  else { px(-1, -8, 2, 16, d); px(-3, -9, 6, 2, c); px(-2, -11, 4, 2, c); px(-4, 2, 8, 2, d); }
+}
+function drawCoin(g) {
+  const t = state.coinT, first = state.first, total = Math.PI * (14 + (first === 'foe' ? 1 : 0));
+  veilSteps(g, Math.min(1, t / 0.3) * 0.55);
+  let y = COIN.land, a = 0, bounce = 0;
+  if (t < COIN.toss) y = COIN.land;
+  else if (t < COIN.fall) { const k = (t - COIN.toss) / (COIN.fall - COIN.toss); y = COIN.land - Math.round(120 * 4 * k * (1 - k)); a = total * (1 - Math.pow(1 - k, 2.2)); }
+  else { a = total; const k = (t - COIN.fall) / 0.3; if (k < 1) bounce = Math.round(Math.sin(k * Math.PI) * 5); }
+  y -= bounce;
+  const sx = Math.cos(a), w = Math.abs(sx), arthur = sx >= 0, hgt = COIN.land - y;
+  const sw = Math.max(4, Math.round(COIN.r * (1 - hgt / 200)));        // the floor shadow shrinks as it rises
+  R(g, COIN.x - sw, COIN.land + COIN.r - 1, sw * 2, 3, 'rgba(0,0,0,0.55)');
+  const rim = arthur ? '#8a5a24' : '#3c444e', face = arthur ? PAL.amber : '#9aa4ae', hi = arthur ? PAL.amberHi : '#d0d8de';
+  for (let dy = -COIN.r; dy <= COIN.r; dy++) {
+    const hw = Math.sqrt(COIN.r * COIN.r - dy * dy) * w, hw2 = Math.max(0, Math.sqrt(Math.max(0, (COIN.r - 2) ** 2 - dy * dy)) * w - 0.5);
+    R(g, COIN.x - Math.max(1, hw), y + dy, Math.max(2, hw * 2), 1, rim);
+    if (hw2 >= 1) R(g, COIN.x - hw2, y + dy, hw2 * 2, 1, dy < -COIN.r / 2 ? hi : face);
+  }
+  if (w > 0.35) coinFace(g, COIN.x, y, w, arthur);
+  if (t < COIN.toss) text(g, '동전으로 선공을 정한다', COIN.x, 132, 12, PAL.ink, 'center', true);
+  if (t > COIN.fall + 0.15) {
+    const k = Math.min(1, (t - COIN.fall - 0.15) / 0.2);
+    g.globalAlpha = k < 0.5 ? 0.5 : 1;
+    text(g, first === 'me' ? '아서 선공' : '터퀸 경 선공', COIN.x, 132, 16, first === 'me' ? PAL.amberHi : '#d0d8de', 'center', true);
+    g.globalAlpha = 1;
+  }
+  FXL.draw(g);
+}
+function veilSteps(g, a) { g.fillStyle = `rgba(5,5,7,${Math.round(a * 6) / 6})`; g.fillRect(0, 0, W, H); } // fades in held steps, never smooth
+function updateCoin(dt) {
+  const was = state.coinT; state.coinT += dt; const t = state.coinT;
+  if (was < COIN.toss && t >= COIN.toss) { SFX.flick(); SFX.whoosh(); }
+  if (Math.floor(was * 9) !== Math.floor(t * 9) && t > COIN.toss && t < COIN.fall) SFX.flick();
+  if (was < COIN.fall && t >= COIN.fall) { SFX.land(); FXL.spawn(PFX.FX.collectBurst, COIN.x, COIN.land + 4, {}); M.shake = 1; }
+  if (was < COIN.fall + 0.15 && t >= COIN.fall + 0.15) SFX.turn();
+  for (const p of pointerQ.splice(0)) if (p.type === 'down' && t > COIN.fall) state.coinT = Math.max(state.coinT, COIN.done);
+  if (state.coinT >= COIN.done) beginDuel();
 }
 function modalRects() {
   const n = ui.modal.opts.length, w = 360, h = 36 + n * 34;
@@ -1221,6 +1346,9 @@ function drawModal(g) {
 
 // ---- Player actions ----------------------------------------------------------------------------
 const canAct = () => state.active === 'me' && !state.over && !busy() && !M.auto;
+function hasAction(s) { // a card to play, an ally that can hit, a fusion or a 혼향 left
+  return s.hand.some((c) => !c.casting && canPlay(s, c)) || s.field.some((a) => attackTargets(a).length > 0) || canFuse(s) || canHH(s);
+}
 function openFuse() {
   const me = state.me; if (!canFuse(me)) { SFX.bad(); return; }
   ui.modal = { title: '융합', opts: fusePairs(me).map((p) => ({ label: `${p.a.name.replace(/ \(.+\)/, '')} + ${p.b.name.replace(/ \(.+\)/, '')}`, sub: `${DEFS[p.res].name} ${DEFS[p.res].atk}/${DEFS[p.res].hp}`, act: () => { doFuse(me, p); seq({ d: 0.5 }); } })) };
@@ -1249,20 +1377,26 @@ function underPointer(p) {
 }
 function pointerDown(p) {
   const me = state.me;
-  if (ui.info) { ui.info = null; ui.swallowUp = true; return; }
+  if (state.phase === 'coin') return;
+  const term = (ui.terms || []).find((r) => inside(p, r));
+  if (ui.tip) { const k = ui.tip.k; ui.tip = null; if (!term || term.k === k) return; }
+  if (term) { SFX.tap(); ui.tip = { k: term.k, x: term.x + term.w / 2, y: term.y }; return; }
+  if (ui.info) { if (!ui.infoRect || !inside(p, ui.infoRect)) { ui.info = null; ui.swallowUp = true; } return; }
+  if (ui.big) { if (!ui.bigRect || !inside(p, ui.bigRect)) ui.big = null; return; }
   if (ui.modal) {
     const m = modalRects(); const i = m.opts.findIndex((r) => inside(p, r));
     if (i >= 0) { const o = ui.modal.opts[i]; ui.modal = null; o.act(); } else if (!inside(p, m.box)) ui.modal = null;
     return;
   }
   if (p.right) { ui.sel = null; ui.focus = null; return; }
+  if (ui.detailRect && inside(p, ui.detailRect)) { SFX.tap(); ui.big = ui.focus; ui.sel = null; return; } // the short card opens the full one
   const under = underPointer(p), act = canAct();
   if (act && ui.sel && under && targetSet().has(under)) {   // a chosen target acts at once
     if (ui.sel.card) doPlay(me, ui.sel.card, under); else doAttack(ui.sel.ally, under);
     ui.sel = null; ui.focus = null; return;
   }
   if (under && under.champ) { ui.press = { champ: under, held: 0 }; return; }  // tap or hold, decided on release
-  if (act && inside(p, BTN.end)) { ui.sel = null; ui.focus = null; endTurn(me); return; }
+  if (act && onEnd(p)) { ui.sel = null; ui.focus = null; SFX.tap(); endTurn(me); return; }
   if (act && inside(p, BTN.auto)) { ui.sel = null; ui.focus = null; M.auto = true; return; }
   if (act && inside(p, BTN.fuse)) { ui.sel = null; openFuse(); return; }
   if (act && inside(p, BTN.hh)) { ui.sel = null; openHH(); return; }
@@ -1291,8 +1425,7 @@ function pointerUp() {
 }
 
 // ---- Scenes ----------------------------------------------------------------------------------
-const COMBO_R = (i) => ({ x: 8 + i * 126, y: 160, w: 120, h: 124 });
-const START_R = { x: 268, y: 312, w: 104, h: 24 };
+const START_R = { x: 268, y: 296, w: 104, h: 24 };
 function veil(g, a = 0.82) { g.fillStyle = `rgba(5,5,7,${a})`; g.fillRect(0, 0, W, H); }
 const scenes = {
   figures: {
@@ -1309,36 +1442,52 @@ const scenes = {
       });
     },
   },
+  intro: { // black, the hall fades up in steps, the lamps catch, the two walk in, the name, then the duel
+    update(dt) {
+      state.t += dt; ui.introT = (ui.introT || 0) + dt;
+      const skip = pressed('Enter') || pressed('Space') || pointerQ.splice(0).some((p) => p.type === 'down');
+      const t = ui.introT;
+      if (t > 1.5 && t - dt <= 1.5) SFX.land();
+      if (t > 2.0 && t - dt <= 2.0) SFX.land();
+      if (t > 3.6 && t - dt <= 3.6) SFX.turn();
+      if (skip || t >= 6.2) { ui.introT = 0; startGame(); scene = 'play'; }
+    },
+    draw() {
+      if (!HALL) HALL = bakeHall();
+      const t = ui.introT || 0;
+      R(ctx, 0, 0, W, H, '#050507'); if (t < 0.8) return;
+      ctx.drawImage(HALL, 0, 0);
+      if (t > 1.5) lampFlames(ctx, state.t);
+      if (t < 2.0) veilSteps(ctx, 1 - Math.min(1, (t - 0.8) / 1.2) * 0.45); else veilSteps(ctx, 0.55);
+      if (t > 1.5 && t < 2.1) { const k = Math.floor((t - 1.5) * 10) % 2; if (k) veilSteps(ctx, 0.17); } // the lamps catch with a flicker
+      const w = Math.min(1, Math.max(0, (t - 2.0) / 1.4)), e = 1 - Math.pow(1 - w, 2), bob = w < 1 ? (Math.floor(t * 7) % 2) : 0;
+      drawFig(ctx, 'arthur', Math.round(-30 + e * 310), 214 - bob, 3, '중립');
+      drawFig(ctx, 'turquine', Math.round(670 - e * 310), 214 - (w < 1 ? 1 - bob : 0), 3, '기사');
+      if (t > 3.4) {
+        const n = Math.min(TITLE.length, Math.floor((t - 3.4) / 0.09) + 1);
+        R(ctx, 0, 60, W, 44, PAL.veil); R(ctx, 0, 60, W, 1, PAL.rust); R(ctx, 0, 103, W, 1, PAL.rust);
+        text(ctx, TITLE.slice(0, n), 320, 70, 24, PAL.ink, 'center', true);
+      }
+      if (t > 4.5) text(ctx, '아서 대 터퀸 경', 320, 116, 12, PAL.amber, 'center', true);
+      if (t > 1.0) text(ctx, '누르면 건너뛴다', 320, 340, 10, PAL.inkFaint, 'center');
+      if (t > 5.6) veilSteps(ctx, Math.min(1, (t - 5.6) / 0.6));
+    },
+  },
   title: {
     update(dt) {
       state.t += dt;
-      for (let i = 0; i < COMBOS.length; i++) if (pressed('Digit' + (i + 1))) ui.combo = i;
-      for (const p of pointerQ.splice(0)) {
-        if (p.type !== 'down') continue;
-        for (let i = 0; i < COMBOS.length; i++) if (inside(p, COMBO_R(i))) { if (ui.combo === i) { startGame(); scene = 'play'; return; } ui.combo = i; SFX.tap(); }
-        if (inside(p, START_R)) { startGame(); scene = 'play'; return; }
-      }
-      if (pressed('Enter') || pressed('Space')) { startGame(); scene = 'play'; }
+      const go = () => { ui.introT = 0; scene = 'intro'; SFX.tap(); };
+      for (const p of pointerQ.splice(0)) if (p.type === 'down' && inside(p, START_R)) { go(); return; }
+      if (pressed('Enter') || pressed('Space')) go();
     },
     draw() {
       if (!HALL) HALL = bakeHall();
       ctx.drawImage(HALL, 0, 0); lampFlames(ctx, state.t || 0); veil(ctx, 0.55);
-      drawFig(ctx, 'turquine', 360, 150, 3, '기사'); drawFig(ctx, 'arthur', 280, 150, 3, '중립');
-      R(ctx, 0, 8, W, 50, PAL.veil);
-      text(ctx, TITLE, 320, 12, 24, PAL.ink, 'center', true);
-      text(ctx, '장비 조합', 320, 40, 10, PAL.inkDim, 'center');
-      COMBOS.forEach((cb, i) => {
-        const r = COMBO_R(i), on = ui.combo === i;
-        R(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, on ? PAL.amber : PAL.void); R(ctx, r.x, r.y, r.w, r.h, on ? '#1e1610' : PAL.surface);
-        rivets(ctx, r.x, r.y, r.w, r.h);
-        text(ctx, `${i + 1} ${cb.name}`, r.x + 6, r.y + 6, 12, on ? PAL.amberHi : PAL.ink, 'left', true);
-        text(ctx, cb.sub, r.x + 6, r.y + 22, 10, PAL.amber, 'left');
-        let y = r.y + 38;
-        for (const ln of wrap(cb.passive, r.w - 12, 10).slice(0, 4)) { text(ctx, ln, r.x + 6, y, 10, PAL.inkDim, 'left'); y += 12; }
-        y += 4;
-        for (const ln of wrap(cb.rule, r.w - 12, 10).slice(0, 3)) { text(ctx, ln, r.x + 6, y, 10, PAL.inkFaint, 'left'); y += 12; }
-        text(ctx, `체력 ${cb.hp}`, r.x + 6, r.y + r.h - 16, 10, '#ff9a8a', 'left');
-      });
+      drawFig(ctx, 'turquine', 360, 214, 3, '기사'); drawFig(ctx, 'arthur', 280, 214, 3, '중립');
+      R(ctx, 0, 60, W, 44, PAL.veil); R(ctx, 0, 60, W, 1, PAL.rust); R(ctx, 0, 103, W, 1, PAL.rust);
+      text(ctx, TITLE, 320, 70, 24, PAL.ink, 'center', true);
+      const cb = COMBOS[ui.combo];
+      text(ctx, `아서 ${cb.name} · 체력 ${cb.hp}`, 320, 116, 10, PAL.inkDim, 'center');
       button(ctx, START_R, '결투 시작', true, true);
       text(ctx, CONTROLS[CONTROLS.length - 1], 320, 344, 10, PAL.inkFaint, 'center');
     },
@@ -1346,7 +1495,8 @@ const scenes = {
   play: {
     update(dt) {
       state.t += dt;
-      if (pressed('KeyP') || pressed('Escape')) { if (ui.modal || ui.sel || ui.info || ui.focus) { ui.modal = null; ui.sel = null; ui.info = null; ui.focus = null; } else { scene = 'pause'; return; } }
+      if (state.phase === 'coin') { updateMotion(dt); updateCoin(dt); return; }
+      if (pressed('KeyP') || pressed('Escape')) { if (ui.modal || ui.sel || ui.info || ui.focus || ui.big || ui.tip) { ui.modal = null; ui.sel = null; ui.info = null; ui.focus = null; ui.big = null; ui.tip = null; } else { scene = 'pause'; return; } }
       if (mouse.kind === 'mouse' && !mouse.isDown && !ui.sel && !ui.modal) { const c = handAt(mouse); if (c && (!ui.focus || ui.focus.card !== c)) ui.focus = { card: c, hover: true }; else if (!c && ui.focus && ui.focus.hover) ui.focus = null; }
       updateMotion(dt);
       if (ui.banner && (ui.banner.life -= dt) <= 0) ui.banner = null;
@@ -1362,6 +1512,9 @@ const scenes = {
         if (pressed('Space') || pressed('KeyE')) { ui.sel = null; ui.focus = null; endTurn(me); }
       }
       for (const p of pointerQ.splice(0)) { if (scene !== 'play') break; if (p.type === 'down') pointerDown(p); else pointerUp(p); }
+      if (canAct() && !ui.modal && !ui.info && !ui.big && !ui.press && !hasAction(me)) { // nothing left to do: the turn ends by itself
+        if ((ui.idle = (ui.idle || 0) + dt) >= tune.auto_end_delay) { ui.idle = 0; ui.sel = null; ui.focus = null; endTurn(me); }
+      } else ui.idle = 0;
       if (M.auto && !busy()) { if (state.active !== 'me' || state.over || !aiAttackOne(me)) M.auto = false; }
       if (state.active === 'foe' && !state.over && !ui.info && !busy()) {
         state.aiT -= dt;
@@ -1415,6 +1568,7 @@ function timer() { if (document.visibilityState === 'visible' && clock.now() - l
 window.game = {
   get scene() { return scene; },
   get state() { return state; },
+  get ui() { return ui; },
   press(code) { keyHit.add(code); },
   hold(code, on) { on ? down.add(code) : down.delete(code); },
   get events() { return events; },
