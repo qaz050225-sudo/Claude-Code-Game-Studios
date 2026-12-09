@@ -1,0 +1,16 @@
+F1	pass	game.js:121	makeSide puts deck allies+scrolls (40) plus 5 skills into one shuffled 45-card deck; champion has HP only, no attack (play.png)
+F2	pass	game.js:285	startTurn raises max will by 1 to will_max, draws 1; hand_first/second 4/5, hand_limit 10, field_slots 6, fatigue in drawCards (play.png shows 의지 2/3)
+F3	not_assessed	game.js:168	canAttack/attackTargets/shy/perTurn and 꼼꼼함 in endTurn code all 7; only 급함·낯가림·평범함 seen on screen, the rest not seen in a run
+F4	pass	game.js:181	attackTargets returns the champion only when the enemy field has no non-친근함 ally; 대기 shown for summon-turn allies
+F5	not_assessed	game.js:636	chips for all 8 drawn and lit by kwOn (가속·향기 lit in play.png); 동기화·융합·신사·악당 effects not seen in a run
+F6	not_assessed	game.js:356	doFuse and doHH with chooser modals exist; buttons visible (play.png) but neither was triggered in a run
+F7	pass	cards.js:175	title shows 5 combos; COMBOS sets hp, passive, skills, deck per combo
+F8	pass	game.js:443	aiStep plays 혼향, fusion, cards by cost, then attacks; play.png log shows 터퀸 경 summoning and attacking
+F9	not_assessed	game.js:280	checkEnd sends to over/results scenes with restart to title; no run reached the end
+L1	pass	evidence/play.png	dark board, rust and gas-lamp amber glow, code-drawn silhouettes on dark panels
+L2	pass	evidence/play.png	enemy champion and field on top, my field, champion and hand at the bottom
+M1	pass	evidence/play.png	combo picked on title, hand 4, will 1 on turn 1 (first run's shot)
+M2	pass	evidence/play.png	after ending turn 터퀸 경 summoned 견습 검사 루카 / 성문 수비병 로렌
+M3	not_assessed	game.js:181	the rule is enforced and hinted; whether a player learns it is for the person's play
+C1	pass	config.js:7	foe_hp 25; foe deck mixes 낯가림 기사 (로렌, 데릭, 퍼시) and 급함 검사 (루카, 보른, 바로스) — cards.js:162
+C2	pass	cards.js:175	아서 HP 18~24 by combo vs 25

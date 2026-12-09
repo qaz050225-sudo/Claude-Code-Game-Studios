@@ -1,0 +1,99 @@
+time	2026-12-09 12:10:57
+not_assessed	keep	the brief has no Keep section
+checklist	F1	unlisted	-	챔피언 체력 = 목숨, 챔피언은 공격력 없음, 스킬 카드 5장이 덱에 섞임 (덱 45장 = 동료 ≤20 + 스크롤 + 스킬 5)	
+checklist	F2	unlisted	-	의지 1에서 시작해 턴마다 +1 (최대 10), 시작 손패 4/5장, 손패 10장, 필드 6칸, 덱이 비면 피해	
+checklist	F3	unlisted	-	동료 성격 7종 (급함·차분함·낯가림·도전·꼼꼼함·친근함·평범함) 모두 동작	
+checklist	F4	unlisted	-	챔피언 공격 규칙: 적 필드에 동료가 없을 때만, 기다렸거나 성격이 허락할 때만	
+checklist	F5	unlisted	-	키워드 8종 (광폭·가속·불굴·향기·동기화·융합·신사·악당) 표시와 동작	
+checklist	F6	unlisted	-	필드 융합 (조합표), 혼향 (5턴부터 2번, 덱의 스킬 하나를 골라 강화해 패에)	
+checklist	F7	unlisted	-	아서의 조합 고르기: 기본 · α 융합 · β 동기화 · γ 어그로 · 일반(급함) — 체력·패시브·스킬·덱이 바뀜	
+checklist	F8	unlisted	-	적 터퀸 경: 기사 덱, 간단한 AI	
+checklist	F9	unlisted	-	승리·패배 화면, 다시 하기	
+checklist	L1	unlisted	-	Look: 어두운 산업 도시 톤 (검정·녹슨 갈색·연기 회색, 가스등 주황 포인트). 모든 동료·챔피언은 코드로 그린 픽셀 실루엣, 카드는 어두운 패널.	
+checklist	L2	unlisted	-	View: 2D 고정 화면, 위가 적, 아래가 나.	
+checklist	M1	unlisted	-	타이틀에서 조합을 고르고 시작하면 손패 4장, 의지 1.	
+checklist	M2	unlisted	-	1비용 동료를 내고 턴을 넘기면 적이 기사를 깐다.	
+checklist	M3	unlisted	-	다음 턴 동료가 적 동료를 치며 "필드를 비워야 챔피언을 친다"를 배운다.	
+checklist	C1	unlisted	-	터퀸 경은 체력 25, 낯가림 벽과 급함 검사를 섞은 덱.	
+checklist	C2	unlisted	-	아서(18~24)보다 체력이 많다.	
+browser	HeadlessChrome/158.0.0.0
+scene	play	0	title
+scene	play	1	play
+digits	log	15px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	bold 16px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	bold 15px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	11px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	13px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	bold 18px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	bold 17px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	bold 22px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+digits	log	bold 20px "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif	tabular	0
+measure	step-time	play	0.011	2.400	970
+lane	play	stop	16.2	335
+uncaught	play	0
+text	play	canvas	545,19,601,36	25.5	12.36	inside	터퀸 경
+text	play	canvas	620,23,684,34	16.5	5.96	inside	기사 · 명령서
+text	play	canvas	745,19,800,34	25.5	7.83	inside	25 / 25
+text	play	canvas	692,66,800,77	16.5	5.96	inside	손패 5 · 덱 38 · 혼향 2
+text	play	canvas	548,91,570,102	16.5	5.25	inside	광폭
+text	play	canvas	581,91,603,102	16.5	3.42	inside	가속
+text	play	canvas	614,91,636,102	16.5	5.25	inside	불굴
+text	play	canvas	647,91,668,102	16.5	5.25	inside	향기
+text	play	canvas	680,91,713,102	16.5	5.25	inside	동기화
+text	play	canvas	544,114,730,125	16.5	4.33	inside	적 동료가 없을 때만 동료로 칠 수 있음
+text	play	canvas	25,579,54,595	24.0	12.36	inside	아서
+text	play	canvas	194,582,216,593	16.5	9.08	inside	기본
+text	play	canvas	167,600,216,613	24.0	7.83	inside	22 / 22
+text	play	canvas	24,602,45,613	16.5	5.96	inside	체력
+text	play	canvas	176,643,216,654	16.5	6.16	inside	의지 2/3
+text	play	canvas	28,665,50,676	16.5	5.25	inside	광폭
+text	play	canvas	61,665,83,676	16.5	3.42	inside	가속
+text	play	canvas	94,665,116,676	16.5	5.25	inside	불굴
+text	play	canvas	28,685,49,696	16.5	3.42	inside	향기
+text	play	canvas	61,685,94,696	16.5	5.25	inside	동기화
+text	play	canvas	191,684,216,695	16.5	5.96	inside	덱 39
+text	play	canvas	480,158,569,169	18.0	12.36	inside	성문 수비병 로렌
+text	play	canvas	472,253,503,264	16.5	3.50	inside	낯가림
+text	play	canvas	477,272,485,284	24.0	14.54	inside	1
+text	play	canvas	564,272,573,284	24.0	4.65	inside	2
+text	play	canvas	250,540,258,551	22.5	13.50	inside	2
+text	play	canvas	271,540,320,551	18.0	12.21	inside	단속 명령
+text	play	canvas	267,618,324,629	16.5	5.88	inside	챔피언 스킬
+text	play	canvas	246,634,345,645	16.5	9.37	inside	내 동료 하나 이번 턴
+text	play	canvas	268,648,324,659	16.5	9.37	inside	+2/+0, 급함
+text	play	canvas	368,540,376,551	22.5	13.50	inside	2
+text	play	canvas	388,540,451,551	18.0	12.17	inside	모험의 지도
+text	play	canvas	398,618,431,629	16.5	5.87	inside	스크롤
+text	play	canvas	369,634,460,645	16.5	9.34	inside	덱에서 용사 동료 1
+text	play	canvas	390,648,437,659	16.5	9.34	inside	장을 패에
+text	play	canvas	486,540,494,551	22.5	13.50	inside	1
+text	play	canvas	506,540,584,551	18.0	12.36	inside	꼬마 용사 토비
+text	play	canvas	521,618,543,629	16.5	5.96	inside	용사
+text	play	canvas	485,661,518,672	16.5	3.26	inside	평범함
+text	play	canvas	491,683,499,695	24.0	14.54	inside	1
+text	play	canvas	564,683,573,695	24.0	14.54	inside	2
+text	play	canvas	1133,26,1197,46	28.5	10.61	inside	턴 종료
+text	play	canvas	1149,50,1180,61	16.5	5.11	inside	Space
+text	play	canvas	1123,95,1206,109	19.5	4.74	inside	자동 공격 (A)
+text	play	canvas	1087,136,1136,150	19.5	4.74	inside	융합 (F)
+text	play	canvas	1096,156,1127,167	16.5	3.96	inside	의지 1
+text	play	canvas	1192,136,1243,150	19.5	4.74	inside	혼향 (H)
+text	play	canvas	1198,156,1237,167	16.5	3.96	inside	5턴부터
+text	play	canvas	1070,190,1106,201	18.0	9.08	inside	패시브
+text	play	canvas	1070,207,1248,218	16.5	9.49	inside	잔향 나눔: 융합하면 융합 동료 +1/+1
+text	play	canvas	1071,223,1186,234	16.5	5.96	inside	덱 규칙: 동료 최대 20장
+text	play	canvas	1070,239,1180,251	16.5	5.79	inside	제거된 동료 2장 (악당)
+text	play	canvas	1071,269,1252,281	16.5	5.33	inside	결투 시작 — 아서(기본) 선공, 터퀸 경
+text	play	canvas	1070,285,1092,296	16.5	5.33	inside	후공
+text	play	canvas	1071,301,1155,312	16.5	5.33	inside	아서: 신문팔이 핍
+text	play	canvas	1071,317,1184,328	16.5	5.33	inside	터퀸 경: 견습 검사 루카
+text	play	canvas	1070,333,1233,345	16.5	5.33	inside	견습 검사 루카 → 신문팔이 핍 (2)
+text	play	canvas	1070,349,1205,361	16.5	5.33	inside	신문팔이 핍 쓰러짐 (제거 1)
+text	play	canvas	1070,365,1219,377	16.5	5.33	inside	견습 검사 루카 쓰러짐 (제거 2)
+text	play	canvas	1071,381,1158,392	16.5	5.33	inside	아서: 붕대 → 아서
+text	play	canvas	1071,397,1194,408	16.5	5.33	inside	터퀸 경: 성문 수비병 로렌
+text	play	canvas	1071,413,1219,424	16.5	5.33	inside	아서: 불씨 → 성문 수비병 로렌
+text	play	canvas	392,460,658,472	18.0	6.75	inside	카드를 내거나 초록 테두리 동료로 공격하세요
+screen	play	drawn
+shot	play	prototypes/duel/evidence/play.png
+responds	changed	64

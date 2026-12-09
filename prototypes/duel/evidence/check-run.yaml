@@ -1,0 +1,116 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-09 12:10:57"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: F1
+    result: pass
+    evidence: "game.js:121"
+    item: "챔피언 체력 = 목숨, 챔피언은 공격력 없음, 스킬 카드 5장이 덱에 섞임 (덱 45장 = 동료 ≤20 + 스크롤 + 스킬 5)"
+  - id: F2
+    result: pass
+    evidence: "game.js:285"
+    item: "의지 1에서 시작해 턴마다 +1 (최대 10), 시작 손패 4/5장, 손패 10장, 필드 6칸, 덱이 비면 피해"
+  - id: F3
+    result: not_run
+    mark: not assessed
+    why: "canAttack/attackTargets/shy/perTurn and 꼼꼼함 in endTurn code all 7; only 급함·낯가림·평범함 seen on screen, the rest not seen in a run"
+    evidence: "game.js:168"
+    item: "동료 성격 7종 (급함·차분함·낯가림·도전·꼼꼼함·친근함·평범함) 모두 동작"
+  - id: F4
+    result: pass
+    evidence: "game.js:181"
+    item: "챔피언 공격 규칙: 적 필드에 동료가 없을 때만, 기다렸거나 성격이 허락할 때만"
+  - id: F5
+    result: not_run
+    mark: not assessed
+    why: "chips for all 8 drawn and lit by kwOn (가속·향기 lit in play.png); 동기화·융합·신사·악당 effects not seen in a run"
+    evidence: "game.js:636"
+    item: "키워드 8종 (광폭·가속·불굴·향기·동기화·융합·신사·악당) 표시와 동작"
+  - id: F6
+    result: not_run
+    mark: not assessed
+    why: "doFuse and doHH with chooser modals exist; buttons visible (play.png) but neither was triggered in a run"
+    evidence: "game.js:356"
+    item: "필드 융합 (조합표), 혼향 (5턴부터 2번, 덱의 스킬 하나를 골라 강화해 패에)"
+  - id: F7
+    result: pass
+    evidence: "cards.js:175"
+    item: "아서의 조합 고르기: 기본 · α 융합 · β 동기화 · γ 어그로 · 일반(급함) — 체력·패시브·스킬·덱이 바뀜"
+  - id: F8
+    result: pass
+    evidence: "game.js:443"
+    item: "적 터퀸 경: 기사 덱, 간단한 AI"
+  - id: F9
+    result: not_run
+    mark: not assessed
+    why: "checkEnd sends to over/results scenes with restart to title; no run reached the end"
+    evidence: "game.js:280"
+    item: "승리·패배 화면, 다시 하기"
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: 어두운 산업 도시 톤 (검정·녹슨 갈색·연기 회색, 가스등 주황 포인트). 모든 동료·챔피언은 코드로 그린 픽셀 실루엣, 카드는 어두운 패널."
+  - id: L2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 2D 고정 화면, 위가 적, 아래가 나."
+  - id: M1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "타이틀에서 조합을 고르고 시작하면 손패 4장, 의지 1."
+  - id: M2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "1비용 동료를 내고 턴을 넘기면 적이 기사를 깐다."
+  - id: M3
+    result: not_run
+    mark: not assessed
+    why: "the rule is enforced and hinted; whether a player learns it is for the person's play"
+    evidence: "game.js:181"
+    item: "다음 턴 동료가 적 동료를 치며 \"필드를 비워야 챔피언을 친다\"를 배운다."
+  - id: C1
+    result: pass
+    evidence: "config.js:7"
+    item: "터퀸 경은 체력 25, 낯가림 벽과 급함 검사를 섞은 덱."
+  - id: C2
+    result: pass
+    evidence: "cards.js:175"
+    item: "아서(18~24)보다 체력이 많다."
+measures:
+  - id: step-time
+    value: 2.400
+    unit: ms
+    by: browser
+    detail: "mean 0.011 ms, slowest 2.400 ms, 970 steps"
+not_assessed:
+  - what: "keep"
+    why: "the brief has no Keep section"
