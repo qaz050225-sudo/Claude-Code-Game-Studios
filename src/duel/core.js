@@ -1560,4 +1560,6 @@ export const duel = {
   /** Closes any open overlay; true when one was open (the back button uses it). */
   closeOverlay() { const open = !!(ui.modal || ui.info || ui.big || ui.tip || ui.sel); ui.modal = null; ui.info = null; ui.big = null; ui.tip = null; ui.sel = null; return open; },
 };
+/** A card's plain face (base numbers) as a 1:1 canvas of (w+2)×(h+2) px; the deck and card screens use it. */
+export function cardFace(id, w = HW, h = HH) { const d = DEFS[id]; return paintFace(id, false, d.cost, d.cost, d.atk, d.hp, d.atk, d.hp, w, h); }
 export { PERSONALITY, KEYWORDS };

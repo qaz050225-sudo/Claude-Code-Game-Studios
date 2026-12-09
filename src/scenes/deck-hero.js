@@ -13,6 +13,18 @@ import { getItem, canWear, gradeLabel } from '../data/items.js';
 import { ownedCharacters, growthOf, xpToNext, fighterProfile, equipped, equipItem, holderOf, GROWTH } from '../data/progression.js';
 import { drawGearIcon } from '../ui/gear-icons.js';
 import { drawIconRow, drawPixelIcon } from '../ui/icons.js';
+import { CHAMPS } from '../duel/champions.js';
+import { DEFS } from '../duel/cards.js';
+import { comboOf, comboSlots, comboClash, kitOf } from '../duel/loadout.js';
+
+const duelOn = (save) => !(save.settings && save.settings.battleMode === 'classic');
+const champOf = (id) => (CHAMPS[id] ? id : 'protagonist');
+/** The duel combos an item is part of for a champion, as short names ('α', '일반'). */
+function combosOfItem(champId, it) {
+  const need = comboSlots(champId), ch = CHAMPS[champId];
+  return Object.entries(need).filter(([, list]) => list.some(({ slot, item }) => slot === it.slot && (item ? item === it.id : it.id.startsWith('g_'))))
+    .map(([k]) => ch.combos[k].name.split(' ')[0]);
+}
 
 const X = 24;
 const TOP = 52;
@@ -93,8 +105,12 @@ export function heroTab(game) {
         const holder = holderOf(game.save, it.id);
         const btn = new Button({ x: px + 12, y: py + 48 + i * 34, w: pw - 24, h: 30, size: 10, kind: 'row', align: 'left', padLeft: 30, selected: it.id === cur,
           label: `${it.name}${holder && holder !== this.heroSel ? ` · ${getCharacter(holder).name} 착용 중` : ''}`,
-          sub: `${gradeLabel(it)} · ${statLine(it.stats)}`,
-          onClick: () => { equipItem(game.save, this.heroSel, slot, it.id); game.persist(); this.picker = null; this.build(); } });
+          sub: duelOn(game.save) ? `${gradeLabel(it)}${combosOfItem(champOf(this.heroSel), it).map((n) => ` · ${n} 조합`).join('')}` : `${gradeLabel(it)} · ${statLine(it.stats)}`,
+          onClick: () => {
+            const clash = duelOn(game.save) && CHAMPS[this.heroSel] && comboClash(this.heroSel, equipped(game.save, this.heroSel), slot, it.id);
+            if (clash) { this.director.notify(`${clash}이 켜져 있어요. 조합은 하나만 켤 수 있어요`); return; }
+            equipItem(game.save, this.heroSel, slot, it.id); game.persist(); this.picker = null; this.build();
+          } });
         btn.item = it; btn.slot = slot;
         b.push(btn);
       });
@@ -147,30 +163,57 @@ export function heroTab(game) {
       ctx.fillStyle = '#1a171d'; ctx.fillRect(sx + 40, TOP + 61, bw, 4);
       ctx.fillStyle = PAL.amber; ctx.fillRect(sx + 40, TOP + 61, atMax ? bw : Math.round(bw * (g.xp / xpToNext(g.level))), 4);
       text(ctx, atMax ? '최대 레벨' : `${g.xp} / ${xpToNext(g.level)}`, sx + 40, TOP + 70, { size: 10, color: PAL.inkFaint });
-      ['hp', 'atk', 'def', 'sanityRes', 'soul'].forEach((k, i) => {
-        const y = TOP + 90 + i * 15;
-        text(ctx, STATS[k].replace('(%)', ''), sx, y, { size: 10, color: PAL.inkFaint });
-        text(ctx, fmt(k, pr.stats[k] || 0), sx + sw, y, { size: 10, align: 'right', color: PAL.ink });
-      });
-      // the set: two combinations, each lit when its five slots are filled with set pieces
-      let y = TOP + 170;
-      const set = SETS.find((s) => s.owner === c.id);
-      if (set) {
-        text(ctx, W < 640 ? `${set.name} ${pr.set.count}/8` : `${set.name} ${pr.set.count}/8 · 3조각 ${set.bonus3.text}`, mx, y, { size: 10, color: pr.set.count >= 3 ? PAL.amber : PAL.inkDim });
-        y += 15;
-        for (const k of ['A', 'B']) {
-          const on = pr.set.combos.includes(k);
-          const combo = set.combos[k];
-          const slotNames = COMBOS[k].slots.map((sl) => SLOTS.find((x) => x.id === sl).name).join('·');
-          const head = W < 640 ? combo.name : `${combo.name} (${slotNames})`;
-          drawPixelIcon(ctx, on ? 'dot' : 'dotEmpty', mx, y + 3, on ? PAL.amberHi : PAL.inkDim);
-          text(ctx, head, mx + 8, y, { size: 10, color: on ? PAL.amberHi : PAL.inkDim }); y += 13;
-          const skills = Object.values(combo.skills).map((s) => s.name).join(', ');
-          for (const ln of wrap(ctx, W < 640 ? combo.text : `${combo.text} 스킬: ${skills}`, mw - 12, 10).slice(0, 2)) { if (y > H - 56) break; text(ctx, ln, mx + 10, y, { size: 10, color: on ? PAL.ink : PAL.inkFaint }); y += leading(10, 13); }
-          y += 2;
+      if (duelOn(game.save)) { this.drawDuelKit(ctx, c, mx, mw, sx, sw); } else {
+        ['hp', 'atk', 'def', 'sanityRes', 'soul'].forEach((k, i) => {
+          const y = TOP + 90 + i * 15;
+          text(ctx, STATS[k].replace('(%)', ''), sx, y, { size: 10, color: PAL.inkFaint });
+          text(ctx, fmt(k, pr.stats[k] || 0), sx + sw, y, { size: 10, align: 'right', color: PAL.ink });
+        });
+        // the set: two combinations, each lit when its five slots are filled with set pieces
+        let y = TOP + 170;
+        const set = SETS.find((s) => s.owner === c.id);
+        if (set) {
+          text(ctx, W < 640 ? `${set.name} ${pr.set.count}/8` : `${set.name} ${pr.set.count}/8 · 3조각 ${set.bonus3.text}`, mx, y, { size: 10, color: pr.set.count >= 3 ? PAL.amber : PAL.inkDim });
+          y += 15;
+          for (const k of ['A', 'B']) {
+            const on = pr.set.combos.includes(k);
+            const combo = set.combos[k];
+            const slotNames = COMBOS[k].slots.map((sl) => SLOTS.find((x) => x.id === sl).name).join('·');
+            const head = W < 640 ? combo.name : `${combo.name} (${slotNames})`;
+            drawPixelIcon(ctx, on ? 'dot' : 'dotEmpty', mx, y + 3, on ? PAL.amberHi : PAL.inkDim);
+            text(ctx, head, mx + 8, y, { size: 10, color: on ? PAL.amberHi : PAL.inkDim }); y += 13;
+            const skills = Object.values(combo.skills).map((s) => s.name).join(', ');
+            for (const ln of wrap(ctx, W < 640 ? combo.text : `${combo.text} 스킬: ${skills}`, mw - 12, 10).slice(0, 2)) { if (y > H - 56) break; text(ctx, ln, mx + 10, y, { size: 10, color: on ? PAL.ink : PAL.inkFaint }); y += leading(10, 13); }
+            y += 2;
+          }
         }
       }
       text(ctx, `장비 ${game.save.items.length}개 보유`, x0, TOP + 4, { size: 10, color: PAL.inkFaint });
+    },
+    /** The duel side of the middle column: the kit the gear turns on and the four combos. */
+    drawDuelKit(ctx, c, mx, mw, sx, sw) {
+      const champ = champOf(c.id);
+      const ch = CHAMPS[champ];
+      const on = comboOf(champ, equipped(game.save, c.id));
+      const kit = kitOf(champ, on);
+      const line = (label, v, y) => { text(ctx, label, sx, y, { size: 10, color: PAL.inkFaint }); text(ctx, v, sx + sw, y, { size: 10, align: 'right', color: PAL.ink }); };
+      line('결투 체력', String(kit.hp), TOP + 90);
+      line('조합', on ? ch.combos[on].name : '없음', TOP + 105);
+      let y = TOP + 124;
+      const para = (s, color, n) => { for (const ln of wrap(ctx, s, mw, 10).slice(0, n)) { text(ctx, ln, mx, y, { size: 10, color }); y += leading(10, 13); } };
+      para(kit.passive, PAL.ink, 2);
+      para(`스킬 ${kit.skills.map((id) => DEFS[id].name).join(', ')}`, PAL.inkDim, 2);
+      y += 4;
+      for (const k of ['g', 'a', 'b', 'n']) {
+        if (y > H - 60) break;
+        const cb = ch.combos[k];
+        const lit = on === k;
+        drawPixelIcon(ctx, lit ? 'dot' : 'dotEmpty', mx, y + 3, lit ? PAL.amberHi : PAL.inkDim);
+        const slots = comboSlots(champ)[k].map(({ slot }) => SLOTS.find((x) => x.id === slot).name).join('·');
+        const head = W < 640 ? `${cb.name} · ${cb.sub}` : `${cb.name} · ${cb.sub} (${k === 'g' ? '세트 5조각' : slots})`;
+        text(ctx, head, mx + 8, y, { size: 10, color: lit ? PAL.amberHi : PAL.inkDim });
+        y += 13;
+      }
     },
     drawOver(ctx) {
       if (this.tab !== 'hero') return;

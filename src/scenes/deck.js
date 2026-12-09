@@ -13,6 +13,9 @@ import { describeEffects } from '../data/describe.js';
 import { CARD_W, CARD_H, KIND_COLOR, CardTile } from '../ui/card-face.js';
 import { ensureGrowth } from '../data/progression.js';
 import { heroTab } from './deck-hero.js';
+import { duelTab } from './deck-duel.js';
+
+const duelOn = (save) => !(save.settings && save.settings.battleMode === 'classic');
 
 const X = 24;
 const LIST_W = 156;
@@ -47,8 +50,10 @@ export function deckScene(game) {
     tab: 'scroll',
     enter(p = {}) {
       ensureGrowth(game.save);
-      this.tab = p.tab || 'scroll';
       this.heroSel = game.save.fighter;
+      this.tab = p.tab || (duelOn(game.save) ? 'duel' : 'scroll');
+      if (this.tab === 'scroll' && duelOn(game.save)) this.tab = 'duel';
+      this.dDeck = undefined;
       this.picker = null;
       this.deck = activeDeck(game.save);
       this.saved = this.deck.slice();
@@ -110,10 +115,15 @@ export function deckScene(game) {
       this.build();
     },
     leave() {
-      if (this.dirty()) this.director.notify('저장하지 않은 변경은 버렸어요');
+      if (this.tab === 'duel' ? this.dDirty() : this.dirty()) this.director.notify('저장하지 않은 변경은 버렸어요');
       this.director.go('lobby');
     },
     turn(d) {
+      if (this.tab === 'duel') {
+        const nd = Math.max(0, Math.min(this.dPages - 1, this.dPage + d));
+        if (nd !== this.dPage) { this.dPage = nd; this.build(); }
+        return;
+      }
       const next = Math.max(0, Math.min(this.pages - 1, this.page + d));
       if (next !== this.page) { this.page = next; this.build(); }
     },
@@ -149,14 +159,16 @@ export function deckScene(game) {
         text(ctx, this.check.reason, left, y, { size: 10, color: PAL.amber });
       }
     },
-    build() { if (this.tab === 'hero') this.buildHero(); else this.buildScroll(); },
-    draw(ctx, t) { if (this.tab === 'hero') this.drawHero(ctx, t); else this.drawScroll(ctx, t); },
+    build() { if (this.tab === 'hero') this.buildHero(); else if (this.tab === 'duel') this.buildDuel(); else this.buildScroll(); },
+    draw(ctx, t) { if (this.tab === 'hero') this.drawHero(ctx, t); else if (this.tab === 'duel') this.drawDuel(ctx, t); else this.drawScroll(ctx, t); },
     tabButtons() {
       const tab = (id, label, x, w) => new Button({ x, y: 16, w, h: 24, label, kind: 'text', align: 'left', selected: this.tab === id,
         onClick: () => { if (this.tab !== id) { this.tab = id; this.picker = null; this.build(); } } });
-      return [tab('scroll', '스크롤', X + 40, 56), tab('hero', '캐릭터 · 장비', X + 100, 100)];
+      const first = duelOn(game.save) ? tab('duel', '결투 덱', X + 40, 64) : tab('scroll', '스크롤', X + 40, 56);
+      return [first, tab('hero', '캐릭터 · 장비', X + (duelOn(game.save) ? 108 : 100), 100)];
     },
     ...heroTab(game),
+    ...duelTab(game),
     key(e) {
       if (e.key === 'Escape' && this.picker) { this.picker = null; this.build(); return; }
       if (e.key === 'Escape') this.leave();
