@@ -409,6 +409,7 @@ function attack(a, t) {
   if (t.champ) { hitChamp(t.side, da); if (s.P.champHit) s.P.champHit(a, s); if (D(a).onChamp) D(a).onChamp(a, s); }
   else {
     hitAlly(t, da);
+    if (t.side.P.guarded && a.hp > 0) t.side.P.guarded(a, t, t.side); // 가웨인: a wall answers the ally that struck it
     if (t.hp > 0 && a.venom) { a.venom = false; t.hp = 0; float(t, '독', C.violet); }
     if (t.hp > 0 && D(a).onHitAlly) D(a).onHitAlly(a, t);
     if (t.hp <= 0 && D(a).onKill) D(a).onKill(a);
@@ -515,12 +516,18 @@ function aiAttackOne(s) {
 function aiStep(s = state.foe) {
   if (canHH(s)) { const opt = hhOptions(s); doHH(s, opt[0]); return true; }
   if (canFuse(s)) { doFuse(s, fusePairs(s)[0]); return true; }
-  const hand = s.hand.slice().sort((p, q) => costOf(s, q) - costOf(s, p));
-  for (const c of hand) {
+  // the costliest useful card first, but an ally comes first while my side of the board is not ahead
+  // (playing only the dearest card left the field empty behind a hand of scrolls)
+  const behind = s.field.length <= s.other.field.length;
+  let best = null, bs = -Infinity;
+  for (const c of s.hand) {
     if (!canPlay(s, c)) continue;
     const r = aiTarget(s, c);
-    if (r.ok && (!tgtOf(c) || r.t)) { doPlay(s, c, r.t); return true; }
+    if (!r.ok || (tgtOf(c) && !r.t)) continue;
+    const sc = costOf(s, c) + (DEFS[c.id].kind === 'ally' ? (behind ? 3 : 0.5) : 0);
+    if (sc > bs) { bs = sc; best = { c, t: r.t }; }
   }
+  if (best) { doPlay(s, best.c, best.t); return true; }
   for (const a of s.field) if (!attackTargets(a).length) a.aiSkip = true;
   return aiAttackOne(s);
 }

@@ -108,7 +108,7 @@ export function deckProblems(champId, combo, ids) {
 
 /** A playable 40-card deck built from the pool, leaning to what the combo wants. */
 export function defaultDeck(champId, combo) {
-  const k = kitOf(champId, combo), focus = (k.combo && k.combo.focus) || (() => 0);
+  const k = kitOf(champId, combo), focus = (k.combo ? k.combo.focus : k.champ.focus) || (() => 0);
   const score = (d) => focus(d) + (d.kws && d.kws.length ? 0.5 : 0) - Math.abs(d.cost - 3) * 0.15 + (d.cost <= 3 ? 0.3 : 0);
   const pool = cardPool(champId).map((id) => DEFS[id]).filter((d) => focus(d) > -50).sort((p, q) => score(q) - score(p) || p.cost - q.cost || (p.id < q.id ? -1 : 1));
   const out = [], cap = alliesCap(k.combo), lim = k.combo && k.combo.cap;

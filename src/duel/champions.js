@@ -20,6 +20,9 @@ function toggle(a, key, on, at, hp) {
   if (on && !a[key]) { a[key] = true; a.atk += at; a.hp += hp; a.max += hp; }
   else if (!on && a[key]) { a[key] = false; a.atk -= at; a.max -= hp; a.hp = Math.min(a.hp, a.max); }
 }
+/** 가웨인: when an enemy ally strikes one of my 낯가림 allies, that ally takes n back. */
+const thorns = (n) => ({ guarded: (a, t) => { if (t.per === '낯가림') { E.hitAlly(a, n); } } });
+const tribeHp = (tribe) => ({ summoned: (a) => { if (a.tribe === tribe) { a.hp += 1; a.max += 1; } }, handHp: (d) => (d.tribe === tribe ? 1 : 0) });
 const perHp = (per) => ({ summoned: (a) => { if (a.per === per) { a.hp += 1; a.max += 1; } }, handHp: (d) => (d.per === per ? 1 : 0) });
 const firstHit = (f) => ({ strike: (a, t, s) => (a.used === 0 && f(a, t, s) ? 1 : 0) });
 const lastSkill = (s, not) => (s.skillsUsed || []).filter((id) => id !== not && DEFS[id] && DEFS[id].kind === 'skill').pop();
@@ -44,20 +47,20 @@ const ARTHUR = {
   hp: 22, passive: '잔향 나눔: 내가 융합하면 융합 동료 +1/+1', P: { fused: (r) => E.buff(r, 1, 1) },
   skills: ['s_strike', 's_order', 's_tag', 's_patrol', 's_oath'],
   combos: {
-    a: { name: 'α 단속복', sub: '융합 덱', hp: 24, passive: '융합에 의지가 들지 않고, 융합하면 카드 1장',
-      P: { freeFuse: true, fused: (r, s) => E.draw(s, 1), cost: (d, v) => (isAlly(d) && d.fuse ? Math.max(1, v - 1) : v) },
-      swap: { s_patrol: 's_signal', s_oath: 's_temper' }, rule: '융합 소재 동료 비용 -1 (최소 1)', focus: (d) => (d.fuse ? 3 : 0) },
+    a: { name: 'α 단속복', sub: '융합 덱', hp: 22, passive: '융합에 의지가 들지 않는다',
+      P: { freeFuse: true, cost: (d, v) => (isAlly(d) && d.fuse ? Math.max(1, v - 1) : v) },
+      swap: { s_patrol: 's_signal', s_oath: 's_temper' }, rule: '융합 소재 동료 비용 -1 (최소 1), 동료 최대 17장', alliesMax: 17, focus: (d) => (d.fuse ? 3 : 0) },
     b: { name: 'β 순찰 무장', sub: '동기화 덱', hp: 20, passive: '동기화 동안 내 기계 동료 공격력 +1',
       P: { atk: (a, s) => (E.isMech(a) && E.sync(s) ? 1 : 0) },
       swap: { s_order: 's_cog', s_tag: 's_salvage' }, rule: '기계 동료 12장 이상, 용사 없음',
       check: both(atLeast(12, '기계', (d) => d.tribe === '기계'), (ids) => (count(ids, (d) => d.tribe === '용사') ? '용사 동료를 넣을 수 없음' : null)),
       focus: (d) => (d.tribe === '기계' ? 3 : d.tribe === '용사' ? -99 : 0) },
-    g: { name: 'γ 황혼의 단속관', sub: '어그로 덱', hp: 18, passive: '가속 동안 내 동료가 모두 급함',
-      P: { haste: (a, s) => E.accel(s) },
-      swap: { s_oath: 's_charge', s_patrol: 's_chase' }, rule: '동료 최대 25장, 비용 5 이상 동료 금지', alliesMax: 25,
-      check: (ids) => (count(ids, (d) => isAlly(d) && d.cost >= 5) ? '비용 5 이상 동료 금지' : null), focus: (d) => (d.cost <= 2 ? 2 : d.cost >= 5 ? -99 : 0) },
-    n: { name: '일반 조합', sub: '급함 입문 덱', hp: 22, passive: '급함 동료 체력 +1', P: perHp('급함'),
-      swap: { s_oath: 's_aid' }, rule: '급함 동료 6장 이상', check: perAtLeast('급함', 6), focus: (d) => (d.per === '급함' ? 2 : 0) },
+    g: { name: 'γ 황혼의 단속관', sub: '어그로 덱', hp: 21, passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 내 동료가 모두 급함',
+      P: { accelWill: 6, haste: (a, s) => E.accel(s) },
+      swap: { s_oath: 's_charge', s_patrol: 's_chase' }, rule: '동료 최대 22장, 비용 6 이상 동료 금지', alliesMax: 22,
+      check: (ids) => (count(ids, (d) => isAlly(d) && d.cost >= 6) ? '비용 6 이상 동료 금지' : null), focus: (d) => (d.cost <= 2 ? 2 : d.cost >= 6 ? -99 : 0) },
+    n: { name: '일반 조합', sub: '급함 입문 덱', hp: 19, passive: '급함 동료 체력 +1', P: perHp('급함'),
+      swap: { s_oath: 's_aid' }, rule: '급함 동료 6장 이상, 동료 최대 15장', alliesMax: 15, check: perAtLeast('급함', 6), focus: (d) => (d.per === '급함' ? 2 : 0) },
   },
 };
 
@@ -92,15 +95,15 @@ const MERLIN = {
   P: { played: (s, d) => { if (d.kind !== 'scroll') return; const a = mine(s, (o) => o.tribe === '마법사')[0]; if (a) { a.tmpAtk += 1; E.float(a, '+1공', '#e3c26b'); } } },
   skills: ['m_star', 'm_veil', 'm_pact', 'm_scene', 'm_night'],
   combos: {
-    a: { name: 'α 무대 의상', sub: '불굴 덱', hp: 23, passive: '불굴이면 챔피언 스킬 비용 -2',
+    a: { name: 'α 무대 의상', sub: '불굴 덱', hp: 20, passive: '불굴이면 챔피언 스킬 비용 -2',
       P: { cost: (d, v, s) => (d.kind === 'skill' && E.unyield(s) ? v - 2 : v) }, swap: { m_veil: 'm_long', m_pact: 'm_encore' },
-      rule: '비용 7 이상 카드는 같은 카드 4장까지', copies: (d) => (d.cost >= 7 ? 4 : 0), focus: (d) => (has(d, '불굴') ? 3 : d.cost >= 7 ? 1 : 0) },
+      rule: '비용 7 이상 카드는 같은 카드 4장까지, 동료 최대 17장', alliesMax: 17, copies: (d) => (d.cost >= 7 ? 4 : 0), focus: (d) => (has(d, '불굴') ? 3 : d.cost >= 7 ? 1 : 0) },
     b: { name: 'β 지휘봉', sub: '스크롤 덱', hp: 20, passive: '한 턴의 2번째 스크롤부터 비용 -1',
       P: { cost: (d, v, s) => (d.kind === 'scroll' && (s.scrollsTurn || 0) >= 1 ? v - 1 : v) }, swap: { m_scene: 'm_conduct', m_night: 'm_starchain' },
       rule: '동료 최대 10장', alliesMax: 10, focus: (d) => (d.kind === 'scroll' ? 2 : 0) },
-    g: { name: 'γ 별사슬', sub: '신사 덱', hp: 21, passive: '내 필드 동료가 하나뿐이면 그 동료 +2/+2',
-      P: { check: (s) => mine(s).forEach((o) => toggle(o, 'mgOn', s.field.length === 1, 2, 2)), cost: (d, v) => (isAlly(d) && has(d, '신사') ? v - 1 : v) },
-      swap: { m_veil: 'm_solo', m_pact: 'm_cast' }, rule: '신사 동료 비용 -1', focus: (d) => (has(d, '신사') ? 4 : 0) },
+    g: { name: 'γ 별사슬', sub: '신사 덱', hp: 18, passive: '내 필드 동료가 하나뿐이면 그 동료 +2/+1',
+      P: { check: (s) => mine(s).forEach((o) => toggle(o, 'mgOn', s.field.length === 1, 2, 1)), cost: (d, v) => (isAlly(d) && has(d, '신사') ? v - 1 : v) },
+      swap: { m_veil: 'm_solo', m_pact: 'm_cast' }, rule: '신사 동료 비용 -1, 동료 최대 17장', alliesMax: 17, focus: (d) => (has(d, '신사') ? 4 : 0) },
     n: { name: '일반 조합', sub: '차분함 입문 덱', hp: 20, passive: '차분함 동료가 적 챔피언을 치면 +1 피해 (턴당 1)',
       P: { strike: (a, t, s) => (t.champ && a.per === '차분함' && !s.flagT.mn ? (s.flagT.mn = 1) : 0) },
       swap: { m_night: 'm_little' }, rule: '차분함 동료 6장 이상', check: perAtLeast('차분함', 6), focus: (d) => (d.per === '차분함' ? 2 : 0) },
@@ -133,20 +136,20 @@ sk('r_build', '압력 축적', 2, '다음 내 턴 의지 +2', null, (c) => { c.s
 sk('r_oil', '기름칠', 2, '내 동료 하나 +1/+1', 'myAlly', (c) => E.buff(c.t, 1, 1), { text: '내 동료 하나 +2/+2', play: (c) => E.buff(c.t, 2, 2) });
 const ROWENA = {
   id: 'rowena', name: '로웨나', cls: '마법사', tribes: ['중립', '마법사'],
-  hp: 20, passive: '현장 기록: 차분함 동료가 적 챔피언을 치면 카드 1장 (턴당 1)',
+  hp: 18, passive: '현장 기록: 차분함 동료가 적 챔피언을 치면 카드 1장 (턴당 1)',
   P: { champHit: (a, s) => { if (a.per === '차분함' && !s.flagT.rw) { s.flagT.rw = 1; E.draw(s, 1); } } },
   skills: ['r_cannon', 'r_press', 'r_ignite', 'r_proto', 'r_over'],
   combos: {
-    a: { name: 'α 작업복', sub: '꼼꼼함 성장 덱', hp: 22, passive: '꼼꼼함 동료는 턴마다 +1/+1', P: { careful: (a) => E.buff(a, 0, 1) },
-      swap: { r_over: 'r_tune', r_ignite: 'r_blue' }, rule: '꼼꼼함 동료 8장 이상', check: perAtLeast('꼼꼼함', 8), focus: (d) => (d.per === '꼼꼼함' ? 3 : 0) },
-    b: { name: 'β 증기 부츠', sub: '가속 덱', hp: 18, passive: '가속 동안 챔피언 스킬 피해 +1', P: { skillPlus: (s) => (E.accel(s) ? 1 : 0) },
+    a: { name: 'α 작업복', sub: '꼼꼼함 성장 덱', hp: 19, passive: '꼼꼼함 동료 체력 +1', P: perHp('꼼꼼함'),
+      swap: { r_over: 'r_tune', r_ignite: 'r_blue' }, rule: '꼼꼼함 동료 8장 이상, 동료 최대 16장', alliesMax: 16, check: perAtLeast('꼼꼼함', 8), focus: (d) => (d.per === '꼼꼼함' ? 3 : 0) },
+    b: { name: 'β 증기 부츠', sub: '가속 덱', hp: 21, passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 챔피언 스킬 피해 +1', P: { accelWill: 6, skillPlus: (s) => (E.accel(s) ? 1 : 0) },
       swap: { r_press: 'r_vent', r_proto: 'r_rapid' }, rule: '비용 4 이상 카드 8장까지', ...capRule(8, '비용 4 이상 카드 8장까지', (d) => d.cost >= 4), focus: (d) => (d.cost <= 2 ? 2 : d.cost >= 4 ? -2 : 0) },
-    g: { name: 'γ 압력계', sub: '불굴 대포 덱', hp: 22, passive: '불굴이면 내 턴 시작에 적 챔피언 2 피해',
-      P: { turnStart: (s) => { if (E.unyield(s)) E.hitChamp(s.other, 2); } },
+    g: { name: 'γ 압력계', sub: '불굴 대포 덱', hp: 19, passive: '불굴이면 내 턴 시작에 적 챔피언 1 피해',
+      P: { turnStart: (s) => { if (E.unyield(s)) E.hitChamp(s.other, 1); } },
       swap: { r_cannon: 'r_bombard', r_press: 'r_build' }, rule: '동료 최대 12장', alliesMax: 12, focus: (d) => (has(d, '불굴') ? 3 : d.kind === 'scroll' ? 1 : 0) },
-    n: { name: '일반 조합', sub: '꼼꼼함 입문 덱', hp: 20, passive: '꼼꼼함 동료가 처음 공격력이 오를 때 체력도 +1',
+    n: { name: '일반 조합', sub: '꼼꼼함 입문 덱', hp: 17, passive: '꼼꼼함 동료가 처음 공격력이 오를 때 체력도 +1',
       P: { careful: (a) => { if (!a.rwFirst) { a.rwFirst = true; E.buff(a, 0, 1); } } },
-      swap: { r_over: 'r_oil' }, rule: '꼼꼼함 동료 6장 이상', check: perAtLeast('꼼꼼함', 6), focus: (d) => (d.per === '꼼꼼함' ? 2 : 0) },
+      swap: { r_over: 'r_oil' }, rule: '꼼꼼함 동료 6장 이상, 동료 최대 17장', alliesMax: 17, check: perAtLeast('꼼꼼함', 6), focus: (d) => (d.per === '꼼꼼함' ? 2 : 0) },
   },
 };
 
@@ -179,7 +182,8 @@ sk('l_arena', '투기장', 5, '모든 동료 2 피해', null, arena(2), { text: 
 sk('l_together', '같이 버틴다', 3, '내 동료 전체 +0/+2', null, (c) => buffAll(c.s, 0, 2), { text: '내 동료 전체 +1/+2', play: (c) => buffAll(c.s, 1, 2) }, { ai: (s) => s.field.length >= 2 });
 const LANCELOT = {
   id: 'lancelot', name: '랜슬롯', cls: '격투가', tribes: ['중립', '격투가'],
-  hp: 25, passive: '기둥: 광폭이 체력 60% 이하에서 켜진다', P: { rageRatio: 0.6 },
+  hp: 25, passive: '기둥: 광폭이 체력 60% 이하에서 켜지고, 격투가 동료 체력 +1', P: { rageRatio: 0.6, ...tribeHp('격투가') },
+  focus: (d) => (d.tribe === '격투가' ? 1 : 0),
   skills: ['l_knuckle', 'l_hold', 'l_train', 'l_stand', 'l_barrage'],
   combos: {
     a: { name: 'α 누빈 갑옷', sub: '광폭 탱크 덱', hp: 30, passive: '광폭 동안 내 동료 +1/+1',
@@ -187,7 +191,7 @@ const LANCELOT = {
       swap: { l_hold: 'l_resolve', l_barrage: 'l_counter' }, rule: '격투가 동료 10장 이상', check: atLeast(10, '격투가', (d) => d.tribe === '격투가'),
       focus: (d) => (d.tribe === '격투가' ? 3 : has(d, '광폭') ? 2 : 0) },
     b: { name: 'β 강철 장화', sub: '도전 어그로 덱', hp: 25, passive: '도전 동료의 첫 공격 +1 피해', P: firstHit((a) => a.per === '도전'),
-      swap: { l_hold: 'l_flurry', l_stand: 'l_rush' }, rule: '동료 최대 25장', alliesMax: 25, focus: (d) => (d.per === '도전' ? 3 : 0) },
+      swap: { l_hold: 'l_flurry', l_stand: 'l_rush' }, rule: '동료 최대 20장', alliesMax: 20, focus: (d) => (d.per === '도전' ? 3 : 0) },
     g: { name: 'γ 쇠고리', sub: '악당 덱', hp: 27, passive: '동료가 제거될 때마다(양쪽) 내 챔피언 체력 +1 (턴당 3)',
       P: { removed: (s) => { if ((s.flagT.lr || 0) < 3) { s.flagT.lr = (s.flagT.lr || 0) + 1; E.healChamp(s, 1); } }, cost: (d, v) => (isAlly(d) && has(d, '악당') ? v - 1 : v) },
       swap: { l_train: 'l_stomp', l_barrage: 'l_arena' }, rule: '악당 동료 비용 -1', focus: (d) => (has(d, '악당') ? 4 : 0) },
@@ -225,20 +229,21 @@ const again = (c) => { c.t.atkTurn = (c.t.per === '도전' ? 2 : 1) + 1; E.float
 sk('ti_again', '다시 한 번', 2, '내 동료 하나 이번 턴 공격 1번 더', 'myAlly', again, { cost: 1, text: '내 동료 하나 이번 턴 공격 1번 더', play: again });
 const TILDA = {
   id: 'tilda', name: '틸다', cls: '격투가', tribes: ['중립', '격투가'],
-  hp: 25, passive: '풀린 사슬: 도전 동료가 2번째로 공격할 때 +1 피해', P: { strike: (a) => (a.per === '도전' && a.used === 1 ? 1 : 0) },
+  hp: 27, passive: '풀린 사슬: 도전 동료가 2번째로 공격할 때 +2 피해', P: { strike: (a) => (a.per === '도전' && a.used === 1 ? 2 : 0) },
+  focus: (d) => (d.per === '도전' ? 2 : 0),
   skills: ['ti_scythe', 'ti_reel', 'ti_coin', 'ti_free', 'ti_escape'],
   combos: {
     a: { name: 'α 탐색자 가죽옷', sub: '친근함 기습 덱', hp: 23, passive: '친근함 동료 공격력 +1', P: { atk: (a) => (a.per === '친근함' ? 1 : 0) },
       swap: { ti_escape: 'ti_hide', ti_reel: 'ti_back' }, rule: '친근함 동료 8장 이상', check: perAtLeast('친근함', 8), focus: (d) => (d.per === '친근함' ? 3 : 0) },
-    b: { name: 'β 감개 신발', sub: '가속 덱', hp: 22, passive: '가속 동안 내 턴 첫 동료 비용 -1',
-      P: { cost: (d, v, s) => (isAlly(d) && E.accel(s) && !(s.alliesTurn || 0) ? v - 1 : v) },
-      swap: { ti_free: 'ti_quick', ti_escape: 'ti_whip' }, rule: '비용 5 이상 동료 금지',
-      check: (ids) => (count(ids, (d) => isAlly(d) && d.cost >= 5) ? '비용 5 이상 동료 금지' : null), focus: (d) => (d.cost <= 2 ? 2 : isAlly(d) && d.cost >= 5 ? -99 : 0) },
-    g: { name: 'γ 끊어진 족쇄', sub: '향기 덱', hp: 26, passive: '향기면 내 동료가 공격할 때 +1 피해', P: { strike: (a, t, s) => (E.scent(s) ? 1 : 0) },
-      swap: { ti_coin: 'ti_endure', ti_escape: 'ti_counter' }, rule: '동료 최대 15장', alliesMax: 15, focus: (d) => (has(d, '향기') ? 3 : d.kind === 'scroll' ? 1 : 0) },
+    b: { name: 'β 감개 신발', sub: '가속 덱', hp: 25, passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 내 턴 첫 동료 비용 -1',
+      P: { accelWill: 6, cost: (d, v, s) => (isAlly(d) && E.accel(s) && !(s.alliesTurn || 0) ? v - 1 : v) },
+      swap: { ti_free: 'ti_quick', ti_escape: 'ti_whip' }, rule: '비용 6 이상 동료 금지',
+      check: (ids) => (count(ids, (d) => isAlly(d) && d.cost >= 6) ? '비용 6 이상 동료 금지' : null), focus: (d) => (d.cost <= 2 ? 2 : isAlly(d) && d.cost >= 6 ? -99 : 0) },
+    g: { name: 'γ 끊어진 족쇄', sub: '향기 덱', hp: 29, passive: '향기면 내 동료가 공격할 때 +1 피해', P: { strike: (a, t, s) => (E.scent(s) ? 1 : 0) },
+      swap: { ti_coin: 'ti_endure', ti_escape: 'ti_counter' }, rule: '동료 최대 20장', alliesMax: 20, focus: (d) => (has(d, '향기') ? 3 : d.kind === 'scroll' ? 1 : 0) },
     // shortcut: "처음 소환된 턴 체력 +1" is kept after that turn
     n: { name: '일반 조합', sub: '도전 입문 덱', hp: 25, passive: '도전 동료가 처음 소환된 턴 체력 +1', P: perHp('도전'),
-      swap: { ti_escape: 'ti_again' }, rule: '도전 동료 6장 이상', check: perAtLeast('도전', 6), focus: (d) => (d.per === '도전' ? 2 : 0) },
+      swap: { ti_escape: 'ti_again' }, rule: '도전 동료 6장 이상, 동료 최대 18장', alliesMax: 18, check: perAtLeast('도전', 6), focus: (d) => (d.per === '도전' ? 2 : 0) },
   },
 };
 
@@ -270,19 +275,20 @@ sk('g_courtesy', '예의', 1, '적 동료 하나 이번 턴 공격 불가', 'ene
 sk('g_shield', '방패 들기', 2, '0/3 방패병(중립·낯가림) 1명', null, (c) => E.summon(c.s, 'shieldman'), { text: '1/4 방패병 1명', play: (c) => E.summon(c.s, 'shieldman2') });
 const GAWAIN = {
   id: 'gawain', name: '가웨인', cls: '기사', tribes: ['중립', '기사', '검사'],
-  hp: 25, passive: '수호: 낯가림 동료 체력 +1', P: perHp('낯가림'),
+  hp: 27, passive: '수호: 낯가림 동료 체력 +1, 낯가림 동료를 친 적 동료는 1 피해', P: { ...perHp('낯가림'), ...thorns(1) },
+  focus: (d) => (d.per === '낯가림' ? 1 : 0),
   skills: ['g_galatine', 'g_sun', 'g_cover', 'g_noon', 'g_robe'],
   combos: {
-    a: { name: 'α 흰 성의', sub: '도발 벽 덱', hp: 30, passive: '낯가림 동료가 받는 피해 -1', P: { armor: (t) => (t.per === '낯가림' ? 1 : 0) },
-      swap: { g_galatine: 'g_reflect', g_noon: 'g_phalanx' }, rule: '낯가림 동료 8장 이상', check: perAtLeast('낯가림', 8), focus: (d) => (d.per === '낯가림' ? 3 : 0) },
-    b: { name: 'β 일륜', sub: '불굴 덱', hp: 25, passive: '불굴이면 내 턴 시작에 0비용 갈라틴 1장을 패에',
+    a: { name: 'α 흰 성의', sub: '도발 벽 덱', hp: 30, passive: '낯가림 동료가 받는 피해 -1, 낯가림 동료를 친 적 동료는 2 피해', P: { armor: (t) => (t.per === '낯가림' ? 1 : 0), ...thorns(2) },
+      swap: { g_galatine: 'g_reflect', g_noon: 'g_phalanx' }, rule: '낯가림 동료 8장 이상, 동료 최대 17장', alliesMax: 17, check: perAtLeast('낯가림', 8), focus: (d) => (d.per === '낯가림' ? 3 : 0) },
+    b: { name: 'β 일륜', sub: '불굴 덱', hp: 22, passive: '불굴이면 내 턴 시작에 0비용 갈라틴 1장을 패에',
       P: { turnStart: (s) => { if (E.unyield(s)) E.addHand(s, 'g_galatine0'); } },
-      swap: { g_cover: 'g_wait', g_robe: 'g_sunblade' }, rule: '비용 1 동료 4장까지', ...capRule(4, '비용 1 동료 4장까지', (d) => isAlly(d) && d.cost === 1), focus: (d) => (has(d, '불굴') ? 3 : isAlly(d) && d.cost === 1 ? -1 : 0) },
-    g: { name: 'γ 성공회 묵주', sub: '신사 덱', hp: 27, passive: '신사 동료가 쓰러지면 내 챔피언 체력 +3',
-      P: { removed: (s, a) => { if (a.side === s && has(DEFS[a.id], '신사')) E.healChamp(s, 3); } },
-      swap: { g_noon: 'g_challenge', g_sun: 'g_courtesy' }, rule: '동료 최대 12장', alliesMax: 12, focus: (d) => (has(d, '신사') ? 4 : 0) },
-    n: { name: '일반 조합', sub: '낯가림 입문 덱', hp: 25, passive: '내 턴 끝에 낯가림 동료 하나 체력 +1',
-      P: { turnEnd: (s) => { const a = mine(s, (o) => o.per === '낯가림')[0]; if (a) E.buff(a, 0, 1); } },
+      swap: { g_cover: 'g_wait', g_robe: 'g_sunblade' }, rule: '비용 1 동료 4장까지, 동료 최대 15장', alliesMax: 15, ...capRule(4, '비용 1 동료 4장까지', (d) => isAlly(d) && d.cost === 1), focus: (d) => (has(d, '불굴') ? 3 : isAlly(d) && d.cost === 1 ? -1 : 0) },
+    g: { name: 'γ 성공회 묵주', sub: '신사 덱', hp: 30, passive: '신사 동료 +1/+1, 신사 동료가 쓰러지면 내 챔피언 체력 +3',
+      P: { summoned: (a) => { if (has(DEFS[a.id], '신사')) E.buff(a, 1, 1); }, removed: (s, a) => { if (a.side === s && has(DEFS[a.id], '신사')) E.healChamp(s, 3); } },
+      swap: { g_noon: 'g_challenge', g_sun: 'g_courtesy' }, rule: '동료 최대 20장', alliesMax: 20, focus: (d) => (has(d, '신사') ? 4 : 0) },
+    n: { name: '일반 조합', sub: '낯가림 입문 덱', hp: 25, passive: '내 턴 끝에 낯가림 동료 하나 체력 +1, 낯가림 동료를 친 적 동료는 2 피해',
+      P: { turnEnd: (s) => { const a = mine(s, (o) => o.per === '낯가림')[0]; if (a) E.buff(a, 0, 1); }, ...thorns(2) },
       swap: { g_robe: 'g_shield' }, rule: '낯가림 동료 6장 이상', check: perAtLeast('낯가림', 6), focus: (d) => (d.per === '낯가림' ? 2 : 0) },
   },
 };
@@ -315,8 +321,8 @@ const GARETH = {
   hp: 25, passive: '나도 할 수 있어: 급함 동료가 소환될 때 공격력 +1', P: { summoned: (a) => { if (a.per === '급함') a.atk += 1; } },
   skills: ['ga_sword', 'ga_copy', 'ga_chat', 'ga_charge', 'ga_salute'],
   combos: {
-    a: { name: 'α 견습 기사복', sub: '급함 어그로 덱', hp: 22, passive: '급함 동료는 소환된 턴에도 적 챔피언을 칠 수 있다',
-      P: { bornChamp: (a) => a.per === '급함' }, swap: { ga_chat: 'ga_forward', ga_copy: 'ga_flail' }, rule: '동료 최대 25장, 비용 4 이하 동료만', alliesMax: 25,
+    a: { name: 'α 견습 기사복', sub: '급함 어그로 덱', hp: 18, passive: '급함 동료는 소환된 턴에도 적 챔피언을 칠 수 있다',
+      P: { bornChamp: (a) => a.per === '급함' }, swap: { ga_chat: 'ga_forward', ga_copy: 'ga_flail' }, rule: '동료 최대 18장, 비용 4 이하 동료만', alliesMax: 18,
       check: (ids) => (count(ids, (d) => isAlly(d) && d.cost > 4) ? '비용 4 이하 동료만' : null), focus: (d) => (isAlly(d) && d.cost > 4 ? -99 : d.per === '급함' ? 3 : 0) },
     b: { name: 'β 형님의 반지', sub: '광폭 덱', hp: 28, passive: '광폭이면 내 검사 동료가 도전', P: { attacks: (a, s) => (E.rage(s) && a.tribe === '검사' ? 2 : 1) },
       swap: { ga_charge: 'ga_notyet', ga_salute: 'ga_rally' }, rule: '검사 동료 10장 이상', check: atLeast(10, '검사', (d) => d.tribe === '검사'),
@@ -324,8 +330,8 @@ const GARETH = {
     g: { name: 'γ 존경의 휘장', sub: '융합 덱', hp: 25, passive: '기사·검사 동료도 융합 소재가 된다 (기사단 융합)', P: { fusions: KNIGHT_FUSIONS },
       swap: { ga_chat: 'ga_drill', ga_sword: 'ga_spar' }, rule: '기사단 융합 소재 6장 이상', check: atLeast(6, '기사단 융합 소재', (d) => d.knightFuse),
       focus: (d) => (d.knightFuse ? 4 : 0) },
-    n: { name: '일반 조합', sub: '급함 입문 덱', hp: 25, passive: '급함 동료의 첫 공격 +1 피해', P: firstHit((a) => a.per === '급함'),
-      swap: { ga_copy: 'ga_come' }, rule: '급함 동료 6장 이상', check: perAtLeast('급함', 6), focus: (d) => (d.per === '급함' ? 2 : 0) },
+    n: { name: '일반 조합', sub: '급함 입문 덱', hp: 22, passive: '급함 동료의 첫 공격 +1 피해', P: firstHit((a) => a.per === '급함'),
+      swap: { ga_copy: 'ga_come' }, rule: '급함 동료 6장 이상, 동료 최대 18장', alliesMax: 18, check: perAtLeast('급함', 6), focus: (d) => (d.per === '급함' ? 2 : 0) },
   },
 };
 
@@ -355,14 +361,15 @@ const friend = (c) => E.tutor(c.s, (d) => isAlly(d) && d.per === '친근함', 1)
 sk('gl_friend', '반가운 얼굴', 2, '덱에서 친근함 동료 1장을 패에', null, friend, { cost: 1, text: '덱에서 친근함 동료 1장을 패에', play: friend });
 const GALAHAD = {
   id: 'galahad', name: '갤러해드', cls: '사제', tribes: ['중립', '사제'],
-  hp: 20, passive: '그냥 넘어가오: 향기면 내 턴 끝에 챔피언 체력 +1', P: { turnEnd: (s) => { if (E.scent(s)) E.healChamp(s, 1); } },
+  hp: 23, passive: '그냥 넘어가오: 사제 동료 체력 +1, 향기면 내 턴 끝에 챔피언 체력 +1', P: { ...tribeHp('사제'), turnEnd: (s) => { if (E.scent(s)) E.healChamp(s, 1); } },
+  focus: (d) => (d.tribe === '사제' ? 1 : 0),
   skills: ['gl_spear', 'gl_grail', 'gl_oath', 'gl_proc', 'gl_care'],
   combos: {
     a: { name: 'α 순례자 갑옷', sub: '향기 회복 덱', hp: 24, passive: '향기면 턴 끝 체력 +2, 사제 동료 체력 +1',
       P: { turnEnd: (s) => { if (E.scent(s)) E.healChamp(s, 2); }, summoned: (a) => { if (a.tribe === '사제') { a.hp += 1; a.max += 1; } }, handHp: (d) => (d.tribe === '사제' ? 1 : 0) },
-      swap: { gl_proc: 'gl_quiet', gl_oath: 'gl_heart' }, rule: '동료 최대 15장', alliesMax: 15, focus: (d) => (has(d, '향기') || d.heal ? 3 : 0) },
-    b: { name: 'β 맹세의 반지', sub: '회복 → 피해 덱', hp: 20, passive: '내 챔피언이 회복할 때마다 적 챔피언 1 피해 (턴당 3)',
-      P: { healed: (s) => { if ((s.flagT.gh || 0) < 3) { s.flagT.gh = (s.flagT.gh || 0) + 1; E.hitChamp(s.other, 1); } }, cost: (d, v) => (d.heal ? v - 1 : v) },
+      swap: { gl_proc: 'gl_quiet', gl_oath: 'gl_heart' }, rule: '동료 최대 20장', alliesMax: 20, focus: (d) => (has(d, '향기') || d.heal ? 3 : 0) },
+    b: { name: 'β 맹세의 반지', sub: '회복 → 피해 덱', hp: 23, passive: '내 챔피언이 회복할 때마다 적 챔피언 2 피해 (턴당 3)',
+      P: { healed: (s) => { if ((s.flagT.gh || 0) < 3) { s.flagT.gh = (s.flagT.gh || 0) + 1; E.hitChamp(s.other, 2); } }, cost: (d, v) => (d.heal ? v - 1 : v) },
       swap: { gl_grail: 'gl_cup', gl_proc: 'gl_lance' }, rule: '회복 스크롤 비용 -1', focus: (d) => (d.heal ? 4 : 0) },
     g: { name: 'γ 잔 모양 펜던트', sub: '불굴 성배 덱', hp: 26, passive: '불굴이면 최대 체력 +5, 회복량 2배',
       P: { turnStart: (s) => { if (E.unyield(s) && !s.glMax) { s.glMax = true; s.champ.max += 5; s.champ.hp += 5; } }, healMul: (s) => (E.unyield(s) ? 2 : 1) },
@@ -402,8 +409,9 @@ sk('b_review', '근무 평가', 1, '꼼꼼함 동료 전체 +1/+0', null, (c) =>
 sk('b_warn', '경고장', 2, '적 동료 하나 공격력 -1 영구', 'enemyAlly', report(1), { text: '적 동료 하나 공격력 -2 영구', play: report(2) });
 const BAS = {
   id: 'bas', name: '바스', cls: '사제', tribes: ['중립', '사제'],
-  hp: 20, passive: '감찰: 꼼꼼함 동료가 처음 공격하면 내 챔피언 체력 +1',
-  P: { strike: (a, t, s) => { if (a.per === '꼼꼼함' && !a.bsFirst) { a.bsFirst = true; E.healChamp(s, 1); } return 0; } },
+  hp: 23, passive: '감찰: 꼼꼼함 동료 체력 +1, 꼼꼼함 동료가 처음 공격하면 내 챔피언 체력 +1',
+  P: { ...perHp('꼼꼼함'), strike: (a, t, s) => { if (a.per === '꼼꼼함' && !a.bsFirst) { a.bsFirst = true; E.healChamp(s, 1); } return 0; } },
+  focus: (d) => (d.per === '꼼꼼함' ? 2 : 0),
   skills: ['b_gun', 'b_record', 'b_seal', 'b_order', 'b_verdict'],
   combos: {
     a: { name: 'α 감찰관 정장', sub: '스크롤 통제 덱', hp: 23, passive: '적이 스크롤을 쓰면 카드 1장 (턴당 1)',
@@ -444,19 +452,19 @@ const hide = (c) => E.tmpPer(c.t, '친근함');
 sk('mo_hide', '숨기', 1, '내 동료 하나 이번 턴 친근함', 'myAlly', hide, { cost: 0, text: '내 동료 하나 이번 턴 친근함', play: hide }, { ai: () => false });
 const MORDRED = {
   id: 'mordred', name: '모드레드', cls: '도적', tribes: ['중립', '도적', '검사'],
-  hp: 20, passive: '그림자: 가속이 최대 의지 5 이하까지 켜진다', P: { accelWill: 5 },
+  hp: 21, passive: '그림자: 가속이 최대 의지 6 이하까지 켜진다', P: { accelWill: 6 },
   skills: ['mo_bow', 'mo_viper', 'mo_noise', 'mo_cloak', 'mo_dagger'],
   combos: {
-    a: { name: 'α 그림자 망토', sub: '친근함 은신 덱', hp: 22, passive: '친근함 동료 체력 +1, 친근함 동료가 챔피언을 치면 +1 피해',
-      P: { ...perHp('친근함'), strike: (a, t) => (t.champ && a.per === '친근함' ? 1 : 0) },
-      swap: { mo_viper: 'mo_ambush', mo_cloak: 'mo_quiet' }, rule: '친근함 동료 8장 이상', check: perAtLeast('친근함', 8), focus: (d) => (d.per === '친근함' ? 3 : 0) },
-    b: { name: 'β 독사 반지', sub: '가속 덱', hp: 18, passive: '가속 동안 내 동료 첫 공격 +1 피해', P: firstHit((a, t, s) => E.accel(s)),
-      swap: { mo_noise: 'mo_first', mo_cloak: 'mo_volley' }, rule: '비용 4 이상 카드 6장까지', ...capRule(6, '비용 4 이상 카드 6장까지', (d) => d.cost >= 4), focus: (d) => (d.cost <= 2 ? 2 : d.cost >= 4 ? -2 : 0) },
-    g: { name: 'γ 가시 목걸이', sub: '악당 덱', hp: 21, passive: '적 동료가 제거될 때마다 적 챔피언 1 피해',
+    a: { name: 'α 그림자 망토', sub: '친근함 은신 덱', hp: 19, passive: '친근함 동료가 챔피언을 치면 +1 피해',
+      P: { strike: (a, t) => (t.champ && a.per === '친근함' ? 1 : 0) },
+      swap: { mo_viper: 'mo_ambush', mo_cloak: 'mo_quiet' }, rule: '친근함 동료 8장 이상, 동료 최대 17장', alliesMax: 17, check: perAtLeast('친근함', 8), focus: (d) => (d.per === '친근함' ? 3 : 0) },
+    b: { name: 'β 독사 반지', sub: '가속 덱', hp: 21, passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 내 동료 첫 공격 +1 피해', P: { accelWill: 6, ...firstHit((a, t, s) => E.accel(s)) },
+      swap: { mo_noise: 'mo_first', mo_cloak: 'mo_volley' }, rule: '비용 4 이상 카드 10장까지', ...capRule(10, '비용 4 이상 카드 10장까지', (d) => d.cost >= 4), focus: (d) => (d.cost <= 2 ? 2 : d.cost >= 4 ? -1 : 0) },
+    g: { name: 'γ 가시 목걸이', sub: '악당 덱', hp: 18, passive: '적 동료가 제거될 때마다 적 챔피언 1 피해',
       P: { removed: (s, a) => { if (a.side !== s) E.hitChamp(s.other, 1); }, cost: (d, v) => (isAlly(d) && has(d, '악당') ? v - 1 : v) },
-      swap: { mo_dagger: 'mo_trap', mo_noise: 'mo_thorns' }, rule: '악당 동료 비용 -1', focus: (d) => (has(d, '악당') ? 4 : 0) },
+      swap: { mo_dagger: 'mo_trap', mo_noise: 'mo_thorns' }, rule: '악당 동료 비용 -1, 동료 최대 17장', alliesMax: 17, focus: (d) => (has(d, '악당') ? 4 : 0) },
     n: { name: '일반 조합', sub: '친근함 입문 덱', hp: 20, passive: '친근함 동료 첫 공격 +1 피해', P: firstHit((a) => a.per === '친근함'),
-      swap: { mo_viper: 'mo_hide' }, rule: '친근함 동료 6장 이상', check: perAtLeast('친근함', 6), focus: (d) => (d.per === '친근함' ? 2 : 0) },
+      swap: { mo_viper: 'mo_hide' }, rule: '친근함 동료 6장 이상, 동료 최대 18장', alliesMax: 18, check: perAtLeast('친근함', 6), focus: (d) => (d.per === '친근함' ? 2 : 0) },
   },
 };
 

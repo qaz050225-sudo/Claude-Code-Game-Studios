@@ -66,7 +66,9 @@ export function foeSide(enemies, o = {}) {
   const list = enemies.filter(Boolean);
   const leader = list.slice().sort((p, q) => q.hp - p.hp)[0];
   const total = list.reduce((n, e) => n + e.hp + (e.phase2 ? e.phase2.hp : 0), 0);
-  const hp = clamp(Math.round(total / tune('foe_hp_div')), tune('foe_hp_min'), tune('foe_hp_max'));
+  const hp = clamp(Math.round(tune('foe_hp_min') + tune('foe_hp_log') * Math.log2(Math.max(1, total / tune('foe_hp_ref')))), tune('foe_hp_min'), tune('foe_hp_max'));
+  // shortcut: one flat cut for every boss; per-boss tuning if one stands out
+  const champHp = o.boss ? Math.max(tune('foe_hp_min'), hp - tune('foe_boss_hp_cut')) : hp;
   const name = leader.name;
   const look = { sil: leader.silhouette, color: leader.color };
   if (leader.id === 'turquine') {
@@ -83,10 +85,10 @@ export function foeSide(enemies, o = {}) {
   const pool = expand(NEUTRAL_SCROLLS), need = tune('deck_size') - own.length - fill.length;
   const scrolls = Array.from({ length: Math.max(0, need) }, (_, i) => pool[i % pool.length]);
   const side = {
-    name, hp, deck: [...own, ...fill, ...scrolls, ...FOE_SKILLS], skills: FOE_SKILLS, look,
-    P: o.boss ? { turnStart: (s) => { const a = s.field[0]; if (a) { a.atk += 1; E.float(a, '+1공', '#e3c26b'); } }, duelStart: (s) => { s.minion = minors[0] || cards[0]; } }
+    name, hp: champHp, deck: [...own, ...fill, ...scrolls, ...FOE_SKILLS], skills: FOE_SKILLS, look,
+    P: o.boss ? { turnStart: (s) => { s.bossTick = (s.bossTick || 0) + 1; const a = s.field[0]; if (a && s.bossTick % 2 === 0) { a.atk += 1; E.float(a, '+1공', '#e3c26b'); } }, duelStart: (s) => { s.minion = minors[0] || cards[0]; } }
       : { duelStart: (s) => { s.minion = minors[0] || cards[0]; } },
-    info: { title: `${name} — ${leader.title || '적'}`, passive: o.boss ? '우두머리: 내 턴 시작에 맨 앞 동료 +1/+0' : '패시브 없음', rule: '' },
+    info: { title: `${name} — ${leader.title || '적'}`, passive: o.boss ? '우두머리: 두 턴마다 턴 시작에 맨 앞 동료 +1/+0' : '패시브 없음', rule: '' },
   };
   return side;
 }

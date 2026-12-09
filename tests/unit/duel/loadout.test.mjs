@@ -52,8 +52,8 @@ test('a second combo is refused: putting on the piece that completes it is a cla
 });
 
 test('a combo changes HP and two skills (one for 일반)', () => {
-  const base = kitOf('merlin', null), a = kitOf('merlin', 'a'), n = kitOf('merlin', 'n');
-  assert.equal(base.hp, 20); assert.equal(a.hp, 23);
+  const base = kitOf('rowena', null), a = kitOf('rowena', 'a'), n = kitOf('rowena', 'n');
+  assert.equal(base.hp, 18); assert.equal(a.hp, 19);
   assert.equal(base.skills.filter((id, i) => a.skills[i] !== id).length, 2);
   assert.equal(base.skills.filter((id, i) => n.skills[i] !== id).length, 1);
 });
