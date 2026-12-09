@@ -4,7 +4,7 @@
 kind: check-run/1
 engine: web
 browser: "HeadlessChrome/158.0.0.0"
-time: "2026-12-09 12:10:57"
+time: "2026-12-09 12:27:54"
 checks:
   - id: boots
     result: pass
@@ -107,10 +107,10 @@ brief_checklist:
     item: "아서(18~24)보다 체력이 많다."
 measures:
   - id: step-time
-    value: 2.400
+    value: 2.200
     unit: ms
     by: browser
-    detail: "mean 0.011 ms, slowest 2.400 ms, 970 steps"
+    detail: "mean 0.093 ms, slowest 2.200 ms, 42 steps"
 not_assessed:
   - what: "keep"
     why: "the brief has no Keep section"

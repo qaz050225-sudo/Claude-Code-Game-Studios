@@ -9,3 +9,30 @@
 #   date: 2026-01-31
 #   ships: true               # false for a file only the build uses
 #   placeholder: true         # until it is replaced; leave the line out otherwise
+- path: vendor/fonts/Galmuri11.woff2
+  origin: licensed
+  tool: "copied from the project's assets/fonts (the main game's pixel font)"
+  source: {vendor: "Minseo Lee (quiple)", product: "Galmuri", url: "https://github.com/quiple/galmuri"}
+  licence: {id: OFL-1.1}
+  date: 2026-12-09
+  ships: true
+- path: vendor/fonts/Galmuri11-Bold.woff2
+  origin: licensed
+  tool: "copied from the project's assets/fonts"
+  source: {vendor: "Minseo Lee (quiple)", product: "Galmuri", url: "https://github.com/quiple/galmuri"}
+  licence: {id: OFL-1.1}
+  date: 2026-12-09
+  ships: true
+- path: vendor/fonts/Galmuri9.woff2
+  origin: licensed
+  tool: "copied from the project's assets/fonts"
+  source: {vendor: "Minseo Lee (quiple)", product: "Galmuri", url: "https://github.com/quiple/galmuri"}
+  licence: {id: OFL-1.1}
+  date: 2026-12-09
+  ships: true
+- path: vendor/fonts/OFL.md
+  origin: licensed
+  tool: "the font licence, copied with the fonts"
+  licence: {id: OFL-1.1}
+  date: 2026-12-09
+  ships: true

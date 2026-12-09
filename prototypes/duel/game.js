@@ -2,18 +2,20 @@
 // Question: 챔피언 체력이 목숨이고 동료 성격·키워드로 싸우는 결투가 매 턴 고민을 만드는가?
 // Date: 2026-12-09
 // The duel: rules from design/gdd/duel.md. Card data in cards.js, tuning in config.js.
+// Look: the main game's (src/): 640×360 pixel backbuffer, whole-number scale, Galmuri pixel
+// fonts on the 10/12/16/24 type steps, the soot-rust-gaslamp palette. Every pixel is drawn in
+// code; the hall is lit by computed lamps (the pixelcore method), never painted shade.
 'use strict';
 
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
-const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
-const STEP = 1 / 60;            // simulation step in seconds
-const W = 1280, H = 720;        // logical size
-const PIXEL = false;
-const FONT = '"Noto Sans KR","Noto Sans CJK KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value });
+const STEP = 1 / 60;
+const W = 640, H = 360;          // one art pixel = one internal pixel
+const PIXEL = true;
 const TITLE = '카멜롯 결투';
-const CONTROLS = ['마우스: 카드 클릭 → 대상 클릭 · 내 동료 클릭 → 적 클릭으로 공격 · 오른쪽 클릭 취소',
-  '키보드: 1~9 카드 내기(대상 자동) · A 자동 공격 · F 융합 · H 혼향 · Space 턴 종료 · P 멈춤 · M 소리'];
+const CONTROLS = ['카드 누르기: 효과 보기 · 다시 누르거나 대상 누르기: 내기', '동료 누르기 → 적 누르기: 공격 · 챔피언 1.5초 꾹: 정보',
+  '키보드 1~9 카드 · A 자동 공격 · F 융합 · H 혼향 · Space 턴 종료 · P 멈춤 · M 소리'];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
 let seed;
 function rng() { // mulberry32; every gameplay random call reads this, never Math.random
@@ -24,40 +26,48 @@ function rng() { // mulberry32; every gameplay random call reads this, never Mat
 }
 const events = [];
 
-// ---- Screen ---------------------------------------------------------------------------
+// ---- Screen: a 640×360 backbuffer shown at a whole-number scale ---------------------------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-let view = { s: 1, ox: 0, oy: 0 };
+const view = { s: 1 };
 function fit() {
   const k = Math.min(innerWidth / W, innerHeight / H);
-  const r = k * (devicePixelRatio || 1);
-  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
-  canvas.style.width = Math.round(W * k) + 'px'; canvas.style.height = Math.round(H * k) + 'px';
-  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * k) / 2)) + 'px';
-  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = false;
-  view.s = k;
+  const s = k >= 1 ? Math.floor(k) : k;
+  canvas.width = W; canvas.height = H;
+  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  canvas.style.imageRendering = 'pixelated';
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  view.s = s;
 }
 addEventListener('resize', fit); fit();
-function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
-function text(s, x, y, size, c, align = 'center', weight = '') {
-  ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align;
-  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+
+// ---- Pixel type: Galmuri, five steps ------------------------------------------------------
+const TYPE = { meta: 10, body: 12, head: 16, banner: 24 };
+function font(size, bold) { return `${bold ? 'bold ' : ''}${size}px ${size <= 10 ? 'Galmuri9' : 'Galmuri11'}, monospace`; }
+function text(g, s, x, y, size, color, align = 'left', bold = false, shadow = true) {
+  g.font = font(size, bold); g.textAlign = align; g.textBaseline = 'top';
+  x = Math.round(x); y = Math.round(y);
+  if (shadow) { g.fillStyle = '#000'; g.fillText(s, x + 1, y + 1); }
+  g.fillStyle = color; g.fillText(s, x, y);
 }
-function wrap(s, maxW, size) { // Korean wraps per character; spaces kept
-  ctx.font = `${size}px ${FONT}`;
-  const lines = []; let cur = '';
-  for (const ch of s) {
-    if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur.trim()); cur = ch; } else cur += ch;
+function measure(s, size, bold) { ctx.font = font(size, bold); return Math.ceil(ctx.measureText(s).width); }
+function wrap(s, maxW, size) {
+  ctx.font = font(size); const lines = []; let cur = '';
+  for (const word of s.split(' ')) {
+    const tryLine = cur ? cur + ' ' + word : word;
+    if (ctx.measureText(tryLine).width <= maxW) { cur = tryLine; continue; }
+    if (cur) lines.push(cur);
+    cur = '';
+    for (const ch of word) { if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch; }
   }
-  if (cur.trim()) lines.push(cur.trim());
+  if (cur) lines.push(cur);
   return lines;
 }
-function fit1(s, maxW, size) { ctx.font = `${size}px ${FONT}`; while (s.length > 1 && ctx.measureText(s).width > maxW) s = s.slice(0, -1); return s; }
-function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
-function frameRect(x, y, w, h, c, lw = 2) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw); }
+const R = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 const inside = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 
-// ---- Input ----------------------------------------------------------------------------
+// ---- Input: keys, and pointer press/release in backbuffer pixels ---------------------------
 const down = new Set(), keyHit = new Set();
 const pressed = code => keyHit.has(code);
 addEventListener('keydown', e => {
@@ -67,10 +77,12 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => down.clear());
-const mouse = { x: -1, y: -1 }; const clicks = [];
-function toLogical(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / view.s, y: (e.clientY - r.top) / view.s }; }
-canvas.addEventListener('pointermove', e => Object.assign(mouse, toLogical(e)));
-canvas.addEventListener('pointerdown', e => { startAudio(); clicks.push({ ...toLogical(e), right: e.button === 2 }); });
+const mouse = { x: -1, y: -1, kind: 'mouse', isDown: false };
+const pointerQ = [];
+function toLogical(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+canvas.addEventListener('pointermove', e => { Object.assign(mouse, toLogical(e)); mouse.kind = e.pointerType; });
+canvas.addEventListener('pointerdown', e => { startAudio(); const p = toLogical(e); Object.assign(mouse, p); mouse.kind = e.pointerType; mouse.isDown = true; pointerQ.push({ ...p, type: 'down', right: e.button === 2 }); });
+addEventListener('pointerup', e => { const p = toLogical(e); mouse.isDown = false; pointerQ.push({ ...p, type: 'up' }); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---- Audio ----------------------------------------------------------------------------
@@ -100,15 +112,20 @@ const SFX = {
   heal: () => { tone(523, 0.1, 'sine', 0.2); tone(784, 0.15, 'sine', 0.15); },
   turn: () => { tone(262, 0.12, 'triangle', 0.2); tone(392, 0.18, 'triangle', 0.2); },
   fuse: () => { tone(196, 0.2, 'square', 0.2); tone(392, 0.25, 'square', 0.15); tone(587, 0.3, 'triangle', 0.15); },
+  tap: () => tone(1200, 0.02, 'square', 0.06),
   bad: () => tone(90, 0.08, 'square', 0.15),
 };
 
-// ---- Palette ---------------------------------------------------------------------------
-const C = {
-  bg: '#121318', lane: '#1a1c22', panel: '#1f2129', panel2: '#272a33', ink: '#e9e1d2', dim: '#a39d91', faint: '#8a847a',
-  amber: '#e8a040', rust: '#9c5a32', red: '#d0584a', green: '#7fc070', blue: '#6aa6d8', gold: '#e0c060', violet: '#b48ad8',
+// ---- Palette: the main game's (src/art/palette.js), copied ---------------------------------
+const PAL = {
+  void: '#050507', soot: '#0d0c11', panel: '#14121a', panelHi: '#1e1a24', line: '#2e2a30', lineHi: '#4a4448',
+  ink: '#ece4d6', inkDim: '#a39a8c', inkFaint: '#8f877a', inkOff: '#5e584f', onAccent: '#1a120a',
+  amber: '#e8b46a', amberHi: '#ffd894', lamp: '#ffb347', rust: '#7a4a2a', rustHi: '#a8673a',
+  blood: '#c0392b', bloodHi: '#e5533f', gear: '#6fa8d6', rivet: '#9c8a70',
+  veil: 'rgba(5,5,7,0.82)', scrim: 'rgba(5,5,7,0.72)', surface: 'rgba(14,12,18,0.94)',
 };
-const TRIBE_C = { 중립: '#a08a6a', 용사: '#c8a048', 기계: '#8f8a84', 기술자: '#b07848', 기사: '#a7b2bf', 검사: '#7f92b8' };
+// roles the rules code uses for floating numbers
+const C = { gold: PAL.amberHi, green: '#8fc27a', red: PAL.bloodHi, violet: '#b994dc', blue: PAL.gear };
 
 // ---- Game state --------------------------------------------------------------------------
 let scene, state, ui;
@@ -147,7 +164,7 @@ function startGame() {
 }
 
 // ---- Engine helpers (E: what cards.js calls) ----------------------------------------------
-function log(t) { state.log.push(t); if (state.log.length > 40) state.log.shift(); events.push({ log: t }); }
+function log(t) { state.log.push(t); if (state.log.length > 40) state.log.shift(); events.push({ log: t }); if (ui) ui.toast = { t, life: 2.4 }; }
 const allies = (s) => s.field;
 const foeAllies = (s) => s.other.field;
 const isMech = (o) => o.tribe === '기계';
@@ -454,355 +471,503 @@ function aiStep() {
   return aiAttackOne(s);
 }
 
-// ---- Layout ---------------------------------------------------------------------------
-const CW = 124, CH = 142, GAP = 10, FIELD_CX = 525;
-const ROW_Y = { foe: 150, me: 308 };
-function fieldRect(key, i, n) { const tot = n * CW + (n - 1) * GAP; return { x: FIELD_CX - tot / 2 + i * (CW + GAP), y: ROW_Y[key], w: CW, h: CH }; }
+
+// ---- Layout (backbuffer px) --------------------------------------------------------------
+const FW = 50, FH = 70, FGAP = 4;                 // a field card
+const ROW_Y = { foe: 78, me: 176 };
+function fieldRect(key, i, n) { const tot = n * FW + (n - 1) * FGAP; return { x: Math.round(320 - tot / 2 + i * (FW + FGAP)), y: ROW_Y[key], w: FW, h: FH }; }
 function allyCenter(a) { const s = a.side; const i = s.field.indexOf(a); if (i < 0) return null; const r = fieldRect(s.key, i, s.field.length); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
-const CHAMP_R = { foe: { x: 430, y: 8, w: 380, h: 128 }, me: { x: 12, y: 464, w: 214, h: 248 } };
+const CHAMP_R = { foe: { x: 292, y: 6, w: 56, h: 64 }, me: { x: 280, y: 250, w: 80, h: 104 } }; // the figure's hit box
 function champCenter(s) { const r = CHAMP_R[s.key]; return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
-const HW = 112, HH = 172;
-function handRect(i, n) {
-  const x0 = 240, avail = 806; const step = n > 1 ? Math.min(HW + 6, (avail - HW) / (n - 1)) : 0;
-  return { x: x0 + i * step, y: 532, w: HW, h: HH };
+const PLATE = { foe: { x: 356, y: 8, w: 104, h: 58 }, me: { x: 172, y: 262, w: 104, h: 90 } };
+const HW = 52, HH = 72;                           // a hand card
+function handPose(i, n) { // the fan: bottom right, cards on a shallow arc, tilted around their foot
+  const span = Math.min(196, (n - 1) * 34);
+  const t = n > 1 ? i / (n - 1) : 0.5;
+  const cx = 604 - span + t * span;
+  const ang = (t - 0.5) * (n > 1 ? Math.min(0.42, 0.07 * (n - 1)) : 0);
+  const cy = 304 + Math.round(Math.pow((t - 0.5) * 2, 2) * 8);
+  return { x: Math.round(cx), y: cy, ang };
+}
+function inHand(p, pose, lift) { // point inside a rotated card (foot pivot)
+  const dx = p.x - pose.x, dy = p.y - (pose.y - lift + HH / 2);
+  const c = Math.cos(-pose.ang), s = Math.sin(-pose.ang);
+  const lx = dx * c - dy * s, ly = dx * s + dy * c;
+  return lx >= -HW / 2 && lx < HW / 2 && ly >= -HH && ly < 0;
 }
 const BTN = {
-  end: { x: 1062, y: 12, w: 206, h: 62 }, auto: { x: 1062, y: 82, w: 206, h: 40 },
-  fuse: { x: 1062, y: 128, w: 100, h: 44 }, hh: { x: 1168, y: 128, w: 100, h: 44 },
+  end: { x: 548, y: 196, w: 84, h: 24 },
+  auto: { x: 8, y: 288, w: 80, h: 18 }, fuse: { x: 8, y: 310, w: 80, h: 18 }, hh: { x: 8, y: 332, w: 80, h: 18 },
 };
-const INFO_R = { x: 1062, y: 180, w: 206, h: 528 };
+const DETAIL = { x: 6, y: 6, w: 168 };
 
-// ---- Silhouettes: every figure drawn in code ---------------------------------------------
+// ---- Pixel art helpers ----------------------------------------------------------------------
 function hash(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-const FIG = { // per-card silhouette choices: hat, item, cape, size (cells tall), wide
-  pip: { hat: 'cap', item: 'bag', size: 12 }, tibi: { hat: 'tall', item: 'brush', size: 12 }, pia: { hat: 'cap', item: 'bag', size: 14 },
-  elin: { hat: 'hood', item: 'lantern', size: 15 }, ibi: { hat: 'cap', item: 'wire', size: 15 }, kadel: { hat: 'hood', item: 'bow', size: 16 },
-  seren: { hat: 'tall', item: 'lute', size: 15 }, mora: { hat: 'none', item: 'mug', size: 15, wide: 1 }, chrome: { hat: 'band', item: 'club', size: 16 },
-  colin: { hat: 'goggles', item: 'bomb', size: 14 }, doan: { hat: 'lamp', item: 'pick', size: 15 }, mira: { hat: 'none', item: 'roll', size: 15 },
-  owen: { hat: 'band', item: 'hammer', size: 16, wide: 1 }, ross: { hat: 'cap', item: 'wrench', size: 15 }, tess: { hat: 'goggles', item: 'clock', size: 14 },
-  greta: { hat: 'mask', item: 'torch', size: 16 }, tobi: { hat: 'none', item: 'sword', size: 11 }, lea: { hat: 'band', item: 'flag', cape: true, size: 16 },
-  hanna: { hat: 'helm', item: 'shield', size: 16 }, evan: { hat: 'helm', item: 'sword', cape: true, size: 17, wide: 1 },
-  patrol: { hat: 'cap', item: 'baton', size: 14 }, squire_t: { hat: 'helm', item: 'sword', size: 14 },
-  peter: { hat: 'cap', item: 'bag', size: 13 }, loren: { hat: 'helm', item: 'shield', size: 16 }, eller: { hat: 'plume', item: 'spear', size: 17 },
-  os: { hat: 'helm', item: 'flag', size: 16 }, derek: { hat: 'helm', item: 'tower', size: 17, wide: 1 }, bartol: { hat: 'plume', item: 'sword', size: 17, wide: 1 },
-  percy: { hat: 'helm', item: 'shield', cape: true, size: 16 }, glen: { hat: 'hood', item: 'sword', cape: true, size: 17 },
-  luka: { hat: 'none', item: 'sword', size: 14 }, hain: { hat: 'band', item: 'rapier', size: 16 }, sela: { hat: 'band', item: 'twin', size: 15 },
-  nora: { hat: 'none', item: 'broken', size: 15 }, born: { hat: 'band', item: 'great', size: 18, wide: 1 }, baros: { hat: 'hood', item: 'twin', size: 16 },
-  f_evan: { hat: 'plume', item: 'great', cape: true, size: 19, wide: 1 }, f_mine: { hat: 'lamp', item: 'tower', size: 18, wide: 2 },
-  f_lea: { hat: 'helm', item: 'flag', cape: true, size: 18 }, f_oath: { hat: 'plume', item: 'flag', cape: true, size: 19, wide: 1 },
-  f_tobi: { hat: 'band', item: 'sword', cape: true, size: 15 },
-  arthur: { hat: 'cap', item: 'baton', coat: true, size: 22, wide: 1 }, turquine: { hat: 'plume', item: 'spear', cape: true, size: 24, wide: 2 },
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function rgbHex(c) { return '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
+function mixHex(a, b, k) { const p = hexRgb(a), q = hexRgb(b); return rgbHex(p.map((v, i) => v + (q[i] - v) * k)); }
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+// material ramps, darkest first (the main game's src/art/lit.js ramps)
+const RAMPS = {
+  brick: ['#0c090b', '#171012', '#24181a', '#34201e', '#472a24', '#5e372a', '#784632', '#94583c'],
+  stone: ['#0b0a0d', '#141218', '#1e1b22', '#29252b', '#363036', '#463d40', '#5a4e4c', '#72625a'],
+  wood: ['#0d0806', '#180e0a', '#26160e', '#361f12', '#482a18', '#5c361e', '#744526', '#8e5630'],
+  metal: ['#08080a', '#101014', '#1a1a20', '#26262e', '#34343e', '#464652', '#5c5c6a'],
+  cloth: ['#110507', '#1f080b', '#330d11', '#4a1418', '#641c20', '#80262a', '#9c3432'],
+  glass: ['#05060a', '#0a0d14', '#10151e', '#18202c', '#222c3a', '#2e3a4c'],
 };
-function figPalette(tribe) {
-  const base = TRIBE_C[tribe] || '#999';
-  return { body: shade(base, -0.45), mid: shade(base, -0.25), rim: shade(base, 0.15) };
+const RAMP_KEYS = Object.keys(RAMPS);
+
+// The hall, baked once: albedo in whole ramp steps per pixel, light computed from lamps and
+// the two moonlit windows, snapped to ramp steps with a 4×4 dither; warm and cool light tint
+// the step a little so pools stay smooth.
+const LAMPS = [
+  { x: 320, y: 4, r: 150, p: 3.4, warm: 1 },      // over 터퀸 경
+  { x: 320, y: 356, r: 170, p: 3.6, warm: 1 },    // footlights before 아서
+  { x: 168, y: 64, r: 96, p: 2.2, warm: 1 }, { x: 472, y: 64, r: 96, p: 2.2, warm: 1 }, // wall sconces
+  { x: 60, y: 70, r: 130, p: 1.8, warm: 0 }, { x: 580, y: 70, r: 130, p: 1.8, warm: 0 }, // windows
+];
+function bakeHall() {
+  const mat = new Uint8Array(W * H), alb = new Float32Array(W * H), emit = new Array(W * H);
+  const put = (x, y, m, a) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; mat[i] = RAMP_KEYS.indexOf(m); alb[i] = a; emit[i] = null; };
+  const box = (x0, y0, w, h, m, a) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) put(x, y, m, typeof a === 'function' ? a(x, y) : a); };
+  const glow = (x0, y0, w, h, c) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (x >= 0 && y >= 0 && x < W && y < H) emit[y * W + x] = typeof c === 'function' ? c(x, y) : c; };
+  let s = 7; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  // back wall: bricks 16×6 in running bond, each brick its own step
+  box(0, 0, W, 150, 'brick', (x, y) => {
+    const row = Math.floor(y / 6), off = (row % 2) * 8, col = Math.floor((x + off) / 16);
+    if (y % 6 === 5 || (x + off) % 16 === 15) return 1;               // mortar
+    return 2.6 + ((hash(`${row}:${col}`) % 5) - 2) * 0.35;
+  });
+  // stone pilasters framing the field, and a wainscot of wood panels
+  for (const px of [150, 474]) { box(px, 12, 16, 138, 'stone', (x, y) => 3 + (x === px ? 1 : 0) - (x === px + 15 ? 1 : 0) - (y % 24 === 0 ? 1 : 0)); }
+  box(0, 128, W, 22, 'wood', (x, y) => (y === 128 ? 4 : y === 149 ? 1 : (x % 40 === 0 || x % 40 === 39 ? 1.5 : 2.6 + ((x * 7) % 3) * 0.1)));
+  // two tall arched windows, cool night beyond, iron mullions
+  for (const wx of [28, 548]) {
+    for (let y = 22; y < 120; y++) for (let x = wx; x < wx + 64; x++) {
+      const dx = x - (wx + 32), top = 22 + 32 - Math.sqrt(Math.max(0, 32 * 32 - dx * dx));
+      if (y < top) continue;
+      const edge = y < top + 2 || x < wx + 2 || x >= wx + 62 || y >= 118;
+      const mull = (x - wx) % 16 === 0 || (y - 30) % 22 === 0;
+      if (edge || mull) put(x, y, 'metal', edge ? 2 : 3);
+      else { put(x, y, 'glass', 2); glow(x, y, 1, 1, (xx, yy) => (((xx * 13 + yy * 7) % 23 === 0) ? '#5a6a8a' : (yy > 96 ? '#1e2a3e' : '#18223a'))); }
+    }
+    // far city lights in the lower panes
+    for (let k = 0; k < 9; k++) { const lx = wx + 4 + Math.floor(rnd() * 56), ly = 98 + Math.floor(rnd() * 16); if ((lx - wx) % 16) glow(lx, ly, 2, 1, '#c88a4a'); }
+  }
+  // iron girder across the top, riveted
+  box(0, 0, W, 12, 'metal', (x, y) => (y === 0 ? 1 : y === 11 ? 1 : y < 3 ? 4 : 3));
+  for (let x = 6; x < W; x += 16) { put(x, 5, 'metal', 6); put(x + 1, 5, 'metal', 5); put(x, 6, 'metal', 4); }
+  // the balcony 터퀸 경 stands on
+  box(244, 66, 152, 8, 'stone', (x, y) => (y === 66 ? 6 : y === 73 ? 1 : 3.5));
+  for (let x = 248; x < 392; x += 12) box(x, 74, 4, 10, 'stone', 2.5);
+  // the floor: stone flags in rows that grow toward the viewer
+  let y = 150, row = 0;
+  while (y < H) {
+    const h = 10 + row * 3, w = 40 + row * 8, off = (row % 2) * (w / 2);
+    box(0, y, W, Math.min(h, H - y), 'stone', (x, yy) => {
+      if (yy === y || (x + off) % w === 0) return 1;
+      const id = Math.floor((x + off) / w);
+      return 2.4 + ((hash(`f${row}:${id}`) % 4) - 1.5) * 0.3 + (((x * 31 + yy * 17) % 29 === 0) ? -0.8 : 0);
+    });
+    y += h; row++;
+  }
+  // the red runner down the middle of the duel hall
+  box(272, 150, 96, H - 150, 'cloth', (x, yy) => (x < 275 || x > 364 ? 2 : (x === 278 || x === 361) ? 4.5 : 3 + (((x + yy) % 9 === 0) ? -0.6 : 0)));
+  // footlight housing before 아서 (its flame is drawn live)
+  box(300, 352, 40, 8, 'metal', (x, yy) => (yy === 352 ? 4 : 2));
+  // light pass
+  const img = ctx.createImageData(W, H);
+  const warmC = hexRgb('#ffb347'), coolC = hexRgb('#7a96c8');
+  for (let yy = 0; yy < H; yy++) for (let x = 0; x < W; x++) {
+    const i = yy * W + x, o = i * 4;
+    let rgb;
+    if (emit[i]) rgb = hexRgb(emit[i]);
+    else {
+      let L = 0.35, warm = 0, cool = 0;
+      for (const l of LAMPS) {
+        const d = Math.hypot(x - l.x, (yy - l.y) * 1.15); if (d >= l.r) continue;
+        const f = Math.pow(1 - d / l.r, 2) * l.p; L += f; if (l.warm) warm += f; else cool += f;
+      }
+      const ramp = RAMPS[RAMP_KEYS[mat[i]]];
+      const v = alb[i] - 2 + L + bayer(x, yy) - 0.5;
+      const idx = Math.max(0, Math.min(ramp.length - 1, Math.round(v)));
+      rgb = hexRgb(ramp[idx]);
+      const tot = warm + cool + 1e-6, k = Math.min(0.22, (warm + cool) * 0.06);
+      const tint = warm / tot > 0.5 ? warmC : coolC;
+      const step = Math.round(k * 4) / 4 * 0.5;              // two held tint steps, no rings
+      rgb = rgb.map((c, j) => c + (tint[j] - c) * step * (idx / ramp.length));
+    }
+    img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
+  }
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  cv.getContext('2d').putImageData(img, 0, 0);
+  return cv;
 }
-function shade(hex, k) {
-  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  const f = (v) => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
-  return `rgb(${f(r)},${f(g)},${f(b)})`;
+let HALL = null;
+function lampFlames(g, t) { // live flames: 2 held frames, real light baked into the hall
+  const f = Math.floor(t * 6 + 0.5) % 2;
+  for (const [x, y] of [[168, 60], [472, 60]]) { R(g, x - 3, y + 4, 7, 2, '#26262e'); R(g, x - 1, y - 1 - f, 3, 4 + f, PAL.lamp); R(g, x, y - f, 1, 2, PAL.amberHi); }
+  R(g, 316, 0, 8, 3, '#34343e'); R(g, 318, 3, 4, 2 + f, PAL.lamp);
+  R(g, 304, 350, 32, 2, PAL.lamp); R(g, 308 + f * 4, 349, 6, 1, PAL.amberHi); R(g, 324 - f * 4, 349, 6, 1, PAL.amberHi);
 }
-// draws with bottom centre (cx, by), cell size p
-function drawFig(id, cx, by, p, tribe) {
-  const d = DEFS[id];
-  const key = (d && d.figOf) || id;
-  const shapeName = d && d.shape;
-  const pal = figPalette(tribe || (d && d.tribe) || '중립');
-  if (shapeName) return drawMachine(shapeName, cx, by, p, pal);
-  const f = FIG[key] || {}; const h = hash(key);
-  const size = f.size || 15, wide = f.wide || 0;
-  const cell = (gx, gy, gw, gh, c) => rect(Math.round(cx + gx * p), Math.round(by - (gy + gh) * p), Math.round(gw * p), Math.round(gh * p), c);
+
+// ---- Figures: every ally, token and champion drawn in code, whole pixels -------------------
+const FIG = {
+  pip: { hat: 'cap', item: 'bag', size: 12 }, tibi: { hat: 'tall', item: 'brush', size: 12 }, pia: { hat: 'cap', item: 'bag', size: 14 },
+  elin: { hat: 'hood', item: 'lantern', size: 15 }, ibi: { hat: 'cap', item: 'wire', size: 15 }, kadel: { hat: 'hood', item: 'bow', size: 15 },
+  seren: { hat: 'tall', item: 'lute', size: 14 }, mora: { hat: 'none', item: 'mug', size: 14, wide: 1 }, chrome: { hat: 'band', item: 'club', size: 15 },
+  colin: { hat: 'goggles', item: 'bomb', size: 13 }, doan: { hat: 'lamp', item: 'pick', size: 14 }, mira: { hat: 'none', item: 'roll', size: 14 },
+  owen: { hat: 'band', item: 'hammer', size: 15, wide: 1 }, ross: { hat: 'cap', item: 'wrench', size: 14 }, tess: { hat: 'goggles', item: 'clock', size: 13 },
+  greta: { hat: 'mask', item: 'torch', size: 15 }, tobi: { hat: 'none', item: 'sword', size: 11 }, lea: { hat: 'band', item: 'flag', cape: true, size: 15 },
+  hanna: { hat: 'helm', item: 'shield', size: 15 }, evan: { hat: 'helm', item: 'sword', cape: true, size: 15, wide: 1 },
+  patrol: { hat: 'cap', item: 'baton', size: 13 }, squire_t: { hat: 'helm', item: 'sword', size: 13 },
+  peter: { hat: 'cap', item: 'bag', size: 12 }, loren: { hat: 'helm', item: 'shield', size: 15 }, eller: { hat: 'plume', item: 'spear', size: 15 },
+  os: { hat: 'helm', item: 'flag', size: 15 }, derek: { hat: 'helm', item: 'tower', size: 15, wide: 1 }, bartol: { hat: 'plume', item: 'sword', size: 15, wide: 1 },
+  percy: { hat: 'helm', item: 'shield', cape: true, size: 15 }, glen: { hat: 'hood', item: 'sword', cape: true, size: 15 },
+  luka: { hat: 'none', item: 'sword', size: 13 }, hain: { hat: 'band', item: 'rapier', size: 15 }, sela: { hat: 'band', item: 'twin', size: 14 },
+  nora: { hat: 'none', item: 'broken', size: 14 }, born: { hat: 'band', item: 'great', size: 15, wide: 1 }, baros: { hat: 'hood', item: 'twin', size: 15 },
+  f_evan: { hat: 'plume', item: 'great', cape: true, size: 15, wide: 1 }, f_mine: { hat: 'lamp', item: 'tower', size: 15, wide: 2 },
+  f_lea: { hat: 'helm', item: 'flag', cape: true, size: 15 }, f_oath: { hat: 'plume', item: 'flag', cape: true, size: 15, wide: 1 },
+  f_tobi: { hat: 'band', item: 'sword', cape: true, size: 14 },
+  arthur: { hat: 'cap', item: 'baton', coat: true, size: 22, wide: 1 }, turquine: { hat: 'plume', item: 'spear', cape: true, size: 22, wide: 2 },
+};
+const TRIBE_C = { 중립: '#a08a6a', 용사: '#c8a048', 기계: '#8f8a84', 기술자: '#b07848', 기사: '#a7b2bf', 검사: '#7f92b8' };
+function figPal(tribe) { const b = TRIBE_C[tribe] || '#999'; return { body: mixHex(b, '#000000', 0.62), mid: mixHex(b, '#000000', 0.4), rim: mixHex(b, '#ffd894', 0.25) }; }
+// bottom centre (cx, by), p px per cell
+function drawFig(g, id, cx, by, p, tribe) {
+  const d = DEFS[id], key = (d && d.figOf) || id;
+  const pal = figPal(tribe || (d && d.tribe) || '중립');
+  if (d && d.shape) return drawMachine(g, d.shape, cx, by, p, pal);
+  const f = FIG[key] || {}, h = hash(key);
+  const size = f.size || 14, wide = f.wide || 0;
+  const cell = (gx, gy, gw, gh, c) => { const x0 = Math.round(cx + gx * p), x1 = Math.round(cx + (gx + gw) * p), y1 = Math.round(by - gy * p), y0 = Math.round(by - (gy + gh) * p); R(g, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0), c); };
   const legH = Math.round(size * 0.36), torsoH = Math.round(size * 0.36), headH = size - legH - torsoH;
-  const tw = 5 + wide + (h % 2), hw = 3 + (wide > 1 ? 1 : 0);
-  const B = pal.body, M = pal.mid, R = pal.rim;
-  if (f.cape) cell(-tw / 2 - 0.5, 1, tw + 1, legH + torsoH - 1, shade('#7a2a24', -0.2));
-  // legs
-  const stance = (h >> 3) % 2;
-  cell(-tw / 2 + 0.5, 0, 1.8, legH, B); cell(tw / 2 - 2.3 + stance * 0.3, 0, 1.8, legH, B);
-  if (f.coat) cell(-tw / 2, 1.5, tw, legH, B);
-  // torso
-  cell(-tw / 2, legH, tw, torsoH, B); cell(tw / 2 - 1, legH, 1, torsoH, R);
-  // arms
+  const tw = 4 + wide + (h % 2), hw = 3;
+  const B = pal.body, M = pal.mid, Rm = pal.rim;
+  if (f.cape) cell(-tw / 2 - 0.5, 1, tw + 1, legH + torsoH - 1, '#4a1418');
+  const st = (h >> 3) % 2;
+  cell(-tw / 2 + 0.5, 0, 1.5, legH, B); cell(tw / 2 - 2 + st * 0.5, 0, 1.5, legH, B);
+  if (f.coat) cell(-tw / 2, 1, tw, legH, B);
+  cell(-tw / 2, legH, tw, torsoH, B); cell(tw / 2 - 1, legH, 1, torsoH, Rm);
   cell(-tw / 2 - 1, legH + 1, 1, torsoH - 1, M); cell(tw / 2, legH + 1, 1, torsoH - 1, M);
-  // head
   const hy = legH + torsoH;
-  cell(-hw / 2, hy, hw, headH, B); cell(hw / 2 - 0.8, hy + 0.5, 0.8, headH - 1, R);
-  // hat
-  const hat = f.hat || ['none', 'cap', 'hood', 'band'][h % 4];
-  const top = hy + headH;
-  if (hat === 'cap') { cell(-hw / 2 - 0.5, top - 0.6, hw + 1.6, 1, M); cell(-hw / 2, top, hw, 1, B); }
-  if (hat === 'tall') { cell(-hw / 2 - 0.5, top - 0.5, hw + 1, 0.8, M); cell(-hw / 2 + 0.3, top, hw - 0.6, 3, B); }
-  if (hat === 'hood') { cell(-hw / 2 - 0.6, hy + 0.5, hw + 1.2, headH + 0.6, M); cell(-hw / 2, top + 0.4, hw, 1, M); }
-  if (hat === 'band') cell(-hw / 2, top - 1.4, hw, 0.6, C.rust);
-  if (hat === 'helm') { cell(-hw / 2 - 0.4, hy + 0.6, hw + 0.8, headH, M); cell(-0.2, hy + 1, 0.4, headH - 1.4, '#111'); }
-  if (hat === 'plume') { cell(-hw / 2 - 0.4, hy + 0.6, hw + 0.8, headH, M); cell(-0.4, top, 0.8, 2.4, '#a33'); cell(0.4, top + 1.4, 1.2, 0.8, '#a33'); }
-  if (hat === 'goggles') cell(-hw / 2, top - 1.6, hw, 0.8, C.amber);
-  if (hat === 'lamp') { cell(-hw / 2 - 0.3, top - 0.8, hw + 0.6, 1, M); cell(-0.4, top - 0.2, 0.8, 0.8, C.amber); }
-  if (hat === 'mask') { cell(-hw / 2 - 0.3, hy + 0.4, hw + 0.6, headH - 0.2, M); cell(-hw / 2 + 0.2, hy + 1.4, hw - 0.4, 0.6, C.amber); }
-  // item, held in the right hand
-  const ix = tw / 2 + 0.5, iy = legH;
-  const I = f.item || ['bag', 'none', 'staff'][h % 3];
-  const steel = '#b8bcc4';
-  if (I === 'sword') { cell(ix, iy, 0.6, torsoH + 3, steel); cell(ix - 0.6, iy + 1, 1.8, 0.5, M); }
-  if (I === 'great') { cell(ix, iy - 1, 1, torsoH + 6, steel); cell(ix - 1, iy + 1, 3, 0.6, M); }
-  if (I === 'rapier') cell(ix, iy, 0.4, torsoH + 4, steel);
-  if (I === 'broken') cell(ix, iy, 0.6, torsoH, steel);
-  if (I === 'twin') { cell(ix, iy, 0.5, torsoH + 2, steel); cell(-tw / 2 - 1.5, iy, 0.5, torsoH + 2, steel); }
-  if (I === 'spear') { cell(ix, 0, 0.5, size + 2, M); cell(ix - 0.4, size + 1, 1.3, 1.4, steel); }
-  if (I === 'flag') { cell(ix, 0, 0.5, size + 1, M); cell(ix + 0.5, size - 3, 3, 2.4, '#8c2f2a'); }
-  if (I === 'shield') cell(-tw / 2 - 2.4, legH, 2.4, torsoH + 1, M);
-  if (I === 'tower') cell(-tw / 2 - 3, 1, 3, torsoH + legH, M);
-  if (I === 'bag') cell(ix - 0.5, iy - 1.5, 2.2, 2, M);
-  if (I === 'lantern') { cell(ix, iy - 0.5, 0.4, 1, M); cell(ix - 0.5, iy - 2, 1.4, 1.6, C.amber); }
-  if (I === 'bow') { cell(ix, iy - 1, 0.5, torsoH + 3, M); cell(ix + 0.5, iy - 1, 0.5, 0.5, M); cell(ix + 0.5, iy + torsoH + 1.5, 0.5, 0.5, M); }
-  if (I === 'brush') { cell(ix, iy - 2, 0.4, size - 2, M); cell(ix - 0.6, size - 4, 1.6, 1.4, B); }
-  if (I === 'wire') { cell(ix, iy, 1.6, 1.2, M); cell(ix + 1.4, iy + 1, 0.3, 3, M); }
-  if (I === 'lute') { cell(-tw / 2 + 0.5, legH + 0.5, 3, 2, M); cell(tw / 2 - 0.5, legH + 2, 2.5, 0.5, M); }
-  if (I === 'mug') cell(ix, iy + 1, 1.4, 1.4, C.amber);
-  if (I === 'club') cell(ix, iy, 1, torsoH + 2, M);
-  if (I === 'bomb') { cell(ix, iy - 1, 1.6, 1.6, '#222'); cell(ix + 1.2, iy + 0.4, 0.4, 0.8, C.amber); }
-  if (I === 'pick') { cell(ix, iy - 1, 0.5, torsoH + 2, M); cell(ix - 1.2, iy + torsoH, 2.8, 0.6, steel); }
-  if (I === 'roll') cell(ix, iy, 0.8, 3, '#d8caa0');
-  if (I === 'hammer') { cell(ix, iy - 1, 0.5, torsoH + 2, M); cell(ix - 0.8, iy + torsoH, 2, 1.4, steel); }
-  if (I === 'wrench') { cell(ix, iy, 0.5, torsoH, steel); cell(ix - 0.4, iy + torsoH - 0.4, 1.3, 0.8, steel); }
-  if (I === 'clock') { cell(ix - 0.3, iy, 1.6, 1.6, C.gold); }
-  if (I === 'torch') { cell(ix, iy, 0.6, 2.5, steel); cell(ix, iy + 2.5, 0.6, 0.6, C.amber); }
-  if (I === 'baton') { cell(ix, iy - 0.5, 0.6, torsoH + 1, '#2a2a2a'); cell(ix, iy + torsoH, 0.6, 0.6, C.amber); }
-  if (I === 'staff') cell(ix, 0, 0.5, size, M);
+  cell(-hw / 2, hy, hw, headH, B); cell(hw / 2 - 1, hy + 1, 1, headH - 1, Rm);
+  const hat = f.hat || 'none', top = hy + headH;
+  if (hat === 'cap') { cell(-hw / 2 - 1, top - 1, hw + 2, 1, M); cell(-hw / 2, top, hw, 1, B); }
+  if (hat === 'tall') { cell(-hw / 2 - 1, top - 1, hw + 2, 1, M); cell(-hw / 2, top, hw, 3, B); }
+  if (hat === 'hood') { cell(-hw / 2 - 1, hy, hw + 2, headH + 1, M); }
+  if (hat === 'band') cell(-hw / 2, top - 2, hw, 1, PAL.rust);
+  if (hat === 'helm') { cell(-hw / 2 - 1, hy, hw + 2, headH + 1, M); cell(0, hy + 1, 1, headH - 1, '#0a0a0c'); }
+  if (hat === 'plume') { cell(-hw / 2 - 1, hy, hw + 2, headH + 1, M); cell(0, top + 1, 1, 3, PAL.blood); cell(1, top + 3, 2, 1, PAL.blood); }
+  if (hat === 'goggles') cell(-hw / 2, top - 2, hw, 1, PAL.amber);
+  if (hat === 'lamp') { cell(-hw / 2 - 1, top - 1, hw + 2, 1, M); cell(0, top, 1, 1, PAL.lamp); }
+  if (hat === 'mask') { cell(-hw / 2 - 1, hy, hw + 2, headH, M); cell(-hw / 2, hy + 1, hw, 1, PAL.amber); }
+  const ix = tw / 2 + 1, iy = legH, I = f.item || 'none', steel = '#b8bcc4';
+  const items = {
+    sword: () => { cell(ix, iy, 1, torsoH + 3, steel); cell(ix - 1, iy + 1, 3, 1, M); },
+    great: () => { cell(ix, iy - 1, 1, torsoH + 6, steel); cell(ix - 1, iy + 1, 3, 1, M); },
+    rapier: () => cell(ix, iy, 1, torsoH + 4, steel), broken: () => cell(ix, iy, 1, torsoH, steel),
+    twin: () => { cell(ix, iy, 1, torsoH + 2, steel); cell(-tw / 2 - 2, iy, 1, torsoH + 2, steel); },
+    spear: () => { cell(ix, 0, 1, size + 2, M); cell(ix, size + 2, 1, 2, steel); },
+    flag: () => { cell(ix, 0, 1, size + 1, M); cell(ix + 1, size - 3, 3, 2, PAL.blood); },
+    shield: () => cell(-tw / 2 - 3, legH, 2, torsoH + 1, M), tower: () => cell(-tw / 2 - 3, 1, 3, torsoH + legH, M),
+    bag: () => cell(ix - 1, iy - 2, 2, 2, M), lantern: () => { cell(ix, iy, 1, 1, M); cell(ix, iy - 2, 1, 2, PAL.lamp); },
+    bow: () => { cell(ix, iy - 1, 1, torsoH + 3, M); cell(ix + 1, iy - 1, 1, 1, M); cell(ix + 1, iy + torsoH + 1, 1, 1, M); },
+    brush: () => { cell(ix, iy - 2, 1, size - 2, M); cell(ix - 1, size - 4, 3, 1, B); },
+    wire: () => { cell(ix, iy, 2, 1, M); cell(ix + 1, iy + 1, 1, 3, M); }, lute: () => cell(-tw / 2, legH, 3, 2, M),
+    mug: () => cell(ix, iy + 1, 1, 2, PAL.amber), club: () => cell(ix, iy, 1, torsoH + 2, M),
+    bomb: () => { cell(ix, iy - 1, 2, 2, '#18181c'); cell(ix + 1, iy + 1, 1, 1, PAL.lamp); },
+    pick: () => { cell(ix, iy - 1, 1, torsoH + 2, M); cell(ix - 1, iy + torsoH, 3, 1, steel); }, roll: () => cell(ix, iy, 1, 3, '#d8caa0'),
+    hammer: () => { cell(ix, iy - 1, 1, torsoH + 2, M); cell(ix - 1, iy + torsoH, 3, 2, steel); },
+    wrench: () => { cell(ix, iy, 1, torsoH, steel); cell(ix - 1, iy + torsoH - 1, 2, 1, steel); },
+    clock: () => cell(ix, iy, 2, 2, PAL.amberHi), torch: () => { cell(ix, iy, 1, 3, steel); cell(ix, iy + 3, 1, 1, PAL.lamp); },
+    baton: () => { cell(ix, iy - 1, 1, torsoH + 1, '#1a1a1e'); cell(ix, iy + torsoH, 1, 1, PAL.lamp); },
+  };
+  if (items[I]) items[I]();
 }
-function drawMachine(kind, cx, by, p, pal) {
-  const cell = (gx, gy, gw, gh, c) => rect(Math.round(cx + gx * p), Math.round(by - (gy + gh) * p), Math.round(gw * p), Math.round(gh * p), c);
-  const B = pal.body, M = pal.mid, R = pal.rim, G = C.amber;
-  switch (kind) {
-    case 'rat': cell(-4, 1, 6, 3, B); cell(2, 2, 2, 2, M); cell(3.4, 3, 0.6, 0.6, G); cell(-6, 2, 2, 0.6, M); cell(-6, 2.6, 0.6, 1.4, M);
-      cell(-3, 0, 1, 1, M); cell(0, 0, 1, 1, M); cell(-1.2, 4, 1.4, 1.4, R); break; // wind-up key
-    case 'scraprat': cell(-4, 1, 6, 3, M); cell(-3, 4, 2, 1, R); cell(0, 4, 1, 1.4, B); cell(2, 2, 2, 2, B); cell(3.4, 3, 0.6, 0.6, G);
-      cell(-6, 1, 2, 0.6, M); cell(-3, 0, 1, 1, B); cell(0, 0, 1, 1, B); break;
-    case 'spider': cell(-2.5, 3, 5, 3, B); cell(-1, 6, 2, 1, M); cell(-0.6, 4.6, 1.2, 0.8, G);
-      for (let i = 0; i < 4; i++) { cell(-6 + i * 0.6, 0, 0.6, 3 + i * 0.4, M); cell(5.4 - i * 0.6, 0, 0.6, 3 + i * 0.4, M); cell(-6 + i * 0.6, 3 + i * 0.4, 3.5 - i * 0.6, 0.5, M); cell(2.5, 3 + i * 0.4, 3.5 - i * 0.6, 0.5, M); }
-      break;
-    case 'xbow': cell(-0.5, 0, 1, 6, M); cell(-3, 0, 0.6, 3, M); cell(2.4, 0, 0.6, 3, M); cell(-3, 6, 6, 2, B);
-      cell(-5, 7.5, 10, 0.6, R); cell(-5, 7, 0.6, 1.6, M); cell(4.4, 7, 0.6, 1.6, M); cell(1, 6.5, 1, 1, G); break;
-    case 'golem': cell(-4, 0, 3, 5, B); cell(1, 0, 3, 5, B); cell(-5, 5, 10, 8, B); cell(4, 5, 1, 8, R); cell(-7, 6, 2, 6, M); cell(5, 6, 2, 6, M);
-      cell(-2, 13, 4, 3, M); cell(-1.2, 14, 2.4, 0.8, G); cell(-1, 8, 2, 2, G); break;
-    case 'hound': cell(-5, 3, 9, 3, B); cell(3, 5, 3, 3, B); cell(5.5, 6, 1.5, 1, M); cell(4.6, 6.6, 0.6, 0.6, G);
-      cell(-5, 0, 1, 3, M); cell(-3, 0, 1, 3, M); cell(1, 0, 1, 3, M); cell(3, 0, 1, 3, M); cell(-7, 5, 2, 0.6, M); cell(-2, 6, 2, 1, R); break;
-    case 'hammer': cell(-3, 0, 6, 2, M); cell(-2, 2, 4, 6, B); cell(2, 4, 1, 4, R); cell(-0.5, 8, 1, 4, M); cell(-1, 12, 5, 3, '#b8bcc4'); cell(-1, 4.5, 2, 1, G); break;
-    case 'mech': cell(-5, 0, 3, 7, B); cell(2, 0, 3, 7, B); cell(-6, 7, 12, 8, B); cell(5, 7, 1, 8, R); cell(-9, 8, 3, 7, M); cell(6, 8, 3, 7, M);
-      cell(-3, 15, 6, 3, M); cell(-2, 16, 4, 1, G); cell(-2.5, 9, 5, 3, shade(G, -0.3)); cell(-4, 18, 1, 3, M); break; // chimney
-    case 'butler': cell(-1.8, 0, 1.4, 6, B); cell(0.4, 0, 1.4, 6, B); cell(-2.5, 6, 5, 6, B); cell(1.5, 6, 1, 6, R); cell(-3.2, 7, 0.7, 4, M);
-      cell(2.5, 7, 0.7, 4, M); cell(2.5, 11, 2, 0.5, M); cell(-1.5, 12, 3, 3, M); cell(-0.9, 13.3, 0.6, 0.6, G); cell(0.3, 13.3, 0.6, 0.6, G);
-      cell(-2.2, 15, 4.4, 0.6, B); cell(-1.4, 15.6, 2.8, 3, B); break; // top hat
-    case 'furnace': cell(-5, 0, 4, 6, B); cell(1, 0, 4, 6, B); cell(-7, 6, 14, 10, B); cell(6, 6, 1, 10, R); cell(-10, 7, 3, 8, M); cell(7, 7, 3, 8, M);
-      cell(-3, 9, 6, 4, G); cell(-2, 10, 4, 2, '#ffd27a'); cell(-3, 16, 6, 3, M); cell(-1, 19, 2, 2, B); break;
+function drawMachine(g, kind, cx, by, p, pal) {
+  const cell = (gx, gy, gw, gh, c) => { const x0 = Math.round(cx + gx * p), x1 = Math.round(cx + (gx + gw) * p), y1 = Math.round(by - gy * p), y0 = Math.round(by - (gy + gh) * p); R(g, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0), c); };
+  const B = pal.body, M = pal.mid, Rm = pal.rim, G = PAL.lamp;
+  const k = {
+    rat: () => { cell(-4, 1, 6, 3, B); cell(2, 2, 2, 2, M); cell(3, 3, 1, 1, G); cell(-6, 2, 2, 1, M); cell(-3, 0, 1, 1, M); cell(0, 0, 1, 1, M); cell(-1, 4, 1, 2, Rm); cell(-2, 5, 3, 1, Rm); },
+    scraprat: () => { cell(-4, 1, 6, 3, M); cell(-3, 4, 2, 1, Rm); cell(0, 4, 1, 1, B); cell(2, 2, 2, 2, B); cell(3, 3, 1, 1, G); cell(-6, 1, 2, 1, M); cell(-3, 0, 1, 1, B); cell(0, 0, 1, 1, B); },
+    spider: () => { cell(-3, 3, 6, 3, B); cell(-1, 6, 2, 1, M); cell(0, 4, 1, 1, G); for (let i = 0; i < 3; i++) { cell(-6 + i, 0, 1, 3 + i, M); cell(5 - i, 0, 1, 3 + i, M); cell(-6 + i, 3 + i, 3 - i, 1, M); cell(3, 3 + i, 3 - i, 1, M); } },
+    xbow: () => { cell(0, 0, 1, 6, M); cell(-3, 0, 1, 3, M); cell(3, 0, 1, 3, M); cell(-3, 6, 7, 2, B); cell(-5, 8, 11, 1, Rm); cell(-5, 7, 1, 2, M); cell(5, 7, 1, 2, M); cell(1, 7, 1, 1, G); },
+    golem: () => { cell(-4, 0, 3, 5, B); cell(1, 0, 3, 5, B); cell(-5, 5, 10, 7, B); cell(4, 5, 1, 7, Rm); cell(-7, 6, 2, 5, M); cell(5, 6, 2, 5, M); cell(-2, 12, 4, 3, M); cell(-1, 13, 2, 1, G); cell(-1, 8, 2, 2, G); },
+    hound: () => { cell(-5, 3, 9, 3, B); cell(3, 5, 3, 3, B); cell(6, 6, 1, 1, M); cell(5, 7, 1, 1, G); cell(-5, 0, 1, 3, M); cell(-3, 0, 1, 3, M); cell(1, 0, 1, 3, M); cell(3, 0, 1, 3, M); cell(-7, 5, 2, 1, M); cell(-2, 6, 2, 1, Rm); },
+    hammer: () => { cell(-3, 0, 6, 2, M); cell(-2, 2, 4, 6, B); cell(1, 3, 1, 5, Rm); cell(0, 8, 1, 3, M); cell(-2, 11, 5, 3, '#8a8e96'); cell(-1, 4, 2, 1, G); },
+    mech: () => { cell(-5, 0, 3, 5, B); cell(2, 0, 3, 5, B); cell(-6, 5, 12, 7, B); cell(5, 5, 1, 7, Rm); cell(-8, 6, 2, 6, M); cell(6, 6, 2, 6, M); cell(-3, 12, 6, 2, M); cell(-2, 13, 4, 1, G); cell(-3, 7, 6, 2, mixHex(G, '#000000', 0.4)); cell(-5, 12, 1, 3, M); },
+    butler: () => { cell(-2, 0, 1, 5, B); cell(1, 0, 1, 5, B); cell(-2, 5, 4, 5, B); cell(1, 5, 1, 5, Rm); cell(-3, 6, 1, 3, M); cell(2, 6, 1, 3, M); cell(3, 8, 2, 1, M); cell(-1, 10, 3, 3, M); cell(-1, 11, 1, 1, G); cell(1, 11, 1, 1, G); cell(-2, 13, 5, 1, B); cell(-1, 14, 3, 2, B); },
+    furnace: () => { cell(-5, 0, 4, 4, B); cell(1, 0, 4, 4, B); cell(-6, 4, 12, 8, B); cell(5, 4, 1, 8, Rm); cell(-8, 5, 2, 6, M); cell(6, 5, 2, 6, M); cell(-3, 6, 6, 4, G); cell(-2, 7, 4, 2, PAL.amberHi); cell(-3, 12, 6, 2, M); cell(-1, 14, 2, 1, B); },
+  };
+  if (k[kind]) k[kind]();
+}
+
+// ---- Card icons: 12×12 bitmaps (the main game's card-face style) --------------------------
+const ICONS = {
+  attack: ['..........##', '.........###', '........###.', '.......###..', '..#...###...', '..##.###....', '...####.....', '....##......', '...####.....', '..##..##....', '.##.........', '##..........'],
+  fire: ['.....#......', '.....##.....', '....###.....', '....####....', '...#####.#..', '..#######...', '..########..', '.####..###..', '.###....###.', '.###....###.', '..###..###..', '...######...'],
+  heal: ['....####....', '....####....', '....####....', '....####....', '############', '############', '############', '############', '....####....', '....####....', '....####....', '....####....'],
+  buff: ['.....##.....', '....####....', '...######...', '..########..', '.####..####.', '####.##.####', '....####....', '....####....', '....####....', '....####....', '....####....', '....####....'],
+  debuff: ['....####....', '..########..', '.###....###.', '##...##...##', '#...####...#', '#...####...#', '##...##...##', '.###....###.', '..########..', '....####....', '..#..#..#...', '.#..#..#....'],
+  utility: ['.########...', '.#......##..', '.#.####.###.', '.#........#.', '.#.######.#.', '.#........#.', '.#.######.#.', '.#........#.', '.#.#####..#.', '.#........#.', '.##########.', '............'],
+  companion: ['..##....##..', '.####..####.', '.####..####.', '..##....##..', '............', '.####..####.', '######.#####', '######.#####', '######.#####', '............', '............', '............'],
+  gear: ['....####....', '..#.####.#..', '.##########.', '..###..###..', '.###....###.', '####....####', '####....####', '.###....###.', '..###..###..', '.##########.', '..#.####.#..', '....####....'],
+  fuse: ['##........##', '###......###', '.###....###.', '..###..###..', '...######...', '....####....', '....####....', '...######...', '..###..###..', '.##########.', '############', '............'],
+  chain: ['.####.......', '##..##......', '#....#......', '##..####....', '.####..##...', '....#....#..', '....##..####', '......####.#', '.........#.#', '.........##.', '............', '............'],
+  shield: ['..########..', '.##########.', '.##########.', '.####..####.', '.###....###.', '.####..####.', '.##########.', '..########..', '..########..', '...######...', '....####....', '.....##.....'],
+};
+const ICON_OF = {
+  ember: 'fire', nail: 'attack', molten: 'fire', smoke: 'fire', bandage: 'heal', note: 'utility', memo: 'utility', coin: 'utility', resolve: 'buff',
+  plate: 'shield', chain: 'chain', hazard: 'utility', furnace: 'fuse', cog: 'gear', pipe: 'gear', scrap: 'companion', rebuild: 'gear', map: 'utility',
+  shields: 'shield', rank: 'shield', horn: 'buff', banner: 'buff', gauntlet: 'attack',
+  s_strike: 'attack', s_order: 'buff', s_tag: 'utility', s_patrol: 'companion', s_oath: 'heal', s_signal: 'fuse', s_temper: 'fuse', s_cog: 'gear',
+  s_salvage: 'gear', s_chase: 'attack', s_charge: 'buff', s_aid: 'heal', t_spear: 'attack', t_writ: 'buff', t_march: 'companion', t_mail: 'shield', t_assault: 'buff',
+};
+function drawIcon(g, rows, x, y, px, color) { g.fillStyle = color; rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(x + i * px, y + j * px, px, px); }); }
+const SHIELD7 = ['#######', '#.....#', '#.....#', '#.....#', '.#...#.', '..#.#..', '...#...'];
+
+// ---- Card faces --------------------------------------------------------------------------------
+const PER_C = { 급함: '#e88a5a', 차분함: '#8ab8dc', 낯가림: '#b0aaa0', 도전: '#e8685a', 꼼꼼함: '#dcc46a', 친근함: '#8fc27a', 평범함: '#a39a8c' };
+const KIND = { scroll: { c: PAL.gear, fill: '#111823', label: '스크롤' }, skill: { c: PAL.amber, fill: '#1e1610', label: '스킬' }, ult: { c: PAL.bloodHi, fill: '#2a0e0c', label: '혼향' } };
+function shortName(name, maxW) {
+  const n = name.replace(/ \(.+\)/, '');
+  if (measure(n, 10) <= maxW) return n;
+  const last = n.split(' ').pop();
+  return measure(last, 10) <= maxW ? last : last.slice(0, 3);
+}
+function hintOf(d, enh) {
+  const t = enh ? d.eText : d.text;
+  let m;
+  if ((m = t.match(/(\d+) 피해 (\d+)번/))) return `피해 ${m[1]}×${m[2]}`;
+  if ((m = t.match(/(\d+) 피해/))) return `피해 ${m[1]}`;
+  if ((m = t.match(/카드 (\d+)장/))) return `뽑기 ${m[1]}`;
+  if ((m = t.match(/(\+\d+\/\+\d+)/))) return m[1];
+  if ((m = t.match(/체력 \+(\d+)/))) return `회복 ${m[1]}`;
+  if (/소환/.test(t)) return '소환';
+  if (/의지 \+/.test(t)) return '의지 +1';
+  if (/공격 불가|공격 못/.test(t)) return '묶기';
+  if (/융합/.test(t)) return '융합';
+  if (/되살림/.test(t)) return '부활';
+  return '보조';
+}
+function rivets(g, x, y, w, h) { for (const [a, b] of [[x + 1, y + 1], [x + w - 3, y + 1], [x + 1, y + h - 3], [x + w - 3, y + h - 3]]) { R(g, a, b, 2, 2, PAL.rivet); R(g, a, b, 1, 1, '#d8c8a8'); } }
+function plateNum(g, x, y, v, c, base) {
+  R(g, x, y, 15, 11, PAL.void); R(g, x + 1, y + 1, 13, 9, mixHex(c, '#000000', 0.65));
+  text(g, String(v), x + 8, y + 1, 10, v > base ? C.green : v < base ? PAL.bloodHi : PAL.ink, 'center', true, false);
+}
+function artWindow(g, x, y, w, h) { R(g, x, y, w, h, '#0a090d'); for (let k = 0; k < 3; k++) R(g, x + 3 + k * 2, y + h - 1 - k, w - 6 - k * 4, 1, mixHex('#0a090d', PAL.lamp, 0.06 + k * 0.03)); }
+function figInWindow(g, id, x, y, w, h, tribe) { // crop the feet, never the head
+  const d = DEFS[id]; const tall = d && d.shape ? 16 : ((FIG[(d && d.figOf) || id] || {}).size || 14);
+  const p = 2; const figH = (tall + 3) * p;
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  drawFig(g, id, x + w / 2, y + h - 1 + Math.max(0, figH - h + 2), p, tribe);
+  g.restore();
+}
+const handCv = document.createElement('canvas'); handCv.width = HW + 4; handCv.height = HH + 4;
+function paintHandFace(c, s) { // into handCv, 2px margin
+  const g = handCv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, handCv.width, handCv.height);
+  const d = DEFS[c.id], x = 2, y = 2, kind = d.kind === 'ally' ? null : KIND[c.enh ? 'ult' : d.kind];
+  const edge = kind ? kind.c : mixHex(TRIBE_C[d.tribe], '#000000', 0.15);
+  R(g, x - 1, y - 1, HW + 2, HH + 2, PAL.void);
+  R(g, x, y, HW, HH, edge); R(g, x + 1, y + 1, HW - 2, HH - 2, kind ? kind.fill : PAL.panel);
+  rivets(g, x, y, HW, HH);
+  artWindow(g, x + 4, y + 4, HW - 8, 30);
+  if (d.kind === 'ally') figInWindow(g, c.id, x + 4, y + 4, HW - 8, 30, d.tribe);
+  else drawIcon(g, ICONS[ICON_OF[c.id] || 'utility'], x + HW / 2 - 12, y + 7, 2, kind.c);
+  const cost = costOf(s, c), base = c.enh ? d.eCost : d.cost;
+  R(g, x + 2, y + 2, 12, 12, PAL.void); R(g, x + 3, y + 3, 10, 10, '#18304a');
+  text(g, String(cost), x + 8, y + 3, 10, cost < base ? C.green : PAL.ink, 'center', true, false);
+  text(g, shortName(d.name, HW - 6), x + HW / 2, y + 37, 10, PAL.ink, 'center', false, false);
+  if (d.kind === 'ally') {
+    text(g, d.per, x + HW / 2, y + 48, 10, PER_C[d.per], 'center', false, false);
+    plateNum(g, x + 3, y + HH - 13, d.atk, PAL.amber, d.atk);
+    const hp = d.hp + (s.combo === 'n' && d.per === '급함' ? 1 : 0); plateNum(g, x + HW - 18, y + HH - 13, hp, PAL.bloodHi, d.hp);
+    if (d.kws.length) R(g, x + HW / 2 - 2, y + HH - 9, 4, 4, C.violet);
+  } else {
+    text(g, kind.label, x + HW / 2, y + 48, 10, kind.c, 'center', false, false);
+    text(g, hintOf(d, c.enh), x + HW / 2, y + HH - 14, 10, PAL.inkDim, 'center', false, false);
   }
 }
+function drawHand(g) {
+  const me = state.me, n = me.hand.length;
+  const order = me.hand.map((c, i) => i);
+  const top = ui.focus && ui.focus.card ? me.hand.indexOf(ui.focus.card) : -1;
+  for (const i of order) if (i !== top) drawOneHand(g, me, i, n, false);
+  if (top >= 0) drawOneHand(g, me, top, n, true);
+}
+function drawOneHand(g, me, i, n, focused) {
+  const c = me.hand[i], pose = handPose(i, n);
+  const lift = focused ? 34 : (c.fresh > 0 ? -Math.round(c.fresh * 60) : 0);
+  paintHandFace(c, me);
+  g.save(); g.translate(pose.x, pose.y - lift + HH / 2); g.rotate(focused ? 0 : pose.ang);
+  g.drawImage(handCv, -HW / 2 - 2, -HH - 2);
+  const playable = canPlay(me, c);
+  if (!playable) { g.globalAlpha = 0.5; g.fillStyle = PAL.void; g.fillRect(-HW / 2, -HH, HW, HH); g.globalAlpha = 1; }
+  else if (state.active === 'me') { g.fillStyle = C.green; g.fillRect(-HW / 2 + 4, -HH - 3, HW - 8, 2); }
+  if (focused) { g.strokeStyle = PAL.amberHi; g.lineWidth = 1; g.strokeRect(-HW / 2 - 1.5, -HH - 1.5, HW + 3, HH + 3); }
+  g.restore();
+}
 
-// ---- Drawing the board --------------------------------------------------------------------
-function chip(x, y, label, c, on = true, size = 11) {
-  ctx.font = `${size}px ${FONT}`; const w = ctx.measureText(label).width + 8;
-  rect(x, y, w, size + 5, on ? shade(c, -0.55) : '#16161a'); frameRect(x, y, w, size + 5, on ? c : '#3c3c42', 1);
-  text(label, x + w / 2, y + (size + 5) / 2 + 0.5, size, on ? c : '#8e8a82'); return w;
+// ---- The field -------------------------------------------------------------------------------
+function drawSlots(g) {
+  for (const key of ['foe', 'me']) for (let i = 0; i < tune.field_slots; i++) {
+    const r = fieldRect(key, i, tune.field_slots);
+    R(g, r.x, r.y + r.h - 6, r.w, 6, 'rgba(8,8,10,0.55)'); R(g, r.x + 2, r.y + r.h - 5, r.w - 4, 1, 'rgba(92,92,106,0.35)');
+  }
 }
-const PER_C = { 급함: '#e07a4a', 차분함: '#7ab0d8', 낯가림: '#a0a0a0', 도전: '#e05050', 꼼꼼함: '#d8c060', 친근함: '#80c880', 평범함: '#9a9288' };
-function statBadge(x, y, v, c, base) {
-  rect(x, y, 28, 24, '#111'); frameRect(x, y, 28, 24, c, 2);
-  text(String(v), x + 14, y + 13, 17, v > base ? C.green : v < base ? C.red : C.ink, 'center', 'bold');
+function drawAlly(g, a, r, mode) {
+  const d = DEFS[a.id];
+  let ox = 0, oy = 0;
+  if (a.lunge > 0 && a.lungeTo) { const k = Math.sin((a.lunge / 0.25) * Math.PI) * 0.22; ox = Math.round((a.lungeTo.x - (r.x + r.w / 2)) * k); oy = Math.round((a.lungeTo.y - (r.y + r.h / 2)) * k); }
+  const x = r.x + ox, y = r.y + oy;
+  R(g, x + 2, y + r.h, r.w - 4, 2, 'rgba(0,0,0,0.5)');                 // contact shadow
+  R(g, x - 1, y - 1, r.w + 2, r.h + 2, PAL.void);
+  R(g, x, y, r.w, r.h, mixHex(TRIBE_C[a.tribe], '#000000', 0.35)); R(g, x + 1, y + 1, r.w - 2, r.h - 2, PAL.panel);
+  rivets(g, x, y, r.w, r.h);
+  artWindow(g, x + 3, y + 3, r.w - 6, 30);
+  figInWindow(g, a.id, x + 3, y + 3, r.w - 6, 30, a.tribe);
+  if (a.flash > 0) { R(g, x, y, r.w, r.h, 'rgba(255,240,220,0.7)'); }
+  if (a.frozen) { for (let yy = 0; yy < r.h; yy += 2) R(g, x + ((yy / 2) % 2), y + yy, r.w, 1, 'rgba(111,168,214,0.28)'); text(g, '묶임', x + r.w / 2, y + 12, 10, '#cfe4f4', 'center', true); }
+  text(g, shortName(a.name, r.w - 4), x + r.w / 2, y + 34, 10, PAL.ink, 'center');
+  // personality, then a violet pip per keyword (bright while its condition holds)
+  ctx.font = font(10); const pw = measure(a.per, 10);
+  const kx = x + r.w / 2 + Math.ceil(pw / 2) + 2;
+  text(g, a.per, x + r.w / 2 - (d.kws.length ? 3 * d.kws.length : 0), y + 46, 10, PER_C[a.per], 'center', false);
+  d.kws.forEach((k, i) => { const on = kwOn(a, k); R(g, kx - 3 * d.kws.length + i * 5, y + 49, 3, 3, on ? C.violet : PAL.inkOff); });
+  plateNum(g, x + 2, y + r.h - 13, atkOf(a), PAL.amber, d.atk);
+  plateNum(g, x + r.w - 17, y + r.h - 13, a.hp, PAL.bloodHi, a.hp < a.max ? a.hp + 1 : d.hp);
+  if (isTaunt(a)) { drawIcon(g, SHIELD7, x + r.w - 10, y + 4, 1, PAL.ink); }
+  if (a.fused) R(g, x + 4, y + 4, 3, 3, PAL.amberHi);
+  const mine = a.side.key === 'me' && state.active === 'me';
+  const ready = mine && attackTargets(a).length > 0;
+  if (ready) { R(g, x, y - 3, r.w, 2, C.green); }
+  else if (a.side.key === state.active && a.born === state.turnId && !shy(a)) text(g, '대기', x + r.w / 2, y + 12, 10, PAL.inkDim, 'center', false, true);
+  if (mode === 'sel') { g.strokeStyle = PAL.amberHi; g.lineWidth = 1; g.strokeRect(x - 2.5, y - 2.5, r.w + 5, r.h + 5); }
+  if (mode === 'tgt') corners(g, x - 3, y - 3, r.w + 6, r.h + 6, PAL.bloodHi);
 }
-function drawAllyCard(a, r, mode) {
-  const d = D(a), tc = TRIBE_C[a.tribe];
-  const lx = a.lunge > 0 && a.lungeTo ? (a.lungeTo.x - (r.x + r.w / 2)) * Math.sin((a.lunge / 0.25) * Math.PI) * 0.25 : 0;
-  const ly = a.lunge > 0 && a.lungeTo ? (a.lungeTo.y - (r.y + r.h / 2)) * Math.sin((a.lunge / 0.25) * Math.PI) * 0.25 : 0;
-  const x = r.x + lx, y = r.y + ly;
-  rect(x, y, r.w, r.h, C.panel); rect(x, y, r.w, 4, tc);
-  // stage glow behind the figure
-  rect(x + 6, y + 22, r.w - 12, 76, '#191b21');
-  drawFig(a.id, x + r.w / 2, y + 96, d.shape ? 3.6 : 4.2, a.tribe);
-  if (a.flash > 0) { ctx.globalAlpha = a.flash * 3; rect(x, y, r.w, r.h, '#fff'); ctx.globalAlpha = 1; }
-  if (a.frozen) { ctx.globalAlpha = 0.35; rect(x, y, r.w, r.h, C.blue); ctx.globalAlpha = 1; text('묶임', x + r.w / 2, y + 60, 14, '#cfe6ff', 'center', 'bold'); }
-  text(fit1(a.name.replace(/ \(.+\)/, ''), r.w - 8, 12), x + r.w / 2, y + 14, 12, C.ink);
-  let cx = x + 4; cx += chip(cx, y + 100, a.per, PER_C[a.per]) + 3;
-  for (const k of d.kws) { const on = kwOn(a, k); cx += chip(cx, y + 100, k, C.violet, on) + 3; }
-  statBadge(x + 4, y + r.h - 26, atkOf(a), C.amber, d.atk);
-  statBadge(x + r.w - 32, y + r.h - 26, a.hp, C.red, a.hp < a.max ? a.hp + 1 : d.hp);
-  if (isTaunt(a)) { rect(x + r.w - 20, y + 20, 14, 16, '#666'); rect(x + r.w - 17, y + 23, 8, 10, '#999'); }
-  if (a.fused) text('융합', x + 22, y + 30, 11, C.gold);
-  const ready = attackTargets(a).length > 0 && a.side.key === 'me' && state.active === 'me';
-  if (a.side.key === state.active && a.born === state.turnId && !ready && !shy(a)) text('대기', x + r.w / 2, y + r.h - 14, 11, C.dim);
-  if (ready) frameRect(x - 2, y - 2, r.w + 4, r.h + 4, C.green, 2);
-  if (mode === 'sel') frameRect(x - 3, y - 3, r.w + 6, r.h + 6, C.gold, 3);
-  if (mode === 'tgt') frameRect(x - 3, y - 3, r.w + 6, r.h + 6, (Math.floor(state.t * 4) % 2) ? C.red : '#ff9080', 3);
-}
+function corners(g, x, y, w, h, c) { for (const [a, b, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) { R(g, sx > 0 ? a : a - 6, sy > 0 ? b : b - 2, 6, 2, c); R(g, sx > 0 ? a : a - 2, sy > 0 ? b : b - 6, 2, 6, c); } }
 function kwOn(a, k) {
   const s = a.side;
   switch (k) {
     case '광폭': return rage(s); case '가속': return accel(s); case '불굴': return unyield(s); case '향기': return scent(s);
     case '동기화': return sync(s); case '신사': return alone(a); case '융합': return true;
-    case '악당': { const v = D(a).villain || []; return v.some(([n]) => a.vt.has(n)); }
+    case '악당': { const v = DEFS[a.id].villain || []; return v.some(([n]) => a.vt.has(n)); }
   }
   return false;
 }
-function cardIcon(d, x, y, enh) {
-  // scrolls: a paper roll with a mark; skills: a gold badge with the baton
-  if (d.kind === 'scroll') {
-    rect(x - 26, y - 20, 52, 40, '#cdbb8e'); rect(x - 30, y - 22, 8, 44, '#a8956a'); rect(x + 22, y - 22, 8, 44, '#a8956a');
-    const t = d.tgt || '';
-    const mark = /enemy/.test(t) || /피해/.test(d.text) ? '#a8402c' : /체력|붕대/.test(d.text) ? '#3f7a3a' : /뽑기|의지/.test(d.text) ? '#2f5a8a' : '#6a4a8a';
-    rect(x - 8, y - 8, 16, 16, mark); rect(x - 4, y - 4, 8, 8, '#cdbb8e');
-  } else {
-    const g = enh ? '#ffd860' : C.gold;
-    ctx.fillStyle = shade(g, -0.5); ctx.beginPath(); ctx.moveTo(x, y - 24); ctx.lineTo(x + 22, y - 6); ctx.lineTo(x + 14, y + 22); ctx.lineTo(x - 14, y + 22); ctx.lineTo(x - 22, y - 6); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.stroke();
-    rect(x - 2, y - 14, 4, 26, '#2a2a2a'); rect(x - 2, y - 16, 4, 4, C.amber);
-  }
+
+// ---- Champions and their plates ------------------------------------------------------------
+function willGems(g, x, y, s) { for (let i = 0; i < tune.will_max; i++) { const on = i < s.will, have = i < s.maxWill; R(g, x + i * 6 + 1, y, 3, 5, on ? PAL.gear : have ? '#24364a' : '#1a1a20'); R(g, x + i * 6, y + 1, 5, 3, on ? PAL.gear : have ? '#24364a' : '#1a1a20'); } }
+function hpBar(g, x, y, w, s) {
+  R(g, x, y, w, 5, PAL.void); const f = Math.max(0, Math.round((w - 2) * s.champ.hp / s.champ.max));
+  R(g, x + 1, y + 1, w - 2, 3, '#2a1010'); R(g, x + 1, y + 1, f, 3, rage(s) ? PAL.bloodHi : PAL.blood);
+  R(g, x + 1 + Math.round((w - 2) * tune.rage_ratio), y, 1, 5, PAL.amberHi);
 }
-function drawHandCard(c, r, s, mode) {
-  const d = DEFS[c.id], playable = canPlay(s, c);
-  const lift = (mode === 'hover' || mode === 'sel') ? -18 : 0;
-  const x = r.x, y = r.y + lift + (c.fresh > 0 ? c.fresh * 120 : 0);
-  const border = d.kind === 'ally' ? TRIBE_C[d.tribe] : d.kind === 'scroll' ? '#b89a60' : (c.enh ? '#ffd860' : C.gold);
-  rect(x, y, r.w, r.h, d.kind === 'skill' ? '#1d2230' : d.kind === 'scroll' ? '#26221c' : C.panel);
-  frameRect(x, y, r.w, r.h, border, c.enh ? 3 : 2);
-  if (d.kind === 'ally') { rect(x + 5, y + 26, r.w - 10, 58, '#191b21'); drawFig(c.id, x + r.w / 2, y + 82, d.shape ? 2.8 : 3.2, d.tribe); }
-  else cardIcon(d, x + r.w / 2, y + 54, c.enh);
-  const cost = costOf(s, c), base = c.enh ? d.eCost : d.cost;
-  ctx.fillStyle = '#183048'; ctx.beginPath(); ctx.arc(x + 14, y + 14, 12, 0, 7); ctx.fill(); ctx.strokeStyle = C.blue; ctx.lineWidth = 2; ctx.stroke();
-  text(String(cost), x + 14, y + 15, 15, cost < base ? C.green : '#fff', 'center', 'bold');
-  text(fit1(d.name.replace(/ \(.+\)/, ''), r.w - 32, 12), x + 30, y + 14, 12, C.ink, 'left');
-  const kindLabel = d.kind === 'ally' ? d.tribe : d.kind === 'scroll' ? '스크롤' : (c.enh ? '혼향 스킬' : '챔피언 스킬');
-  text(kindLabel, x + r.w / 2, y + 92, 11, C.dim);
-  const body = c.enh ? d.eText : (d.kind === 'ally' ? [d.text].filter(Boolean).join('') : d.text);
-  wrap(body || '', r.w - 10, 11).slice(0, d.kind === 'ally' ? 2 : 4).forEach((ln, i) => text(ln, x + r.w / 2, y + 108 + i * 14, 11, '#cfc6b6'));
-  if (d.kind === 'ally') {
-    chip(x + 5, y + r.h - 46, d.per, PER_C[d.per]);
-    statBadge(x + 5, y + r.h - 27, d.atk, C.amber, d.atk); statBadge(x + r.w - 33, y + r.h - 27, d.hp + (s.combo === 'n' && d.per === '급함' ? 1 : 0), C.red, d.hp);
-  }
-  if (!playable && s.key === 'me') { ctx.globalAlpha = 0.45; rect(x, y, r.w, r.h, '#000'); ctx.globalAlpha = 1; }
-  else if (playable && state.active === 'me') frameRect(x - 2, y - 2, r.w + 4, r.h + 4, C.green, 1);
-  if (mode === 'sel') frameRect(x - 3, y - 3, r.w + 6, r.h + 6, C.gold, 3);
-}
-function drawWill(x, y, s, size = 12) {
-  for (let i = 0; i < tune.will_max; i++) {
-    const on = i < s.will, have = i < s.maxWill, px = x + i * (size + 3);
-    ctx.fillStyle = on ? C.blue : have ? '#2a3a4a' : '#1a1a1a';
-    ctx.beginPath(); ctx.moveTo(px + size / 2, y); ctx.lineTo(px + size, y + size / 2); ctx.lineTo(px + size / 2, y + size); ctx.lineTo(px, y + size / 2); ctx.closePath(); ctx.fill();
-  }
-}
-function drawChampKws(x, y, s) {
-  let cx = x;
-  for (const [k, on] of [['광폭', rage(s)], ['가속', accel(s)], ['불굴', unyield(s)], ['향기', scent(s)], ['동기화', sync(s)]]) cx += chip(cx, y, k, C.violet, on) + 3;
-}
-function hpBar(x, y, w, s) {
-  rect(x, y, w, 14, '#2a1414'); rect(x, y, Math.max(0, w * s.champ.hp / s.champ.max), 14, rage(s) ? '#e05a3a' : '#b8473a');
-  rect(x + w * tune.rage_ratio, y - 2, 1, 18, '#ffcf9a');
-}
-function drawChampion(s, mode) {
-  const r = CHAMP_R[s.key]; const sh = s.champ.shake > 0 ? Math.sin(state.t * 80) * 4 : 0;
-  const x = r.x + sh, y = r.y;
-  rect(x, y, r.w, r.h, C.panel); frameRect(x, y, r.w, r.h, s.key === state.active ? C.amber : '#3a3a40', 2);
-  if (s.key === 'foe') {
-    rect(x + 8, y + 8, 96, r.h - 16, '#17181d'); drawFig('turquine', x + 52, y + r.h - 12, 4, '기사');
-    text('터퀸 경', x + 114, y + 20, 18, C.ink, 'left', 'bold'); text('기사 · ' + FOE.passive.split(':')[0], x + 190, y + 21, 11, C.dim, 'left');
-    text(`${Math.max(0, s.champ.hp)} / ${s.champ.max}`, x + r.w - 10, y + 20, 18, '#ff9a8a', 'right', 'bold');
-    hpBar(x + 114, y + 36, r.w - 124, s);
-    drawWill(x + 114, y + 58, s, 10);
-    text(`손패 ${s.hand.length} · 덱 ${s.deck.length} · 혼향 ${tune.honhyang_uses - s.hhUsed}`, x + r.w - 10, y + 64, 11, C.dim, 'right');
-    drawChampKws(x + 114, y + 80, s);
-    text('적 동료가 없을 때만 동료로 칠 수 있음', x + 114, y + 112, 11, C.faint, 'left');
-  } else {
-    const combo = COMBOS[ui.combo];
-    rect(x + 8, y + 8, r.w - 16, 104, '#17181d'); drawFig('arthur', x + r.w / 2, y + 108, 4, '중립');
-    text('아서', x + 12, y + 124, 16, C.ink, 'left', 'bold'); text(combo.name, x + r.w - 10, y + 124, 11, C.gold, 'right');
-    text(`${Math.max(0, s.champ.hp)} / ${s.champ.max}`, x + r.w - 10, y + 144, 16, '#ff9a8a', 'right', 'bold');
-    text('체력', x + 12, y + 144, 11, C.dim, 'left');
-    hpBar(x + 12, y + 156, r.w - 24, s);
-    drawWill(x + 12, y + 178, s, 14);
-    text(`의지 ${s.will}/${s.maxWill}`, x + r.w - 10, y + 185, 11, C.blue, 'right');
-    const kx = x + 12; let cx = kx;
-    [['광폭', rage(s)], ['가속', accel(s)], ['불굴', unyield(s)]].forEach(([k, on]) => { cx += chip(cx, y + 198, k, C.violet, on) + 3; });
-    cx = kx; [['향기', scent(s)], ['동기화', sync(s)]].forEach(([k, on]) => { cx += chip(cx, y + 218, k, C.violet, on) + 3; });
-    text(`덱 ${s.deck.length}`, x + r.w - 10, y + 226, 11, C.dim, 'right');
-  }
-  if (mode === 'tgt') frameRect(x - 3, y - 3, r.w + 6, r.h + 6, (Math.floor(state.t * 4) % 2) ? C.red : '#ff9080', 3);
-}
-function button(r, label, on, hot, sub) {
-  rect(r.x, r.y, r.w, r.h, on ? (hot ? '#3a2a18' : '#2a2018') : '#1a1a1c'); frameRect(r.x, r.y, r.w, r.h, on ? C.amber : '#333', 2);
-  text(label, r.x + r.w / 2, r.y + r.h / 2 - (sub ? 7 : 0), r.h > 50 ? 20 : 14, on ? C.ink : '#8a857c', 'center', 'bold');
-  if (sub) text(sub, r.x + r.w / 2, r.y + r.h / 2 + 12, 11, on ? C.dim : '#7d786f');
-}
-function hoverThing() {
-  if (!state.me || scene !== 'play') return null;
-  const me = state.me;
-  for (let i = me.hand.length - 1; i >= 0; i--) if (inside(mouse, handRect(i, me.hand.length))) return { card: me.hand[i], i };
-  for (const s of [state.me, state.foe]) for (let i = 0; i < s.field.length; i++) if (inside(mouse, fieldRect(s.key, i, s.field.length))) return { ally: s.field[i] };
-  return null;
-}
-function drawInfo() {
-  const r = INFO_R; rect(r.x, r.y, r.w, r.h, C.panel); frameRect(r.x, r.y, r.w, r.h, '#33343a', 1);
-  const hv = ui.hover; let y = r.y + 16;
-  const L = (t, c = '#cfc6b6', size = 12) => { wrap(t, r.w - 16, size).forEach((ln) => { text(ln, r.x + 8, y, size, c, 'left'); y += size + 5; }); };
-  if (hv && (hv.card || hv.ally)) {
-    const c = hv.card, a = hv.ally, d = DEFS[(c || a).id];
-    L(d.name, C.ink, 15); y += 2;
-    if (d.kind === 'ally') {
-      L(`${d.tribe} · 비용 ${d.cost} · ${a ? `${atkOf(a)}/${a.hp}` : `${d.atk}/${d.hp}`}`, C.dim);
-      L(`성격 ${a ? a.per : d.per}: ${PERSONALITY[a ? a.per : d.per]}`, PER_C[a ? a.per : d.per]);
-      if (d.text) L(d.text);
-      for (const k of d.kws) L(`키워드 ${k}: ${KEYWORDS[k]}`, C.violet);
-      if (d.fuse) L('⚙ 융합 소재', C.gold);
-      if (a && d.villain) L(`제거된 동료 ${state.removed}장`, C.violet);
-    } else {
-      L(`${d.kind === 'scroll' ? '스크롤' : '챔피언 스킬'} · 비용 ${c ? costOf(state.me, c) : d.cost}`, C.dim);
-      L(c && c.enh ? d.eText : d.text);
-      if (d.kind === 'skill' && !(c && c.enh)) L(`혼향 강화: ${d.eText}`, C.gold);
-      for (const k of d.kws) L(`키워드 ${k}: ${KEYWORDS[k]}`, C.violet);
+function kwRow(g, x, y, s, list) { let cx = x; for (const [k, on] of list) { text(g, k, cx, y, 10, on ? C.violet : PAL.inkOff, 'left', false, on); cx += measure(k, 10) + 5; } }
+function plateBox(g, r) { R(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, PAL.void); R(g, r.x, r.y, r.w, r.h, PAL.surface); R(g, r.x, r.y, r.w, 1, PAL.lineHi); rivets(g, r.x, r.y, r.w, r.h); }
+function drawChamps(g) {
+  const foe = state.foe, me = state.me, tg = targetSet();
+  for (const s of [foe, me]) {
+    const r = CHAMP_R[s.key], cx = r.x + r.w / 2, sh = s.champ.shake > 0 ? (Math.floor(state.t * 30) % 2 ? 2 : -2) : 0;
+    if (s.key === 'foe') drawFig(g, 'turquine', cx + sh, r.y + r.h - 2, 2, '기사');
+    else { R(g, cx - 24, r.y + r.h - 3, 48, 3, 'rgba(0,0,0,0.5)'); drawFig(g, 'arthur', cx + sh, r.y + r.h - 4, 3, '중립'); }
+    if (tg.has(s.champ)) corners(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4, PAL.bloodHi);
+    if (state.active === s.key) R(g, cx - 10, r.y - 4 + (s.key === 'me' ? 0 : 0), 20, 2, PAL.amber);
+    // long-press ring
+    if (ui.press && ui.press.champ === s.champ && ui.press.held > 0.25) {
+      const k = Math.min(1, ui.press.held / 1.5), n = 24;
+      for (let i = 0; i < Math.round(n * k); i++) { const a = -Math.PI / 2 + i / n * Math.PI * 2; R(g, cx + Math.cos(a) * (r.w / 2 + 6) - 1, r.y + r.h / 2 + Math.sin(a) * (r.h / 2 + 6) - 1, 2, 2, PAL.amberHi); }
     }
-    y += 6; rect(r.x + 8, y, r.w - 16, 1, '#333'); y += 10;
-  } else {
-    L('패시브', C.gold, 12); L(COMBOS[ui.combo].passive, '#cfc6b6', 11);
-    L('덱 규칙: ' + COMBOS[ui.combo].rule, C.dim, 11);
-    L(`제거된 동료 ${state.removed}장 (악당)`, C.violet, 11);
-    y += 4; rect(r.x + 8, y, r.w - 16, 1, '#333'); y += 10;
   }
-  const lines = state.log.slice(-Math.max(3, Math.floor((r.y + r.h - y) / 30)));
-  for (const ln of lines) { if (y > r.y + r.h - 14) break; L(ln, '#9a9488', 11); }
+  // 터퀸 경's plate
+  let p = PLATE.foe; plateBox(g, p);
+  text(g, '터퀸 경', p.x + 6, p.y + 5, 12, PAL.ink, 'left', true);
+  text(g, `${Math.max(0, foe.champ.hp)}`, p.x + p.w - 6, p.y + 4, 12, '#ff9a8a', 'right', true);
+  hpBar(g, p.x + 6, p.y + 20, p.w - 12, foe); willGems(g, p.x + 6, p.y + 29, foe);
+  text(g, `손패 ${foe.hand.length} 덱 ${foe.deck.length}`, p.x + 6, p.y + 40, 10, PAL.inkFaint, 'left');
+  for (let i = 0; i < foe.hand.length; i++) { R(g, 468 + i * 7, 12, 6, 9, '#2a2230'); R(g, 468 + i * 7, 12, 6, 1, '#5a4a6a'); }
+  // 아서's plate
+  p = PLATE.me; plateBox(g, p);
+  text(g, '아서', p.x + 6, p.y + 5, 12, PAL.ink, 'left', true);
+  text(g, `${Math.max(0, me.champ.hp)}/${me.champ.max}`, p.x + p.w - 6, p.y + 4, 12, '#ff9a8a', 'right', true);
+  hpBar(g, p.x + 6, p.y + 20, p.w - 12, me); willGems(g, p.x + 6, p.y + 29, me);
+  text(g, `의지 ${me.will}/${me.maxWill}`, p.x + p.w - 6, p.y + 38, 10, PAL.gear, 'right');
+  kwRow(g, p.x + 6, p.y + 50, me, [['광폭', rage(me)], ['가속', accel(me)], ['불굴', unyield(me)]]);
+  kwRow(g, p.x + 6, p.y + 63, me, [['향기', scent(me)], ['동기화', sync(me)]]);
+  text(g, `덱 ${me.deck.length}`, p.x + p.w - 6, p.y + 76, 10, PAL.inkFaint, 'right');
+  text(g, `제거 ${state.removed}`, p.x + 6, p.y + 76, 10, C.violet, 'left');
 }
-function drawBoard() {
-  clear(C.bg);
-  // the hall: a floor and two lanes, lit by a gas lamp glow at the top
-  const g = ctx.createRadialGradient(525, 0, 40, 525, 0, 560); g.addColorStop(0, '#2a2018'); g.addColorStop(1, C.bg);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 1050, 720);
-  rect(14, ROW_Y.foe - 6, 1022, CH + 12, C.lane); rect(14, ROW_Y.me - 6, 1022, CH + 12, C.lane);
-  rect(14, ROW_Y.me - 9, 1022, 1, '#3a2c20');
-  for (let i = 0; i < tune.field_slots; i++) {
-    const r1 = fieldRect('foe', i, tune.field_slots), r2 = fieldRect('me', i, tune.field_slots);
-    frameRect(r1.x, r1.y, r1.w, r1.h, '#22242a', 1); frameRect(r2.x, r2.y, r2.w, r2.h, '#22242a', 1);
+function button(g, r, label, on, primary, key) {
+  R(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, PAL.void);
+  const pressedNow = mouse.isDown && inside(mouse, r) && on;
+  R(g, r.x, r.y, r.w, r.h, !on ? PAL.panel : primary ? (pressedNow ? '#c9944f' : PAL.amber) : (pressedNow ? PAL.line : PAL.panelHi));
+  if (on && !primary) R(g, r.x, r.y, r.w, 1, PAL.lineHi);
+  const tc = !on ? PAL.inkOff : primary ? PAL.onAccent : PAL.ink;
+  const size = r.h >= 22 ? 12 : 10;
+  text(g, label, r.x + (key ? 6 : r.w / 2), r.y + Math.round((r.h - size) / 2), size, tc, key ? 'left' : 'center', primary, false);
+  if (key) { const kw = measure(key, 10) + 6; R(g, r.x + r.w - kw - 3, r.y + 3, kw, r.h - 6, on ? PAL.line : '#16141a'); text(g, key, r.x + r.w - kw / 2 - 3, r.y + Math.round((r.h - 10) / 2), 10, on ? PAL.inkDim : PAL.inkOff, 'center', false, false); }
+}
+
+// ---- Detail (top left) and champion info -------------------------------------------------------
+function detailLines(f) {
+  const out = []; const add = (t, c = PAL.inkDim, size = 10) => out.push({ t, c, size });
+  if (f.card || f.ally) {
+    const c = f.card, a = f.ally, d = DEFS[(c || a).id];
+    add(d.name, PAL.ink, 12);
+    if (d.kind === 'ally') {
+      add(`${d.tribe} · 비용 ${c ? costOf(state.me, c) : d.cost} · ${a ? `${atkOf(a)}/${a.hp}` : `${d.atk}/${d.hp}`}`, PAL.inkFaint);
+      const per = a ? a.per : d.per; add(`성격 ${per} — ${PERSONALITY[per]}`, PER_C[per]);
+      if (d.text) add(d.text, PAL.ink);
+      for (const k of d.kws) add(`${k} — ${KEYWORDS[k]}`, C.violet);
+      if (d.fuse) add('융합 소재', PAL.amber);
+      if (a && a.side.key === 'foe') add('적 동료', PAL.bloodHi);
+    } else {
+      const kind = KIND[c && c.enh ? 'ult' : d.kind];
+      add(`${kind.label} · 비용 ${c ? costOf(state.me, c) : d.cost}`, kind.c);
+      add(c && c.enh ? d.eText : d.text, PAL.ink);
+      if (d.kind === 'skill' && !(c && c.enh)) add(`혼향 — ${d.eText}`, PAL.bloodHi);
+      for (const k of d.kws) add(`${k} — ${KEYWORDS[k]}`, C.violet);
+    }
+    if (c && state.active === 'me') add(canPlay(state.me, c) ? (tgtOf(c) ? '대상을 누르면 냅니다' : '한 번 더 누르면 냅니다') : '지금은 낼 수 없음', canPlay(state.me, c) ? PAL.amber : PAL.inkFaint);
   }
-  const me = state.me, foe = state.foe;
-  const tg = targetSet();
-  drawChampion(foe, tg.has(foe.champ) ? 'tgt' : null); drawChampion(me, tg.has(me.champ) ? 'tgt' : null);
-  for (const s of [foe, me]) s.field.forEach((a, i) => drawAllyCard(a, fieldRect(s.key, i, s.field.length),
-    ui.sel && ui.sel.ally === a ? 'sel' : tg.has(a) ? 'tgt' : null));
-  // enemy hand: card backs behind the champion panel
-  for (let i = 0; i < foe.hand.length; i++) { const x = 830 + i * 18; rect(x, 14, 30, 44, '#2a2230'); frameRect(x, 14, 30, 44, '#5a4a6a', 1); }
-  const hv = ui.hover;
-  me.hand.forEach((c, i) => drawHandCard(c, handRect(i, me.hand.length), me, ui.sel && ui.sel.card === c ? 'sel' : hv && hv.card === c ? 'hover' : null));
-  const mine = state.active === 'me' && !state.over;
-  button(BTN.end, '턴 종료', mine, true, mine ? 'Space' : '터퀸 경의 턴');
-  button(BTN.auto, '자동 공격 (A)', mine && me.field.some((a) => chooseAttack(a)), false);
-  button(BTN.fuse, '융합 (F)', canFuse(me), false, `의지 ${fuseCost(me)}`);
-  const hhLeft = tune.honhyang_uses - me.hhUsed;
-  button(BTN.hh, '혼향 (H)', canHH(me), false, me.turns < tune.honhyang_turn ? `${tune.honhyang_turn}턴부터` : `남은 ${hhLeft}`);
-  drawInfo();
-  // hint line under the my-field lane
-  const hint = ui.sel ? (ui.sel.card ? '대상을 고르세요 (오른쪽 클릭 취소)' : '칠 대상을 고르세요 — 적 동료가 있으면 동료부터') :
-    state.active === 'me' ? '카드를 내거나 초록 테두리 동료로 공격하세요' : '터퀸 경이 생각 중…';
-  text(hint, 525, 466, 13, ui.sel ? C.gold : C.dim);
-  for (const f of state.fx) { ctx.globalAlpha = Math.min(1, f.life * 2); text(f.t, f.x, f.y - (1 - f.life) * 30, 20, f.c, 'center', 'bold'); }
-  ctx.globalAlpha = 1;
-  if (ui.banner) { ctx.globalAlpha = Math.min(1, ui.banner.life * 2); rect(0, 284, 1050, 40, 'rgba(10,10,12,0.85)'); text(ui.banner.t, 525, 304, 22, C.amber, 'center', 'bold'); ctx.globalAlpha = 1; }
-  if (ui.modal) drawModal();
+  return out;
 }
+function drawDetail(g) {
+  const f = ui.focus; if (!f || !(f.card || f.ally)) return;
+  if (f.ally && !f.ally.side.field.includes(f.ally)) { ui.focus = null; return; }
+  if (f.card && !state.me.hand.includes(f.card)) { ui.focus = null; return; }
+  const lines = [];
+  for (const l of detailLines(f)) wrap(l.t, DETAIL.w - 12, l.size).forEach((t) => lines.push({ ...l, t }));
+  const h = 8 + lines.reduce((n, l) => n + (l.size === 12 ? 16 : 13), 0) + 4;
+  plateBox(g, { x: DETAIL.x, y: DETAIL.y, w: DETAIL.w, h });
+  let y = DETAIL.y + 6;
+  for (const l of lines) { text(g, l.t, DETAIL.x + 6, y, l.size, l.c, 'left', l.size === 12); y += l.size === 12 ? 16 : 13; }
+}
+function drawChampInfo(g) {
+  const s = ui.info; if (!s) return;
+  R(g, 0, 0, W, H, PAL.scrim);
+  const me = s.key === 'me', combo = COMBOS[ui.combo];
+  const lines = [];
+  const add = (t, c = PAL.inkDim, size = 10) => wrap(t, 352, size).forEach((x) => lines.push({ t: x, c, size }));
+  add(me ? `아서 — ${combo.name} (${combo.sub})` : '터퀸 경 — 기사', PAL.ink, 12);
+  add(`체력 ${Math.max(0, s.champ.hp)}/${s.champ.max} · 의지 ${s.will}/${s.maxWill} · 혼향 ${tune.honhyang_uses - s.hhUsed}번 남음 (${tune.honhyang_turn}턴부터)`, PAL.inkFaint);
+  add('챔피언은 공격력이 없다. 체력이 0이 되면 진다', PAL.inkFaint);
+  add(`패시브 — ${me ? combo.passive : FOE.passive}`, PAL.amber);
+  if (me) add(`덱 규칙 — ${combo.rule}`, PAL.inkDim);
+  add('챔피언 스킬', PAL.ink, 12);
+  for (const id of s.skills) { const d = DEFS[id]; add(`${s.enh.has(id) ? '[강화됨] ' : ''}${d.name} (${d.cost}) ${d.text}`, PAL.ink); add(`  혼향: ${d.eText}`, PAL.bloodHi); }
+  const h = 12 + lines.reduce((n, l) => n + (l.size === 12 ? 17 : 13), 0) + 18;
+  const box = { x: 136, y: Math.max(8, 180 - h / 2), w: 368, h };
+  plateBox(g, box);
+  let y = box.y + 8;
+  for (const l of lines) { text(g, l.t, box.x + 8, y, l.size, l.c, 'left', l.size === 12); y += l.size === 12 ? 17 : 13; }
+  text(g, '아무 곳이나 누르면 닫힘', box.x + box.w / 2, box.y + box.h - 14, 10, PAL.inkFaint, 'center');
+}
+
+// ---- The board ----------------------------------------------------------------------------------
 function targetSet() {
   const set = new Set();
   if (!ui.sel || !state.me) return set;
@@ -810,127 +975,177 @@ function targetSet() {
   if (ui.sel.ally) attackTargets(ui.sel.ally).forEach((t) => set.add(t));
   return set;
 }
-function modalRects() {
-  const n = ui.modal.opts.length; const w = 520, h = 70 + n * 52;
-  const x = 525 - w / 2, y = 300 - h / 2;
-  return { box: { x, y, w, h }, opts: ui.modal.opts.map((_, i) => ({ x: x + 16, y: y + 56 + i * 52, w: w - 32, h: 44 })) };
+function drawBoard(g) {
+  if (!HALL) HALL = bakeHall();
+  g.drawImage(HALL, 0, 0); lampFlames(g, state.t);
+  drawSlots(g);
+  const me = state.me, foe = state.foe, tg = targetSet();
+  drawChamps(g);
+  for (const s of [foe, me]) s.field.forEach((a, i) => drawAlly(g, a, fieldRect(s.key, i, s.field.length),
+    ui.sel && ui.sel.ally === a ? 'sel' : tg.has(a) ? 'tgt' : (ui.focus && ui.focus.ally === a ? 'sel' : null)));
+  const mine = state.active === 'me' && !state.over;
+  button(g, BTN.end, mine ? '턴 종료' : '상대 턴', mine, true);
+  button(g, BTN.auto, '자동 공격', mine && me.field.some((a) => chooseAttack(a)), false, 'A');
+  button(g, BTN.fuse, `융합 ${fuseCost(me)}`, canFuse(me), false, 'F');
+  button(g, BTN.hh, me.turns < tune.honhyang_turn ? `혼향 ${tune.honhyang_turn}턴` : `혼향 ${tune.honhyang_uses - me.hhUsed}`, canHH(me), false, 'H');
+  const hint = ui.sel ? (ui.sel.card ? '대상을 고르세요' : '칠 대상을 고르세요 · 적 동료가 있으면 동료부터') : state.active === 'me' ? '' : '터퀸 경의 차례';
+  if (hint) text(g, hint, 320, 153, 10, ui.sel ? PAL.amber : PAL.inkFaint, 'center');
+  if (ui.toast && !ui.banner) { const a = Math.min(1, ui.toast.life * 2); g.globalAlpha = a; text(g, ui.toast.t, 320, 163, 10, PAL.inkDim, 'center'); g.globalAlpha = 1; }
+  drawHand(g);
+  for (const f of state.fx) { g.globalAlpha = Math.min(1, f.life * 2); text(g, f.t, f.x, f.y - Math.round((1 - f.life) * 16), 12, f.c, 'center', true); }
+  g.globalAlpha = 1;
+  if (ui.banner) { g.globalAlpha = Math.min(1, ui.banner.life * 2); R(g, 0, 144, W, 28, PAL.veil); R(g, 0, 144, W, 1, PAL.rust); R(g, 0, 171, W, 1, PAL.rust); text(g, ui.banner.t, 320, 150, 16, PAL.amber, 'center', true); g.globalAlpha = 1; }
+  drawDetail(g);
+  if (ui.modal) drawModal(g);
+  drawChampInfo(g);
 }
-function drawModal() {
+function modalRects() {
+  const n = ui.modal.opts.length, w = 360, h = 36 + n * 34;
+  const x = 320 - w / 2, y = 168 - h / 2;
+  return { box: { x, y, w, h }, opts: ui.modal.opts.map((_, i) => ({ x: x + 8, y: y + 28 + i * 34, w: w - 16, h: 30 })) };
+}
+function drawModal(g) {
   const m = modalRects();
-  ctx.globalAlpha = 0.6; rect(0, 0, W, H, '#000'); ctx.globalAlpha = 1;
-  rect(m.box.x, m.box.y, m.box.w, m.box.h, C.panel2); frameRect(m.box.x, m.box.y, m.box.w, m.box.h, C.gold, 2);
-  text(ui.modal.title, m.box.x + m.box.w / 2, m.box.y + 28, 17, C.gold, 'center', 'bold');
+  R(g, 0, 0, W, H, PAL.scrim); plateBox(g, m.box);
+  text(g, ui.modal.title, m.box.x + 8, m.box.y + 8, 12, PAL.amber, 'left', true);
   ui.modal.opts.forEach((o, i) => {
-    const r = m.opts[i]; const hot = inside(mouse, r);
-    rect(r.x, r.y, r.w, r.h, hot ? '#3a3020' : '#22242a'); frameRect(r.x, r.y, r.w, r.h, hot ? C.amber : '#444', 1);
-    text(`${i + 1}. ${o.label}`, r.x + 12, r.y + 15, 14, C.ink, 'left'); text(o.sub, r.x + 12, r.y + 33, 11, C.dim, 'left');
+    const r = m.opts[i], hot = mouse.kind === 'mouse' && inside(mouse, r);
+    R(g, r.x, r.y, r.w, r.h, hot ? PAL.panelHi : PAL.panel); R(g, r.x, r.y, r.w, 1, hot ? PAL.amber : PAL.line);
+    text(g, `${i + 1}  ${o.label}`, r.x + 6, r.y + 3, 12, PAL.ink, 'left');
+    text(g, o.sub, r.x + 20, r.y + 17, 10, PAL.inkFaint, 'left');
   });
 }
 
-// ---- Player actions ------------------------------------------------------------------------
+// ---- Player actions ----------------------------------------------------------------------------
 function openFuse() {
   const me = state.me; if (!canFuse(me)) { SFX.bad(); return; }
-  ui.modal = { title: '융합할 두 동료를 고르세요', opts: fusePairs(me).map((p) => ({ label: `${p.a.name} + ${p.b.name}`, sub: `→ ${DEFS[p.res].name} ${DEFS[p.res].atk}/${DEFS[p.res].hp} ${DEFS[p.res].per}`, act: () => doFuse(me, p) })) };
+  ui.modal = { title: '융합할 두 동료', opts: fusePairs(me).map((p) => ({ label: `${p.a.name.replace(/ \(.+\)/, '')} + ${p.b.name.replace(/ \(.+\)/, '')}`, sub: `${DEFS[p.res].name} ${DEFS[p.res].atk}/${DEFS[p.res].hp} ${DEFS[p.res].per}`, act: () => doFuse(me, p) })) };
 }
 function openHH() {
   const me = state.me; if (!canHH(me)) { SFX.bad(); return; }
-  ui.modal = { title: '혼향 — 강화할 챔피언 스킬', opts: hhOptions(me).map((id) => ({ label: DEFS[id].name, sub: `강화: ${DEFS[id].eText} (비용 ${DEFS[id].eCost})`, act: () => doHH(me, id) })) };
+  ui.modal = { title: '혼향 — 강화할 챔피언 스킬', opts: hhOptions(me).map((id) => ({ label: DEFS[id].name, sub: `${DEFS[id].eText} (비용 ${DEFS[id].eCost})`, act: () => doHH(me, id) })) };
 }
 function quickPlay(i) {
   const me = state.me, c = me.hand[i]; if (!c) return;
   if (!canPlay(me, c)) { SFX.bad(); return; }
-  const tg = tgtOf(c);
+  const tg = tgtOf(c); ui.focus = null;
   if (!tg) { playCard(me, c); return; }
   const r = aiTarget(me, c); playCard(me, c, (r.t && targetsFor(me, tg).includes(r.t)) ? r.t : targetsFor(me, tg)[0]);
 }
-function clickPlay(p) {
+function handAt(p) {
+  const me = state.me, n = me.hand.length;
+  const top = ui.focus && ui.focus.card ? me.hand.indexOf(ui.focus.card) : -1;
+  if (top >= 0 && inHand(p, handPose(top, n), 34)) return me.hand[top];
+  for (let i = n - 1; i >= 0; i--) if (i !== top && inHand(p, handPose(i, n), 0)) return me.hand[i];
+  return null;
+}
+function underPointer(p) {
+  for (const s of [state.me, state.foe]) if (inside(p, CHAMP_R[s.key])) return s.champ;
+  for (const s of [state.me, state.foe]) for (let i = 0; i < s.field.length; i++) if (inside(p, fieldRect(s.key, i, s.field.length))) return s.field[i];
+  return null;
+}
+function pointerDown(p) {
   const me = state.me;
+  if (ui.info) { ui.info = null; ui.swallowUp = true; return; }
   if (ui.modal) {
     const m = modalRects(); const i = m.opts.findIndex((r) => inside(p, r));
     if (i >= 0) { const o = ui.modal.opts[i]; ui.modal = null; o.act(); } else if (!inside(p, m.box)) ui.modal = null;
     return;
   }
-  if (p.right) { ui.sel = null; return; }
-  if (state.active !== 'me' || state.over) return;
-  if (inside(p, BTN.end)) { ui.sel = null; endTurn(me); return; }
-  if (inside(p, BTN.auto)) { ui.sel = null; while (aiAttackOne(me)); return; }
-  if (inside(p, BTN.fuse)) { ui.sel = null; openFuse(); return; }
-  if (inside(p, BTN.hh)) { ui.sel = null; openHH(); return; }
-  // what is under the pointer
-  let under = null;
-  for (const s of [me, state.foe]) s.field.forEach((a, i) => { if (inside(p, fieldRect(s.key, i, s.field.length))) under = a; });
-  for (const s of [me, state.foe]) if (inside(p, CHAMP_R[s.key])) under = s.champ;
+  if (p.right) { ui.sel = null; ui.focus = null; return; }
+  const under = underPointer(p);
   const tset = targetSet();
-  if (ui.sel && under && tset.has(under)) {
+  if (ui.sel && under && tset.has(under) && state.active === 'me') {   // a chosen target acts at once
     if (ui.sel.card) playCard(me, ui.sel.card, under); else attack(ui.sel.ally, under);
+    ui.sel = null; ui.focus = null; return;
+  }
+  if (under && under.champ) { ui.press = { champ: under, held: 0 }; return; }  // tap or hold, decided on release
+  const mine = state.active === 'me' && !state.over;
+  if (mine && inside(p, BTN.end)) { ui.sel = null; ui.focus = null; endTurn(me); return; }
+  if (mine && inside(p, BTN.auto)) { ui.sel = null; while (aiAttackOne(me)); return; }
+  if (mine && inside(p, BTN.fuse)) { ui.sel = null; openFuse(); return; }
+  if (mine && inside(p, BTN.hh)) { ui.sel = null; openHH(); return; }
+  const c = handAt(p);
+  if (c) {
+    SFX.tap();
+    const again = ui.focus && ui.focus.card === c;
+    ui.focus = { card: c };
+    if (!mine || !canPlay(me, c)) { ui.sel = null; return; }
+    if (tgtOf(c)) { ui.sel = { card: c }; return; }
+    if (again) { ui.sel = null; ui.focus = null; playCard(me, c); } else ui.sel = null;
+    return;
+  }
+  if (under) {
+    SFX.tap(); ui.focus = { ally: under };
+    if (mine && under.side === me && attackTargets(under).length) { ui.sel = { ally: under }; return; }
     ui.sel = null; return;
   }
-  for (let i = me.hand.length - 1; i >= 0; i--) {
-    if (inside(p, handRect(i, me.hand.length))) {
-      const c = me.hand[i];
-      if (!canPlay(me, c)) { SFX.bad(); ui.sel = null; return; }
-      if (tgtOf(c)) ui.sel = { card: c }; else { ui.sel = null; playCard(me, c); }
-      return;
-    }
-  }
-  if (under && !under.champ && under.side === me && attackTargets(under).length) { ui.sel = { ally: under }; return; }
-  ui.sel = null;
+  ui.sel = null; ui.focus = null;
+}
+function pointerUp() {
+  if (ui.swallowUp) { ui.swallowUp = false; ui.press = null; return; }
+  const pr = ui.press; ui.press = null;
+  if (!pr || pr.done) return;
+  ui.focus = null; // a short tap on a champion just clears the focus
 }
 
-// ---- Scenes ----------------------------------------------------------------------------
-const COMBO_R = (i) => ({ x: 70 + i * 232, y: 250, w: 216, h: 250 });
+// ---- Scenes ----------------------------------------------------------------------------------
+const COMBO_R = (i) => ({ x: 8 + i * 126, y: 160, w: 120, h: 124 });
+function veil(g, a = 0.82) { g.fillStyle = `rgba(5,5,7,${a})`; g.fillRect(0, 0, W, H); }
 const scenes = {
   figures: {
     update(dt) { state.t += dt; },
     draw() {
-      clear(C.bg); text('동료와 챔피언 실루엣', W / 2, 20, 16, C.ink);
-      const ids = Object.keys(DEFS).filter((id) => DEFS[id].kind === 'ally' && !DEFS[id].figOf);
-      const all = ['arthur', 'turquine', ...ids];
-      const cols = 12, cw = W / cols, chh = 116;
-      all.forEach((id, i) => {
-        const cx = (i % cols) * cw + cw / 2, by = 40 + Math.floor(i / cols) * chh + 92;
-        const d = DEFS[id];
-        drawFig(id, cx, by, id === 'arthur' || id === 'turquine' ? 3 : 3.4, d ? d.tribe : (id === 'arthur' ? '중립' : '기사'));
-        text(fit1(d ? d.name.replace(/ \(.+\)/, '') : (id === 'arthur' ? '아서' : '터퀸 경'), cw - 4, 11), cx, by + 12, 11, C.dim);
+      if (!HALL) HALL = bakeHall();
+      ctx.drawImage(HALL, 0, 0); veil(ctx, 0.88); text(ctx, '동료와 챔피언', 320, 4, 12, PAL.ink, 'center', true);
+      const ids = ['arthur', 'turquine', ...Object.keys(DEFS).filter((id) => DEFS[id].kind === 'ally' && !DEFS[id].figOf)];
+      const cols = 12, cw = W / cols;
+      ids.forEach((id, i) => {
+        const cx = (i % cols) * cw + cw / 2, by = 18 + Math.floor(i / cols) * 70 + 48, d = DEFS[id];
+        drawFig(ctx, id, Math.round(cx), by, 2, d ? d.tribe : id === 'arthur' ? '중립' : '기사');
+        text(ctx, d ? shortName(d.name, cw - 4) : id === 'arthur' ? '아서' : '터퀸 경', cx, by + 4, 10, PAL.inkDim, 'center');
       });
     },
   },
   title: {
-    update() {
+    update(dt) {
+      state.t += dt;
       for (let i = 0; i < COMBOS.length; i++) if (pressed('Digit' + (i + 1))) ui.combo = i;
-      for (const p of clicks.splice(0)) {
-        for (let i = 0; i < COMBOS.length; i++) if (inside(p, COMBO_R(i))) { if (ui.combo === i) { startGame(); scene = 'play'; return; } ui.combo = i; }
-        if (p.y > 640) { startGame(); scene = 'play'; return; }
+      for (const p of pointerQ.splice(0)) {
+        if (p.type !== 'down') continue;
+        for (let i = 0; i < COMBOS.length; i++) if (inside(p, COMBO_R(i))) { if (ui.combo === i) { startGame(); scene = 'play'; return; } ui.combo = i; SFX.tap(); }
+        if (inside(p, START_R)) { startGame(); scene = 'play'; return; }
       }
       if (pressed('Enter') || pressed('Space')) { startGame(); scene = 'play'; }
     },
     draw() {
-      clear(C.bg);
-      const g = ctx.createRadialGradient(W / 2, 0, 40, W / 2, 0, 700); g.addColorStop(0, '#2c2016'); g.addColorStop(1, C.bg); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      drawFig('arthur', 470, 200, 5, '중립'); drawFig('turquine', 810, 200, 5, '기사');
-      text('VS', W / 2, 140, 28, C.amber, 'center', 'bold');
-      text(TITLE, W / 2, 34, 34, C.ink, 'center', 'bold'); text('아서 대 터퀸 경 — 결투 시제품', W / 2, 72, 15, C.dim);
-      text('장비 조합을 고르세요 (1~5, 클릭 두 번이면 바로 시작)', W / 2, 226, 15, C.gold);
+      if (!HALL) HALL = bakeHall();
+      ctx.drawImage(HALL, 0, 0); lampFlames(ctx, state.t || 0); veil(ctx, 0.55);
+      drawFig(ctx, 'turquine', 360, 150, 3, '기사'); drawFig(ctx, 'arthur', 280, 150, 3, '중립');
+      R(ctx, 0, 8, W, 50, PAL.veil);
+      text(ctx, TITLE, 320, 12, 24, PAL.ink, 'center', true);
+      text(ctx, '아서 대 터퀸 경 · 장비 조합을 고르세요', 320, 40, 10, PAL.inkDim, 'center');
       COMBOS.forEach((cb, i) => {
         const r = COMBO_R(i), on = ui.combo === i;
-        rect(r.x, r.y, r.w, r.h, on ? '#2a2218' : C.panel); frameRect(r.x, r.y, r.w, r.h, on ? C.amber : '#3a3a40', on ? 3 : 1);
-        text(`${i + 1}. ${cb.name}`, r.x + r.w / 2, r.y + 22, 16, on ? C.ink : '#bbb', 'center', 'bold');
-        text(cb.sub, r.x + r.w / 2, r.y + 44, 12, C.gold);
-        text(`체력 ${cb.hp}`, r.x + r.w / 2, r.y + 68, 15, '#ff9a8a', 'center', 'bold');
-        let y = r.y + 92;
-        wrap('패시브: ' + cb.passive, r.w - 20, 11).forEach((ln) => { text(ln, r.x + 10, y, 11, '#cfc6b6', 'left'); y += 15; });
-        y += 4; wrap('스킬: ' + cb.skills.map((id) => DEFS[id].name).join(', '), r.w - 20, 11).forEach((ln) => { text(ln, r.x + 10, y, 11, C.dim, 'left'); y += 15; });
-        y += 4; wrap('덱: ' + cb.rule, r.w - 20, 11).forEach((ln) => { text(ln, r.x + 10, y, 11, C.dim, 'left'); y += 15; });
+        R(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, on ? PAL.amber : PAL.void); R(ctx, r.x, r.y, r.w, r.h, on ? '#1e1610' : PAL.surface);
+        rivets(ctx, r.x, r.y, r.w, r.h);
+        text(ctx, `${i + 1} ${cb.name}`, r.x + 6, r.y + 6, 12, on ? PAL.amberHi : PAL.ink, 'left', true);
+        text(ctx, `체력 ${cb.hp}`, r.x + 6, r.y + r.h - 16, 10, '#ff9a8a', 'left');
+        text(ctx, cb.sub, r.x + 6, r.y + 22, 10, PAL.amber, 'left');
+        let y = r.y + 38;
+        for (const ln of wrap(cb.passive, r.w - 12, 10).slice(0, 4)) { text(ctx, ln, r.x + 6, y, 10, PAL.inkDim, 'left'); y += 12; }
+        y += 4;
+        for (const ln of wrap(cb.rule, r.w - 12, 10).slice(0, 3)) { text(ctx, ln, r.x + 6, y, 10, PAL.inkFaint, 'left'); y += 12; }
       });
-      CONTROLS.forEach((c, i) => text(c, W / 2, 560 + i * 26, 13, '#bbb'));
-      text('Enter 또는 여기를 눌러 시작', W / 2, 670, 18, C.ink, 'center', 'bold');
+      button(ctx, START_R, '결투 시작', true, true);
+      CONTROLS.forEach((c, i) => text(ctx, c, 320, 289 + i * 11, 10, PAL.inkFaint, 'center'));
     },
   },
   play: {
     update(dt) {
       state.t += dt;
-      if (pressed('KeyP') || pressed('Escape')) { if (ui.modal || ui.sel) { ui.modal = null; ui.sel = null; } else { scene = 'pause'; return; } }
-      ui.hover = hoverThing();
+      if (pressed('KeyP') || pressed('Escape')) { if (ui.modal || ui.sel || ui.info || ui.focus) { ui.modal = null; ui.sel = null; ui.info = null; ui.focus = null; } else { scene = 'pause'; return; } }
+      if (mouse.kind === 'mouse' && !mouse.isDown && !ui.sel && !ui.modal) { const c = handAt(mouse); if (c && (!ui.focus || ui.focus.card !== c)) ui.focus = { card: c, hover: true }; else if (!c && ui.focus && ui.focus.hover) ui.focus = null; }
       for (const s of [state.me, state.foe]) {
         if (s.champ.shake > 0) s.champ.shake -= dt;
         for (const a of s.field) { if (a.flash > 0) a.flash -= dt; if (a.lunge > 0) a.lunge -= dt; }
@@ -938,50 +1153,55 @@ const scenes = {
       }
       state.fx = state.fx.filter((f) => (f.life -= dt * 0.9) > 0);
       if (ui.banner && (ui.banner.life -= dt) <= 0) ui.banner = null;
+      if (ui.toast && (ui.toast.life -= dt) <= 0) ui.toast = null;
+      if (ui.press) { ui.press.held += dt; if (!ui.press.done && ui.press.held >= 1.5) { ui.press.done = true; ui.info = ui.press.champ.side; ui.swallowUp = true; SFX.tap(); } }
       const me = state.me;
+      if (pressed('KeyI')) ui.info = ui.info ? null : me;
       if (state.active === 'me' && !state.over) {
-        if (ui.modal) {
-          for (let i = 0; i < ui.modal.opts.length; i++) if (pressed('Digit' + (i + 1))) { const o = ui.modal.opts[i]; ui.modal = null; o.act(); break; }
-        } else {
+        if (ui.modal) { for (let i = 0; i < ui.modal.opts.length; i++) if (pressed('Digit' + (i + 1))) { const o = ui.modal.opts[i]; ui.modal = null; o.act(); break; } }
+        else {
           for (let i = 0; i < 9; i++) if (pressed('Digit' + (i + 1))) { ui.sel = null; quickPlay(i); }
           if (pressed('KeyA')) { ui.sel = null; while (aiAttackOne(me)); }
           if (pressed('KeyF')) openFuse();
           if (pressed('KeyH')) openHH();
-          if (pressed('Space') || pressed('KeyE')) { ui.sel = null; endTurn(me); }
+          if (pressed('Space') || pressed('KeyE')) { ui.sel = null; ui.focus = null; endTurn(me); }
         }
       }
-      for (const p of clicks.splice(0)) { if (scene !== 'play') break; clickPlay(p); }
-      if (state.active === 'foe' && !state.over) {
+      for (const p of pointerQ.splice(0)) { if (scene !== 'play') break; if (p.type === 'down') pointerDown(p); else pointerUp(p); }
+      if (state.active === 'foe' && !state.over && !ui.info) {
         state.aiT -= dt;
         if (state.aiT <= 0) { state.aiT = tune.ai_delay; if (!aiStep()) endTurn(state.foe); }
       }
       state.score = state.foe ? state.foe.champ.max - Math.max(0, state.foe.champ.hp) : 0;
     },
-    draw() { if (!state.me) { clear(C.bg); return; } drawBoard(); },
+    draw() { if (!state.me) { R(ctx, 0, 0, W, H, PAL.soot); return; } drawBoard(ctx); },
   },
   pause: {
-    update() { clicks.length = 0; if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
-    draw() { scenes.play.draw(); ctx.globalAlpha = 0.6; rect(0, 0, W, H, '#000'); ctx.globalAlpha = 1; text('멈춤 — P로 계속', W / 2, H / 2, 32, C.ink); },
+    update() { pointerQ.length = 0; if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
+    draw() { scenes.play.draw(); veil(ctx); text(ctx, '멈춤', 320, 160, 24, PAL.ink, 'center', true); text(ctx, 'P로 계속', 320, 192, 12, PAL.inkDim, 'center'); },
   },
   over: {
-    update(dt) { state.t += dt; state.fx = []; if (pressed('KeyR') || pressed('Enter') || clicks.splice(0).length) { reset(); scene = 'title'; } },
+    update(dt) { state.t += dt; state.fx = []; if (pressed('KeyR') || pressed('Enter') || pointerQ.splice(0).some((p) => p.type === 'down')) { reset(); scene = 'title'; } },
     draw() {
-      scenes.play.draw(); ctx.globalAlpha = 0.7; rect(0, 0, W, H, '#000'); ctx.globalAlpha = 1;
-      text(state.gained, W / 2, H / 2 - 30, 40, C.red, 'center', 'bold');
-      text(`${state.me.turns}턴 · 터퀸 경에게 ${state.score} 피해`, W / 2, H / 2 + 16, 16, C.dim);
-      text('Enter 또는 클릭: 조합 고르기로', W / 2, H / 2 + 52, 18, C.ink);
+      scenes.play.draw(); veil(ctx);
+      text(ctx, '패배', 320, 132, 24, PAL.bloodHi, 'center', true);
+      text(ctx, '아서가 쓰러졌다', 320, 164, 12, PAL.ink, 'center');
+      text(ctx, `${state.me.turns}턴 · 터퀸 경에게 준 피해 ${state.score}`, 320, 184, 10, PAL.inkDim, 'center');
+      text(ctx, '누르거나 Enter: 조합 고르기', 320, 214, 10, PAL.inkFaint, 'center');
     },
   },
   results: {
-    update(dt) { state.t += dt; state.fx = []; if (pressed('Enter') || clicks.splice(0).length) { reset(); scene = 'title'; } },
+    update(dt) { state.t += dt; state.fx = []; if (pressed('Enter') || pointerQ.splice(0).some((p) => p.type === 'down')) { reset(); scene = 'title'; } },
     draw() {
-      scenes.play.draw(); ctx.globalAlpha = 0.7; rect(0, 0, W, H, '#000'); ctx.globalAlpha = 1;
-      text(state.gained, W / 2, H / 2 - 30, 40, C.gold, 'center', 'bold');
-      text(`${state.me.turns}턴 · 남은 체력 ${state.me.champ.hp}/${state.me.champ.max}`, W / 2, H / 2 + 16, 16, C.dim);
-      text('Enter 또는 클릭: 다른 조합으로 다시', W / 2, H / 2 + 52, 18, C.ink);
+      scenes.play.draw(); veil(ctx);
+      text(ctx, '승리', 320, 132, 24, PAL.amberHi, 'center', true);
+      text(ctx, '터퀸 경이 무릎 꿇었다', 320, 164, 12, PAL.ink, 'center');
+      text(ctx, `${state.me.turns}턴 · 남은 체력 ${state.me.champ.hp}/${state.me.champ.max}`, 320, 184, 10, PAL.inkDim, 'center');
+      text(ctx, '누르거나 Enter: 다른 조합으로', 320, 214, 10, PAL.inkFaint, 'center');
     },
   },
 };
+const START_R = { x: 268, y: 326, w: 104, h: 24 };
 
 // ---- Loop: fixed step -----------------------------------------------------------------
 function step() {
@@ -996,7 +1216,7 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { scenes[scene].draw(); if (muted) text('소리 끔', W - 40, H - 12, 11, C.faint); }
+function drawFrame() { scenes[scene].draw(); if (muted) text(ctx, '소리 끔', W - 4, H - 12, 10, PAL.inkFaint, 'right'); }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
@@ -1015,7 +1235,11 @@ window.game = {
 
 reset();
 scene = params.get('scene') || 'title';
-if (scene === 'play') startGame();
-last = clock.now();
-if (params.get('manual') === '1') drawFrame();
-else { requestAnimationFrame(frame); setInterval(timer, 50); }
+function boot() {
+  if (scene === 'play') startGame();
+  last = clock.now();
+  if (params.get('manual') === '1') drawFrame();
+  else { requestAnimationFrame(frame); setInterval(timer, 50); }
+}
+// the pixel fonts load first, so no frame is drawn in a fallback face
+Promise.race([Promise.all(['12px Galmuri11', 'bold 12px Galmuri11', '10px Galmuri9'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).then(boot, boot);
