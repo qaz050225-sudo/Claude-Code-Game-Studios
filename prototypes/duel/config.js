@@ -18,6 +18,7 @@ window.CONFIG = {
   accel_will: { value: 4, min: 2, max: 7, step: 1 },        // 가속: 최대 의지가 이 값 이하
   unyield_will: { value: 10, min: 6, max: 12, step: 1 },    // 불굴: 최대 의지가 이 값 이상
   sync_count: { value: 3, min: 2, max: 5, step: 1 },        // 동기화: 기계 동료 수
+  anim_speed: { value: 1, min: 0.5, max: 2, step: 0.1 },   // 연출 속도 배율 (뽑기·소환·공격·마법)
   ai_delay: { value: 0.7, min: 0.1, max: 2, step: 0.1 },    // 적 행동 사이 간격 (초)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 };

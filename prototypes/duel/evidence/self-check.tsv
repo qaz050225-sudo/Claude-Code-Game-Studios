@@ -1,4 +1,4 @@
-time	2026-12-09 12:27:54
+time	2026-12-09 13:05:59
 not_assessed	keep	the brief has no Keep section
 checklist	F1	pass	game.js:121	챔피언 체력 = 목숨, 챔피언은 공격력 없음, 스킬 카드 5장이 덱에 섞임 (덱 45장 = 동료 ≤20 + 스크롤 + 스킬 5)	makeSide puts deck allies+scrolls (40) plus 5 skills into one shuffled 45-card deck; champion has HP only, no attack (play.png)
 checklist	F2	pass	game.js:285	의지 1에서 시작해 턴마다 +1 (최대 10), 시작 손패 4/5장, 손패 10장, 필드 6칸, 덱이 비면 피해	startTurn raises max will by 1 to will_max, draws 1; hand_first/second 4/5, hand_limit 10, field_slots 6, fatigue in drawCards (play.png shows 의지 2/3)
@@ -19,59 +19,23 @@ checklist	C2	pass	cards.js:175	아서(18~24)보다 체력이 많다.	아서 HP 1
 browser	HeadlessChrome/158.0.0.0
 scene	play	0	title
 scene	play	1	play
-measure	step-time	play	0.093	2.200	42
-lane	play	stop	0.7	143
+digits	log	bold 12px Galmuri11, monospace	proportional	3
+digits	log	10px Galmuri9, monospace	proportional	3
+measure	step-time	play	0.516	16.800	38
+lane	play	stop	0.6	349
 uncaught	play	0
-text	play	canvas	726,27,804,49	39.0	15.50	inside	터퀸 경
-text	play	canvas	878,25,908,47	39.0	10.24	inside	25
-text	play	canvas	726,98,844,116	30.0	5.51	inside	손패 5 덱 40
-text	play	canvas	358,535,402,557	39.0	15.50	inside	아서
-text	play	canvas	464,533,540,555	39.0	9.54	inside	22/22
-text	play	canvas	462,602,536,620	30.0	7.69	inside	의지 1/1
-text	play	canvas	356,624,394,642	30.0	2.78	inside	광폭
-text	play	canvas	408,626,446,644	30.0	7.76	inside	가속
-text	play	canvas	456,624,494,642	30.0	2.78	inside	불굴
-text	play	canvas	356,650,392,668	30.0	2.78	inside	향기
-text	play	canvas	406,650,464,668	30.0	2.78	inside	동기화
-text	play	canvas	490,678,536,696	30.0	5.51	inside	덱 41
-text	play	canvas	358,678,416,696	30.0	7.76	inside	제거 0
-text	play	canvas	1139,403,1219,425	39.0	9.84	inside	턴 종료
+text	play	canvas	374,31,452,53	39.0	15.50	inside	터퀸 경
+text	play	canvas	526,29,556,51	39.0	10.24	inside	25
+text	play	canvas	358,603,402,625	39.0	15.50	inside	아서
+text	play	canvas	464,601,540,623	39.0	9.54	inside	22/22
+text	play	canvas	1139,395,1217,417	39.0	2.64	inside	상대 턴
 text	play	canvas	28,584,112,602	30.0	2.64	inside	자동 공격
 text	play	canvas	152,584,162,602	30.0	2.60	inside	A
 text	play	canvas	28,628,82,646	30.0	2.64	inside	융합 1
 text	play	canvas	155,628,163,646	30.0	2.60	inside	F
 text	play	canvas	28,672,104,690	30.0	2.64	inside	혼향 5턴
 text	play	canvas	152,672,162,690	30.0	2.60	inside	H
-text	play	canvas	1179,601,1189,623	36.0	10.66	inside	1
-text	play	canvas	1194,672,1233,694	30.0	14.11	inside	붕대
-text	play	canvas	1181,693,1241,717	30.0	7.00	inside	스크롤
-text	play	canvas	1179,713,1239,737	30.0	6.41	outside	회복 3
-text	play	canvas	1203,674,1221,693	30.0	14.71	inside	핍
-text	play	canvas	1191,694,1231,716	30.0	7.26	inside	급함
-text	play	canvas	1173,715,1183,737	36.0	7.97	outside	1
-text	play	canvas	1234,721,1245,744	36.0	10.88	outside	1
-text	play	canvas	1194,672,1231,694	30.0	14.11	inside	불씨
-text	play	canvas	1179,713,1239,737	30.0	6.41	outside	피해 2
-text	play	canvas	1177,600,1193,624	36.0	10.66	inside	2
-text	play	canvas	1170,670,1255,697	30.0	14.13	inside	단속 명령
-text	play	canvas	1191,694,1229,716	30.0	9.48	inside	스킬
-text	play	canvas	1181,713,1237,737	30.0	6.42	outside	+2/+0
-text	play	canvas	586,299,691,329	54.0	10.77	inside	내 턴 1
+text	play	canvas	531,303,745,333	54.0	10.83	inside	터퀸 경의 턴 1
 screen	play	drawn
 shot	play	prototypes/duel/evidence/play.png
 responds	same	4
-overlap	play	1	2
-overlap	play	붕대	핍
-overlap	play	붕대	불씨
-overlap	play	붕대	단속 명령
-overlap	play	스크롤	급함
-overlap	play	스크롤	스킬
-overlap	play	회복 3	1
-overlap	play	회복 3	피해 2
-overlap	play	회복 3	+2/+0
-overlap	play	핍	불씨
-overlap	play	핍	단속 명령
-overlap	play	급함	스킬
-overlap	play	1	피해 2
-overlap	play	불씨	단속 명령
-overlap	play	피해 2	+2/+0

@@ -36,3 +36,8 @@
   licence: {id: OFL-1.1}
   date: 2026-12-09
   ships: true
+- file: vendor/pixelfx.js
+  origin: licensed
+  license: MIT
+  source: patch-gg/pixelfx (commit 5294518), src/core + 9 effects bundled to one classic script with esbuild
+  author: Patch, Hugo Duprez
