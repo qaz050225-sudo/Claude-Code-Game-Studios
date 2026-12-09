@@ -10,6 +10,7 @@ import { getScroll } from '../data/scrolls.js';
 import { PAL } from '../art/palette.js';
 import { drawBackground } from '../art/backgrounds.js';
 import { drawScanlines } from '../ui/texture.js';
+import { battleSceneFor } from '../duel/mode.js';
 import { drawSilhouette } from '../art/silhouettes.js';
 import { drawBustSilhouette } from '../art/bust-silhouettes.js';
 import { Button, panel, text, wrap, measure } from '../engine/draw.js';
@@ -122,7 +123,7 @@ export function dialogueScene(game) {
     startBattle() {
       if (!this.battle) return;
       if (!ENCOUNTERS[this.stage.id]) { this.battle = null; this.buildHud(); this.next(); return; }
-      this.director.go('battle', { stageId: this.stage.id, resumeAt: this.i, bg: this.bg });
+      this.director.go(battleSceneFor(game.save), { stageId: this.stage.id, resumeAt: this.i, bg: this.bg });
     },
 
     /** Changes the place: the stage empties and the protagonist steps out. */

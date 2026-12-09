@@ -1,5 +1,5 @@
 // Boot: load the pixel fonts, parse the scenario, set up the screen and scenes, run the loop.
-// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle|cards|deck|gacha|fight|explore|raid&stage=0-2&at=40
+// URL options for testing and review: ?scene=lobby|settings|story|dialogue|battle|duel|cards|deck|gacha|fight|explore|raid&stage=0-2&at=40
 import scenarioMd from '../assets/story/scenario.md';
 import { createScreen } from './engine/screen.js';
 import { createDirector } from './engine/scenes.js';
@@ -13,6 +13,8 @@ import { settingsScene } from './scenes/settings.js';
 import { storyScene } from './scenes/story.js';
 import { dialogueScene } from './scenes/dialogue.js';
 import { battleScene } from './scenes/battle.js';
+import { duelScene } from './scenes/duel.js';
+import { duel } from './duel/core.js';
 import { cardsScene } from './scenes/cards.js';
 import { membersScene } from './scenes/members.js';
 import { deckScene } from './scenes/deck.js';
@@ -114,6 +116,7 @@ async function boot() {
   director.add('story', storyScene(game));
   director.add('dialogue', dialogueScene(game));
   director.add('battle', battleScene(game));
+  director.add('duel', duelScene(game));
   director.add('cards', cardsScene(game));
   director.add('members', membersScene(game));
   director.add('deck', deckScene(game));
@@ -127,10 +130,10 @@ async function boot() {
 
   const q = new URLSearchParams(location.search);
   const start = q.get('scene') || 'title';
-  const stageId = q.get('stage') || (start === 'battle' ? '0-2' : '0-1');
+  const stageId = q.get('stage') || (start === 'battle' || start === 'duel' ? '0-2' : '0-1');
   director.go(start, { stageId, at: Number(q.get('at') || 0), resumeAt: Number(q.get('at') || 0), heroId: q.get('hero') || undefined }, true);
 
-  window.__camelot = { director, game, scrolls: SCROLLS, drawBackground };
+  window.__camelot = { director, game, scrolls: SCROLLS, drawBackground, duel };
 
   let last = performance.now();
   const frame = (now) => {

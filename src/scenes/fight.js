@@ -16,6 +16,7 @@ import {
   STAMINA, DUNGEONS, EXPLORE, RAID_BOSSES, DIFFS, bossDiffs, canEnter, raidReward, spendStamina, stamina, exploreXp, getBoss,
 } from '../data/modes.js';
 import { drawStamina } from '../ui/stamina.js';
+import { battleSceneFor } from '../duel/mode.js';
 
 const X = 24;
 
@@ -116,7 +117,7 @@ export function exploreScene(game) {
       const d = DUNGEONS[this.selected];
       if (!spendStamina(game.save, STAMINA.exploreEntry)) { this.director.notify(`행동력이 모자라요 · 필요 ${STAMINA.exploreEntry}`); return; }
       game.persist();
-      this.director.go('battle', { mode: 'explore', dungeonId: d.id, round: 1 });
+      this.director.go(battleSceneFor(game.save), { mode: 'explore', dungeonId: d.id, round: 1 });
     },
     draw(ctx, t) {
       backdrop(ctx, t, '탐색', '경험치 던전');
@@ -230,7 +231,7 @@ export function raidScene(game) {
       const cost = boss.cost[this.diff];
       if (!spendStamina(game.save, cost)) { this.director.notify(`행동력이 모자라요 · 필요 ${cost}`); return; }
       game.persist();
-      this.director.go('battle', { mode: 'raid', bossId: boss.id, diff: this.diff, party: boss.party ? this.party() : undefined });
+      this.director.go(battleSceneFor(game.save), { mode: 'raid', bossId: boss.id, diff: this.diff, party: boss.party ? this.party() : undefined });
     },
     draw(ctx, t) {
       backdrop(ctx, t, '단속', '보스');

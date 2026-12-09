@@ -10,6 +10,11 @@ export function saveKey(accountId) {
 
 /** Option lists shown in the settings screen. Values are provisional. */
 export const OPTIONS = {
+  /** 결투 = the duel battle (src/scenes/duel.js); 이전 = the old battle (src/scenes/battle.js). */
+  battleMode: [
+    { id: 'duel', label: '결투' },
+    { id: 'classic', label: '이전' },
+  ],
   textSpeed: [
     { id: 'slow', label: '느림', cps: 22 },
     { id: 'normal', label: '보통', cps: 45 },
@@ -68,7 +73,7 @@ export function firstRunSettings(settings, win = globalThis) {
 /** A fresh save. */
 export function defaultSave() {
   return {
-    settings: { textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, music: 0.55, shake: true, vibrate: true, textSize: 'normal', colorAid: false },
+    settings: { battleMode: 'duel', textSpeed: 'normal', autoSpeed: 'normal', scale: 'auto', volume: 0.7, music: 0.55, shake: true, vibrate: true, textSize: 'normal', colorAid: false },
     progress: { cleared: {} },
     lobbyCharacter: 'protagonist',
     currency: { echo: 0 },

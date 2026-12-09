@@ -9,6 +9,7 @@ import { OPTIONS, defaultSave } from '../engine/save.js';
 import { openEmailSheet } from '../engine/email-sheet.js';
 
 const ROWS = [
+  { key: 'battleMode', label: '전투 방식', hint: '결투 카드 전투, 또는 이전 전투' },
   { key: 'textSpeed', label: '텍스트 속도', hint: '대사가 한 글자씩 나오는 속도' },
   { key: 'autoSpeed', label: '자동 진행', hint: '다음 대사까지 기다리는 시간' },
   { key: 'volume', label: '효과음', hint: '타격, 드로우, 회복, 터치 소리' },
@@ -20,7 +21,7 @@ const ROWS = [
 ];
 const X = 24;
 const TOP = 102;
-const ROW = 30;
+const ROW = 26;
 const OPT_W = 64;
 const CLOUD = { idle: '클라우드 저장 켜짐', pending: '클라우드에 저장하는 중', synced: '클라우드에 저장됨', error: '클라우드 저장 실패 · 이 기기에는 저장돼요', off: '이 기기에 저장돼요' };
 /** The account line's save status. */
@@ -37,7 +38,7 @@ export function settingsScene(game) {
     enter(params = {}) { this.confirm = false; this.from = params.from || null; this.build(); },
     /** Back: to the fight that opened settings from its menu, else the lobby. */
     back() { if (this.confirm) { this.confirm = false; this.build(); return true; } this.leave(); return true; },
-    leave() { if (this.from === 'battle') this.director.go('battle', { resume: true }); else this.director.go('lobby'); },
+    leave() { if (this.from === 'battle' || this.from === 'duel') this.director.go(this.from, { resume: true }); else this.director.go('lobby'); },
     layout() { this.build(); },
     build() {
       const ox = Math.max(220, W - 24 - 4 * (OPT_W + 4));
@@ -67,7 +68,7 @@ export function settingsScene(game) {
       ROWS.forEach((row, r) => {
         OPTIONS[row.key].forEach((o, i) => {
           b.push(new Button({
-            x: ox + i * (OPT_W + 4), y: TOP + r * ROW + 2, w: OPT_W, h: 24, label: o.label, size: 10,
+            x: ox + i * (OPT_W + 4), y: TOP + r * ROW + 1, w: OPT_W, h: 22, label: o.label, size: 10,
             selected: game.save.settings[row.key] === o.id,
             onClick: () => {
               game.save.settings[row.key] = o.id;
@@ -81,7 +82,7 @@ export function settingsScene(game) {
       });
       // reset lives in the header (behind its confirm) so the eight rows keep their 30 px rhythm at large text
       b.push(new Button({ x: W - 24 - 72 - 8 - 96, y: 12, w: 96, h: 24, label: '데이터 초기화', size: 10, kind: 'text', accent: PAL.blood, onClick: () => { this.confirm = true; this.build(); } }));
-      b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: this.from === 'battle' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
+      b.push(new Button({ x: W - 24 - 72, y: 12, w: 72, h: 24, label: this.from === 'battle' || this.from === 'duel' ? '전투로' : '로비로', kind: 'text', onClick: () => this.leave() }));
       if (this.confirm) {
         this.buttons = [
           new Button({ x: W / 2 - 104, y: 204, w: 100, h: 28, label: '취소', onClick: () => { this.confirm = false; this.build(); } }),
