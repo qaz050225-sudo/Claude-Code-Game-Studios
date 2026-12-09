@@ -490,12 +490,11 @@ function fieldRect(key, i, n) { const tot = n * FW + (n - 1) * FGAP; return { x:
 function allyCenter(a) { const r = allyRectV(a); return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null; }
 const CHAMP_R = { foe: { x: 292, y: 6, w: 56, h: 64 }, me: { x: 280, y: 250, w: 80, h: 104 } }; // the figure's hit box
 function champCenter(s) { const r = CHAMP_R[s.key]; return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
-const PLATE = { foe: { x: 228, y: 38, w: 58, h: 28 }, me: { x: 214, y: 322, w: 60, h: 28 } }; // name and health, small
 const HW = 60, HH = 84;                           // a hand card, and my deck
 const BW = 30, BH = 42;                           // a card back in 터퀸 경's hand, and his deck
 const DECK = { me: { x: 572, y: 270 }, foe: { x: 604, y: 4 } };
 function handPose(i, n) { // my fan sits left of my deck and never covers it; the pose is the card's centre
-  const span = Math.min(140, (n - 1) * 26), t = n > 1 ? i / (n - 1) : 1;
+  const span = Math.min(130, (n - 1) * 24), t = n > 1 ? i / (n - 1) : 1;
   return { x: Math.round(536 - span + t * span), y: 313 + Math.round(Math.pow((t - 0.5) * 2, 2) * 6), ang: (t - 0.5) * (n > 1 ? Math.min(0.32, 0.06 * (n - 1)) : 0) };
 }
 function foePose(i, n) { // 터퀸 경's fan hangs left of his deck, every back in view
@@ -507,8 +506,8 @@ function inCard(p, x, y, ang, w, h) { // point inside a card centred on x, y and
   const lx = dx * c - dy * s, ly = dx * s + dy * c;
   return Math.abs(lx) < w / 2 && Math.abs(ly) < h / 2;
 }
-const END = { x: 600, y: 160, r: 21, ring: 29 };  // the round end-turn button; both wills run around its ring
-const onEnd = (p) => Math.hypot(p.x - END.x, p.y - END.y) <= END.r + 2;
+const END = { x: W, y: 160, r: 34, ring: 44 };  // the round end-turn button, half past the right edge; both wills run around its ring
+const onEnd = (p) => p.x < W && Math.hypot(p.x - END.x, p.y - END.y) <= END.r + 2;
 const BTN = { auto: { x: 8, y: 288, w: 80, h: 18 }, fuse: { x: 8, y: 310, w: 80, h: 18 }, hh: { x: 8, y: 332, w: 80, h: 18 } };
 const DETAIL = { x: 6, y: 6, w: 164 };
 
@@ -1087,31 +1086,31 @@ function gem(g, x, y, c) { R(g, x + 1, y, 3, 5, c); R(g, x, y + 1, 5, 3, c); }
 function willArc(g, s, lower) { // the gems follow the button's ring: mine under it, 터퀸 경's over it
   const n = tune.will_max;
   for (let i = 0; i < n; i++) {
-    const k = n > 1 ? i / (n - 1) : 0.5, a = lower ? Math.PI * (0.85 - 0.7 * k) : -Math.PI * (0.85 - 0.7 * k);
+    const k = n > 1 ? i / (n - 1) : 0.5, a = lower ? Math.PI * (0.97 - 0.42 * k) : -Math.PI * (0.97 - 0.42 * k); // left of the edge only
     const x = Math.round(END.x + Math.cos(a) * END.ring) - 2, y = Math.round(END.y + Math.sin(a) * END.ring) - 2;
     const on = i < s.will, have = i < s.maxWill;
     R(g, x - 1, y - 1, 7, 7, PAL.void);
     gem(g, x, y, on ? (lower ? PAL.gear : '#c87a6a') : have ? '#24364a' : '#17161c');
     if (on) R(g, x + 1, y + 1, 1, 1, '#e8f4ff');
   }
-  const ly = lower ? END.y + END.ring + 8 : END.y - END.ring - 18;
-  text(g, `${s.will}/${s.maxWill}`, END.x, ly, 10, lower ? PAL.gear : '#c87a6a', 'center');
+  const ly = lower ? END.y + END.ring + 6 : END.y - END.ring - 16;
+  text(g, `${s.will}/${s.maxWill}`, W - 4, ly, 10, lower ? PAL.gear : '#c87a6a', 'right');
 }
 function disc(g, cx, cy, r, c) { for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy + r * 0.6)); R(g, cx - w, cy + dy, w * 2 + 1, 1, c); } }
 function drawEnd(g) {
   const mine = state.active === 'me' && !state.over && !busy() && !M.auto && state.phase === 'duel';
   const down = mine && mouse.isDown && onEnd(mouse), cy = END.y + (down ? 1 : 0);
   // a faint ring the gems sit on
-  for (let i = 0; i < 64; i += 2) { const a = i / 64 * Math.PI * 2; R(g, Math.round(END.x + Math.cos(a) * END.ring), Math.round(END.y + Math.sin(a) * END.ring), 1, 1, 'rgba(120,110,100,0.35)'); }
+  for (let i = 16; i <= 48; i += 2) { const a = i / 64 * Math.PI * 2; R(g, Math.round(END.x + Math.cos(a) * END.ring), Math.round(END.y + Math.sin(a) * END.ring), 1, 1, 'rgba(120,110,100,0.35)'); }
   disc(g, END.x, END.y + 2, END.r + 1, 'rgba(0,0,0,0.5)');
   disc(g, END.x, cy, END.r + 1, PAL.void);
   disc(g, END.x, cy, END.r, mine ? (down ? '#c9944f' : PAL.amber) : PAL.panel);
   disc(g, END.x, cy - 1, END.r - 3, mine ? (down ? '#b5833f' : '#d9a560') : PAL.surface);
   R(g, END.x - 8, cy - END.r + 2, 16, 1, mine ? PAL.amberHi : PAL.lineHi);
-  for (const a of [0.25, 0.75, 1.25, 1.75]) { const x = Math.round(END.x + Math.cos(a * Math.PI) * (END.r - 2)) - 1, y = Math.round(cy + Math.sin(a * Math.PI) * (END.r - 2)) - 1; R(g, x, y, 2, 2, PAL.rivet); }
-  const tc = mine ? PAL.onAccent : PAL.inkFaint;
-  text(g, state.active === 'me' ? '턴' : '상대', END.x, cy - 11, 10, tc, 'center', false, false);
-  text(g, state.active === 'me' ? '종료' : '턴', END.x, cy + 1, 10, tc, 'center', false, false);
+  for (const a of [0.75, 1.25]) { const x = Math.round(END.x + Math.cos(a * Math.PI) * (END.r - 2)) - 1, y = Math.round(cy + Math.sin(a * Math.PI) * (END.r - 2)) - 1; R(g, x, y, 2, 2, PAL.rivet); }
+  const tc = mine ? PAL.onAccent : PAL.inkFaint, tx = END.x - Math.round(END.r * 0.5);
+  text(g, state.active === 'me' ? '턴' : '상대', tx, cy - 13, 12, tc, 'center', true, false);
+  text(g, state.active === 'me' ? '종료' : '턴', tx, cy + 1, 12, tc, 'center', true, false);
   willArc(g, state.me, true); willArc(g, state.foe, false);
 }
 function plateBox(g, r) { R(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, PAL.void); R(g, r.x, r.y, r.w, r.h, PAL.surface); R(g, r.x, r.y, r.w, 1, PAL.lineHi); rivets(g, r.x, r.y, r.w, r.h); }
@@ -1127,12 +1126,9 @@ function drawChamps(g) {
       const k = Math.min(1, ui.press.held / 1.5), n = 24;
       for (let i = 0; i < Math.round(n * k); i++) { const a = -Math.PI / 2 + i / n * Math.PI * 2; R(g, cx + Math.cos(a) * (r.w / 2 + 6) - 1, r.y + r.h / 2 + Math.sin(a) * (r.h / 2 + 6) - 1, 2, 2, PAL.amberHi); }
     }
-    const p = PLATE[s.key]; plateBox(g, p);  // the name, the health as one figure, a thin bar
-    text(g, s.key === 'me' ? '아서' : '터퀸 경', p.x + 4, p.y + 4, 10, PAL.inkDim, 'left');
-    text(g, String(Math.max(0, s.champ.hp)), p.x + p.w - 4, p.y + 3, 12, rage(s) ? PAL.bloodHi : '#ff9a8a', 'right', true);
-    const bw = p.w - 8, f = Math.max(0, Math.round(bw * s.champ.hp / s.champ.max));
-    R(g, p.x + 4, p.y + 20, bw, 3, '#2a1010'); R(g, p.x + 4, p.y + 20, f, 3, rage(s) ? PAL.bloodHi : PAL.blood);
-    R(g, p.x + 4 + Math.round(bw * tune.rage_ratio), p.y + 19, 1, 5, PAL.amberHi);
+    const ny = s.key === 'me' ? r.y + 52 : r.y + 26, dx = s.key === 'me' ? 24 : 18;  // the name left of the figure, the health right of it
+    text(g, s.key === 'me' ? '아서' : '터퀸 경', cx - dx, ny + 1, 10, PAL.inkDim, 'right');
+    text(g, String(Math.max(0, s.champ.hp)), cx + dx, ny, 12, rage(s) ? PAL.bloodHi : '#ff9a8a', 'left', true);
   }
 }
 function button(g, r, label, on, primary, key) {
@@ -1223,7 +1219,6 @@ function drawBig(g) {
   if (d.kws.length) pushWrapped(lines, `키워드 ${d.kws.join(' · ')}`, PAL.inkDim);
   pushWrapped(lines, effectOf(f), PAL.ink);
   if (d.kind === 'skill' && !(f.card && f.card.enh)) pushWrapped(lines, `혼향 ${d.eText}`, PAL.bloodHi);
-  pushWrapped(lines, '파란 글씨를 누르면 뜻이 나온다', PAL.inkFaint);
   R(g, 0, 0, W, H, PAL.scrim); ui.bigRect = bigBox(lines); drawLines(g, ui.bigRect, lines);
 }
 function drawChampInfo(g) {
@@ -1266,9 +1261,9 @@ function drawBoard(g) {
   g.restore();
   const mine = state.active === 'me' && !state.over && !busy() && !M.auto;
   drawEnd(g);
-  button(g, BTN.auto, '자동 공격', mine && me.field.some((a) => chooseAttack(a)), false, 'A');
-  button(g, BTN.fuse, `융합 ${fuseCost(me)}`, mine && canFuse(me), false, 'F');
-  button(g, BTN.hh, me.turns < tune.honhyang_turn ? `혼향 ${tune.honhyang_turn}턴` : `혼향 ${tune.honhyang_uses - me.hhUsed}`, mine && canHH(me), false, 'H');
+  button(g, BTN.auto, '자동 공격', mine && me.field.some((a) => chooseAttack(a)), false);
+  button(g, BTN.fuse, `융합 ${fuseCost(me)}`, mine && canFuse(me), false);
+  button(g, BTN.hh, me.turns < tune.honhyang_turn ? `혼향 ${tune.honhyang_turn}턴` : `혼향 ${tune.honhyang_uses - me.hhUsed}`, mine && canHH(me), false);
   drawMyHand(g);
   drawCasts(g);
   drawFloats(g);
@@ -1308,7 +1303,6 @@ function drawCoin(g) {
     if (hw2 >= 1) R(g, COIN.x - hw2, y + dy, hw2 * 2, 1, dy < -COIN.r / 2 ? hi : face);
   }
   if (w > 0.35) coinFace(g, COIN.x, y, w, arthur);
-  if (t < COIN.toss) text(g, '동전으로 선공을 정한다', COIN.x, 132, 12, PAL.ink, 'center', true);
   if (t > COIN.fall + 0.15) {
     const k = Math.min(1, (t - COIN.fall - 0.15) / 0.2);
     g.globalAlpha = k < 0.5 ? 0.5 : 1;
@@ -1469,7 +1463,6 @@ const scenes = {
         text(ctx, TITLE.slice(0, n), 320, 70, 24, PAL.ink, 'center', true);
       }
       if (t > 4.5) text(ctx, '아서 대 터퀸 경', 320, 116, 12, PAL.amber, 'center', true);
-      if (t > 1.0) text(ctx, '누르면 건너뛴다', 320, 340, 10, PAL.inkFaint, 'center');
       if (t > 5.6) veilSteps(ctx, Math.min(1, (t - 5.6) / 0.6));
     },
   },
@@ -1513,7 +1506,7 @@ const scenes = {
       }
       for (const p of pointerQ.splice(0)) { if (scene !== 'play') break; if (p.type === 'down') pointerDown(p); else pointerUp(p); }
       if (canAct() && !ui.modal && !ui.info && !ui.big && !ui.press && !hasAction(me)) { // nothing left to do: the turn ends by itself
-        if ((ui.idle = (ui.idle || 0) + dt) >= tune.auto_end_delay) { ui.idle = 0; ui.sel = null; ui.focus = null; endTurn(me); }
+        if ((ui.idle = (ui.idle || 0) + dt) >= tune.auto_end_delay - 1e-9) { ui.idle = 0; ui.sel = null; ui.focus = null; endTurn(me); }
       } else ui.idle = 0;
       if (M.auto && !busy()) { if (state.active !== 'me' || state.over || !aiAttackOne(me)) M.auto = false; }
       if (state.active === 'foe' && !state.over && !ui.info && !busy()) {

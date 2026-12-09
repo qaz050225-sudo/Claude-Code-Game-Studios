@@ -21,6 +21,6 @@ window.CONFIG = {
   sync_count: { value: 3, min: 2, max: 5, step: 1 },        // 동기화: 기계 동료 수
   anim_speed: { value: 1, min: 0.5, max: 2, step: 0.1 },   // 연출 속도 배율 (뽑기·소환·공격·마법)
   ai_delay: { value: 0.7, min: 0.1, max: 2, step: 0.1 },    // 적 행동 사이 간격 (초)
-  auto_end_delay: { value: 0.9, min: 0.3, max: 3, step: 0.1 }, // 할 행동이 없을 때 턴이 저절로 끝나기까지 (초)
+  auto_end_delay: { value: 0, min: 0, max: 3, step: 0.1 }, // 할 행동이 없을 때 턴이 저절로 끝나기까지 (초)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 };
