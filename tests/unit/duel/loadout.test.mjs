@@ -11,10 +11,10 @@ import { battleSceneFor } from '../../../src/duel/mode.js';
 
 const DUSK = (slots) => Object.fromEntries(slots.map((s) => [s, `set_dusk_${s}`]));
 
-test('the card pool matches the design docs: 93 allies to deck, 62 scrolls', () => {
+test('the card pool matches the design docs: 101 allies to deck, 62 scrolls', () => {
   const allies = Object.values(DEFS).filter((d) => d.kind === 'ally' && !d.token && !d.fused && !d.foe);
   const scrolls = Object.values(DEFS).filter((d) => d.kind === 'scroll');
-  assert.equal(allies.length, 93);
+  assert.equal(allies.length, 101);
   assert.equal(scrolls.length, 62);
 });
 
@@ -90,4 +90,15 @@ test('enemies become a foe champion and ally cards from their own numbers', () =
 test('the battle mode setting picks the scene: duel by default, the old battle on 이전', () => {
   assert.equal(battleSceneFor({ settings: {} }), 'duel');
   assert.equal(battleSceneFor({ settings: { battleMode: 'classic' } }), 'battle');
+});
+
+test('every champion and combo gets a default deck that meets its own rule', () => {
+  const broken = [];
+  for (const id of Object.keys(CHAMPS)) {
+    for (const k of [null, 'a', 'b', 'g', 'n']) {
+      const p = deckProblems(id, k, defaultDeck(id, k));
+      if (p.length) broken.push(`${id}/${k}: ${p.join(', ')}`);
+    }
+  }
+  assert.deepEqual(broken, []);
 });

@@ -685,6 +685,9 @@ const FIG = {
   f_evan: { hat: 'plume', item: 'great', cape: true, size: 15, wide: 1 }, f_mine: { hat: 'lamp', item: 'tower', size: 15, wide: 2 },
   f_lea: { hat: 'helm', item: 'flag', cape: true, size: 15 }, f_oath: { hat: 'plume', item: 'flag', cape: true, size: 15, wide: 1 },
   f_tobi: { hat: 'band', item: 'sword', cape: true, size: 14 },
+  hob: { hat: 'goggles', item: 'clock', size: 13 }, marg: { hat: 'hood', item: 'wire', size: 13, wide: 1 }, quill: { hat: 'tall', item: 'brush', size: 14 },
+  ormo: { hat: 'goggles', item: 'bomb', size: 15, wide: 1 }, pell: { hat: 'cap', item: 'baton', size: 14 }, ruby: { hat: 'band', item: 'flag', size: 13 },
+  hild: { hat: 'hood', item: 'lantern', size: 14 }, cain: { hat: 'hood', item: 'club', size: 15 },
   arthur: { hat: 'cap', item: 'baton', coat: true, size: 22, wide: 1 }, turquine: { hat: 'plume', item: 'spear', cape: true, size: 22, wide: 2 },
 };
 function figPal(tribe) { const b = TRIBE_C[tribe] || '#999'; return { body: mixHex(b, '#000000', 0.62), mid: mixHex(b, '#000000', 0.4), rim: mixHex(b, '#ffd894', 0.25) }; }

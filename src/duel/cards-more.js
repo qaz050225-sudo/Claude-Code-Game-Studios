@@ -18,6 +18,9 @@ const buffMine = (s, at, hp, f = () => true) => E.allies(s).filter(f).forEach((o
 ally('bran', '하역꾼 브란', '중립', 4, 4, 5, '평범함', '');
 ally('barin', '떠돌이 용병 바린', '중립', 6, 5, 6, '도전', '');
 ally('alfred', '외투 신사 알프레드', '중립', 3, 2, 4, '차분함', '신사: +2/+2', { kws: ['신사'], check: gentleStat(2, 2) });
+// filled the personalities some combos ask for (duel-allies.md 보강)
+ally('hob', '시계 수리공 호브', '중립', 2, 1, 3, '꼼꼼함', '');
+ally('marg', '뜨개질 할멈 마르그', '중립', 4, 2, 6, '꼼꼼함', '내 턴 끝: 내 챔피언 체력 +1', { endTurn: (a, s) => E.healChamp(s, 1) });
 // ---- 용사 ----
 ally('orin', '전설을 쫓는 오린', '용사', 4, 3, 5, '꼼꼼함', '');
 ally('braga', '거인 사냥꾼 브라가', '용사', 6, 6, 6, '급함', '등장: 공격력 5 이상인 적 동료 하나를 쓰러뜨림', {
@@ -57,6 +60,8 @@ ally('terence', '은둔 마법사 테렌스', '마법사', 3, 1, 4, '친근함',
 ally('vail', '금서 수집가 바일', '마법사', 4, 3, 3, '차분함', '악당 4장: 내가 스크롤을 쓰면 적 하나 1 피해 · 8장: 카드 2장', { kws: ['악당'],
   villain: [[4, () => {}], [8, (a, s) => E.draw(s, 2)]],
   onScroll: (a, s) => { if (a.vt.has(4)) { const t = E.killableFoe(s, 1) || E.bestFoeAlly(s) || s.other.champ; E.hit(t, 1); } } });
+ally('quill', '필경사 퀼', '마법사', 2, 1, 3, '꼼꼼함', '내가 스크롤을 쓸 때마다 체력 +1', { onScroll: (a) => { a.hp += 1; a.max += 1; E.float(a, '+1체', '#8d8'); } });
+ally('ormo', '연금술사 오르모', '마법사', 5, 3, 6, '꼼꼼함', '불굴: 등장 시 공격력 +3', { kws: ['불굴'], onSummon: (a, s) => { if (E.unyield(s)) a.atk += 3; } });
 // ---- 도적 ----
 ally('fin', '소매치기 핀', '도적', 1, 1, 1, '급함', '가속: 등장 시 카드 1장 뽑기', { kws: ['가속'], onSummon: (a, s) => { if (E.accel(s)) E.draw(s, 1); } });
 ally('liz', '골목 정보원 리즈', '도적', 2, 2, 1, '친근함', '');
@@ -81,6 +86,8 @@ ally('gor', '지하 투기장의 왕 고르', '격투가', 7, 6, 6, '도전', '�
 ally('han', '무도가 신사 한', '격투가', 3, 3, 3, '도전', '신사: 받는 피해 -1', { kws: ['신사'], armor: (a) => (E.alone(a) ? 1 : 0) });
 ally('garo', '지하 투기장 주인 가로', '격투가', 5, 4, 6, '꼼꼼함', '악당 5장: 도전이 된다 · 8장: +3/+0', { kws: ['악당'],
   villain: [[5, (a) => { a.per = '도전'; }], [8, (a) => { a.atk += 3; }]] });
+ally('pell', '투기장 심판 펠', '격투가', 2, 2, 2, '친근함', '');
+ally('ruby', '응원단장 루비', '격투가', 3, 2, 3, '친근함', '등장: 내 다른 동료 하나 +1/+1', { onSummon: (a, s) => { const o = E.allies(s).find((x) => x !== a); if (o) E.buff(o, 1, 1); } });
 // ---- 사제 ----
 ally('noa', '노아 (견습 수사)', '사제', 1, 1, 2, '평범함', '등장: 내 챔피언 체력 +2', { onSummon: (a, s) => E.healChamp(s, 2) });
 ally('ona', '오나 (약초꾼)', '사제', 2, 1, 3, '친근함', '내 턴 끝: 다친 동료 하나 체력 +1', { endTurn: (a, s) => { const t = E.allies(s).find((o) => o.hp < o.max); if (t) E.healAlly(t, 1); } });
@@ -94,6 +101,9 @@ ally('elliot', '홀로 기도하는 수사 엘리엇', '사제', 2, 1, 4, '낯�
 ally('veil', '이단 심문관 베일', '사제', 4, 3, 4, '평범함', '악당 4장: 내 챔피언 체력 +3 · 8장: 적 동료 전체 2 피해', { kws: ['악당'],
   villain: [[4, (a, s) => E.healChamp(s, 3)], [8, (a, s) => E.foeAllies(s).forEach((t) => E.hitAlly(t, 2))]] });
 
+ally('hild', '묵언 수녀 힐드', '사제', 4, 2, 5, '꼼꼼함', '등장: 내 챔피언 체력 +3', { onSummon: (a, s) => E.healChamp(s, 3) });
+ally('cain', '파문당한 사제 카인', '사제', 3, 3, 3, '평범함', '악당 3장: +1/+1 · 6장: 내 챔피언 체력 +4', { kws: ['악당'],
+  villain: [[3, (a) => { a.atk += 1; a.hp += 1; a.max += 1; }], [6, (a, s) => E.healChamp(s, 4)]] });
 // ---- 토큰 (스킬·스크롤이 부르는 동료) ----
 ally('pilgrim', '순례자', '사제', 0, 0, 3, '낯가림', '', { token: true });
 ally('pilgrim2', '순례자', '사제', 0, 1, 4, '낯가림', '', { token: true, figOf: 'pilgrim' });
