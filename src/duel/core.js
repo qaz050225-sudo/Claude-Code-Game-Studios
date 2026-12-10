@@ -300,7 +300,7 @@ function cleanup() {
     for (const a of dead) {
       const s = a.side; const i = s.field.indexOf(a); if (i < 0) continue;
       ghostOf(a); s.field.splice(i, 1);
-      s.grave.push(a.id); state.removed += 1; SFX.die();
+      s.grave.push(a.id); state.removed += 1; SFX.die(); s.other.killsTurn = (s.other.killsTurn || 0) + 1;
       log(`${a.name} 쓰러짐 (제거 ${state.removed})`);
       if (D(a).onDeath) D(a).onDeath(a, s);
       for (const q of [state.me, state.foe]) if (q.P.removed) q.P.removed(q, a);
@@ -318,7 +318,7 @@ function checkEnd() {
 function startTurn(s) {
   state.turnId += 1; state.active = s.key; s.turns += 1;
   s.maxWill = Math.min(tune.will_max, s.maxWill + 1 + (s.maxNext || 0)); s.will = s.maxWill + (s.willNext || 0);
-  s.maxNext = 0; s.willNext = 0; s.capT = false; s.cover = null; s.coverHalf = false; s.scrollsTurn = 0; s.alliesTurn = 0; s.cardsTurn = 0; s.healedTurn = 0; s.flagT = {};
+  s.maxNext = 0; s.willNext = 0; s.capT = false; s.cover = null; s.coverHalf = false; s.scrollsTurn = 0; s.alliesTurn = 0; s.cardsTurn = 0; s.healedTurn = 0; s.killsTurn = 0; s.flagT = {};
   s.lostPrev = (s.lost || 0) - (s.lostMark || 0);
   for (const a of s.field) { a.used = 0; a.taunt = false; a.aiSkip = false; a.atkTurn = 0; }
   if (!(s.key === state.first && s.turns === 1)) drawCards(s, 1); // the first player skips the first draw
@@ -792,6 +792,7 @@ const ICON_OF = {
   ember: 'fire', nail: 'attack', molten: 'fire', smoke: 'fire', bandage: 'heal', note: 'utility', memo: 'utility', coin: 'utility', resolve: 'buff',
   plate: 'shield', chain: 'chain', hazard: 'utility', furnace: 'fuse', cog: 'gear', pipe: 'gear', scrap: 'companion', rebuild: 'gear', map: 'utility',
   shields: 'shield', rank: 'shield', horn: 'buff', banner: 'buff', gauntlet: 'attack',
+  radio: 'utility', shorthand: 'utility', cheer: 'utility', herald: 'utility', grace: 'utility', combo: 'utility',
   s_strike: 'attack', s_order: 'buff', s_tag: 'utility', s_patrol: 'companion', s_oath: 'heal', s_signal: 'fuse', s_temper: 'fuse', s_cog: 'gear',
   s_salvage: 'gear', s_chase: 'attack', s_charge: 'buff', s_aid: 'heal', t_spear: 'attack', t_writ: 'buff', t_march: 'companion', t_mail: 'shield', t_assault: 'buff',
 };

@@ -2,7 +2,7 @@
 // deck rules, and the old enemies turned into a duel opponent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFS } from '../../../src/duel/cards.js';
+import { DEFS, E } from '../../../src/duel/cards.js';
 import { CHAMPS } from '../../../src/duel/champions.js';
 import { comboOf, combosOn, comboClash, comboSlots, kitOf, cardPool, defaultDeck, deckProblems } from '../../../src/duel/loadout.js';
 import { foeSide, foeCard } from '../../../src/duel/foes.js';
@@ -11,11 +11,11 @@ import { battleSceneFor } from '../../../src/duel/mode.js';
 
 const DUSK = (slots) => Object.fromEntries(slots.map((s) => [s, `set_dusk_${s}`]));
 
-test('the card pool matches the design docs: 101 allies to deck, 62 scrolls', () => {
+test('the card pool matches the design docs: 101 allies to deck, 68 scrolls', () => {
   const allies = Object.values(DEFS).filter((d) => d.kind === 'ally' && !d.token && !d.fused && !d.foe);
   const scrolls = Object.values(DEFS).filter((d) => d.kind === 'scroll');
   assert.equal(allies.length, 101);
-  assert.equal(scrolls.length, 62);
+  assert.equal(scrolls.length, 68);
 });
 
 test('ten champions, each with five skills and four combos whose swapped skills exist', () => {
@@ -101,4 +101,35 @@ test('every champion and combo gets a default deck that meets its own rule', () 
     }
   }
   assert.deepEqual(broken, []);
+});
+
+// duel-scrolls.md "어그로 뽑기": one 1-cost draw scroll per class, each with its own condition
+const AGGRO = [['protagonist', 'g'], ['rowena', 'b'], ['lancelot', 'b'], ['tilda', 'b'], ['gareth', 'a'], ['galahad', 'b'], ['mordred', 'b']];
+const DRAW_CASES = { // id -> [side where the condition is off, side where it is on]
+  radio: [{ field: [{ per: '평범함' }] }, { field: [{ per: '급함' }] }],
+  shorthand: [{ scrollsTurn: 0 }, { scrollsTurn: 1 }],
+  cheer: [{ killsTurn: 0 }, { killsTurn: 1 }],
+  herald: [{ field: [{}], other: { field: [{}] } }, { field: [{}, {}], other: { field: [{}] } }],
+  grace: [{ healedTurn: 0 }, { healedTurn: 3 }],
+  combo: [{ cardsTurn: 2 }, { cardsTurn: 3 }],
+};
+
+test('each class has one aggro draw scroll that draws 1, or 2 when its own condition holds', () => {
+  const ids = Object.values(DEFS).filter((d) => d.aggroDraw);
+  assert.deepEqual(ids.map((d) => d.cls).sort(), ['격투가', '기사', '도적', '마법사', '모험가', '사제']);
+  const keep = E.draw;
+  try {
+    E.draw = (s, n) => { s.drawn = n; };
+    for (const [id, sides] of Object.entries(DRAW_CASES)) {
+      const got = sides.map((x) => { const s = { field: [], other: { field: [] }, P: {}, ...x }; DEFS[id].play({ s }); return s.drawn; });
+      assert.deepEqual(got, [1, 2], id);
+    }
+  } finally { E.draw = keep; }
+});
+
+test('every class aggro combo puts its class draw scroll in the default deck', () => {
+  for (const [c, k] of AGGRO) {
+    const d = defaultDeck(c, k), mine = Object.values(DEFS).find((x) => x.aggroDraw && x.cls === CHAMPS[c].cls);
+    assert.ok(d.includes(mine.id), `${c}/${k}`);
+  }
 });

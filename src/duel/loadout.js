@@ -114,7 +114,7 @@ export function defaultDeck(champId, combo) {
   const out = [], cap = alliesCap(k.combo), lim = k.combo && k.combo.cap;
   const fits = (d) => !lim || !lim.f(d) || out.filter((id) => lim.f(DEFS[id])).length < lim.n;
   // a mana curve: allies first up to the cap (two copies, three for what the combo wants), then scrolls
-  const allyTarget = Math.min(cap, Math.max(10, Math.round(cap * 0.85)));
+  const allyTarget = k.combo && k.combo.aggro ? cap : Math.min(cap, Math.max(10, Math.round(cap * 0.85)));
   for (const d of pool.filter(isAlly)) {
     const want = Math.min(copiesOf(k.combo, d), focus(d) > 0 ? 3 : 2);
     for (let i = 0; i < want && out.filter((id) => isAlly(DEFS[id])).length < allyTarget && fits(d); i++) out.push(d.id);
