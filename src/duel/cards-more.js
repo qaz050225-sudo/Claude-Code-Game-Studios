@@ -183,25 +183,22 @@ scroll('bell', '부활의 종', 6, '이번 판 쓰러진 내 동료 중 비용�
   const g = c.s.grave.filter((id) => !DEFS[id].token && !DEFS[id].fused).sort((p, q) => DEFS[q].cost - DEFS[p].cost)[0];
   if (g) { c.s.grave.splice(c.s.grave.indexOf(g), 1); E.summon(c.s, g); } }, { ai: (s) => s.grave.some((id) => DEFS[id].cost >= 4) });
 
-// ---- 스크롤: 클래스마다 어그로 덱용 뽑기 (duel-scrolls.md "어그로 뽑기") ----
+// ---- 스크롤: 모험가·도적·격투가 어그로 덱용 뽑기 (duel-scrolls.md "어그로 뽑기") ----
 // 모두 1비용 · 카드 1장, 클래스 조건을 채우면 2장. aggroDraw: 어그로 조합의 기본 덱이 먼저 챙긴다.
 const drawIf = (id, name, text, cond, kws) => scroll(id, name, 1, text, null, (c) => E.draw(c.s, cond(c.s) ? 2 : 1),
   { kws, aggroDraw: true, ai: (s) => cond(s) || s.hand.length <= 2 });
 drawIf('radio', '출동 무전', '카드 1장. 내 필드에 급함 동료가 있으면 2장', (s) => s.field.some((a) => a.per === '급함' || a.haste || (s.P.haste && s.P.haste(a, s))), ['급함']);
-drawIf('shorthand', '속기', '카드 1장. 이번 턴 이미 스크롤을 냈으면 2장', (s) => (s.scrollsTurn || 0) >= 1, ['스크롤']);
 drawIf('cheer', '승리 세리머니', '카드 1장. 이번 턴 적 동료를 쓰러뜨렸으면 2장', (s) => (s.killsTurn || 0) >= 1, []);
-drawIf('herald', '전령의 깃발', '카드 1장. 내 필드 동료가 적보다 많으면 2장', (s) => s.field.length > s.other.field.length, []);
-drawIf('grace', '감사 기도', '카드 1장. 이번 턴 내 챔피언이 회복했으면 2장', (s) => (s.healedTurn || 0) > 0, []);
 drawIf('combo', '연계', '카드 1장. 이번 턴 이것 말고 카드를 2장 이상 냈으면 2장', (s) => (s.cardsTurn || 0) >= 3, []);
 
 // ---- 스크롤의 클래스 (duel-scrolls.md: 클래스 스크롤은 그 클래스 챔피언만) ----
 const CLS = {
   모험가: ['furnace', 'redesign', 'cog', 'pipe', 'scrap', 'rebuild', 'powder', 'map', 'radio'],
-  기사: ['shields', 'rank', 'knightoath', 'noonbell', 'horn', 'gauntlet', 'banner', 'rampart', 'herald'],
-  마법사: ['rail', 'lamp', 'steam', 'well', 'blackrain', 'focus', 'soliloquy', 'history', 'shorthand'],
+  기사: ['shields', 'rank', 'knightoath', 'noonbell', 'horn', 'gauntlet', 'banner', 'rampart'],
+  마법사: ['rail', 'lamp', 'steam', 'well', 'blackrain', 'focus', 'soliloquy', 'history'],
   도적: ['gust', 'pickpocket', 'broker', 'poisonoil', 'smokescreen', 'alley', 'contract', 'ledger', 'combo'],
   격투가: ['fury', 'grit', 'flurry', 'wrap', 'faceoff', 'roar', 'cage', 'lastblow', 'cheer'],
-  사제: ['prayer', 'bless', 'calm', 'holywater', 'penance', 'guide', 'procession', 'bell', 'grace'],
+  사제: ['prayer', 'bless', 'calm', 'holywater', 'penance', 'guide', 'procession', 'bell'],
 };
 for (const [cls, ids] of Object.entries(CLS)) for (const id of ids) DEFS[id].cls = cls;
 for (const d of Object.values(DEFS)) if (d.kind === 'scroll' && !d.cls) d.cls = '중립';
