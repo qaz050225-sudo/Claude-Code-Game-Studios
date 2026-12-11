@@ -80,7 +80,7 @@ export function kitOf(champId, combo) {
 export function cardPool(champId) {
   const ch = CHAMPS[champId] || CHAMPS.protagonist;
   return Object.values(DEFS).filter((d) => !d.token && !d.fused && (
-    (isAlly(d) && ch.tribes.includes(d.tribe)) || (d.kind === 'scroll' && (d.cls === '중립' || d.cls === ch.cls))) &&
+    (isAlly(d) && ch.tribes.includes(d.tribe) && (!d.cls || d.cls === ch.cls)) || (d.kind === 'scroll' && (d.cls === '중립' || d.cls === ch.cls))) &&
     !(d.set !== 'v2' && (d.tribe === '중립' || d.cls === '중립'))).map((d) => d.id); // the user's neutral set replaced the old neutral cards
 }
 const copiesOf = (cb, d) => Math.max(tune('deck_copies'), (cb && cb.copies && cb.copies(d)) || 0);

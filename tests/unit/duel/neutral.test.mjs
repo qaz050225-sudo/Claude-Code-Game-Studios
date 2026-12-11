@@ -12,11 +12,11 @@ function fresh(seed = 1, me = 'merlin') {
   for (const s of [st.me, st.foe]) { s.field = []; if (me !== 'protagonist' || s === st.foe) s.P = {}; }
   return st;
 }
-const play = (s, id, t) => DEFS[id].play({ s, t, c: { id } });
+const play = (s, id, t, ts = t ? [t] : []) => DEFS[id].play({ s, t, ts, c: { id } });
 
 test('the neutral set has the 10 allies and 15 scrolls as designed (cost, attack/health, personality)', () => {
-  const allies = Object.values(DEFS).filter((d) => d.set === 'v2' && d.kind === 'ally');
-  const scrolls = Object.values(DEFS).filter((d) => d.set === 'v2' && d.kind === 'scroll');
+  const allies = Object.values(DEFS).filter((d) => d.set === 'v2' && d.kind === 'ally' && !d.cls);
+  const scrolls = Object.values(DEFS).filter((d) => d.set === 'v2' && d.kind === 'scroll' && d.cls === '중립');
   assert.equal(allies.length, 10); assert.equal(scrolls.length, 15);
   assert.deepEqual(allies.map((d) => `${d.cost}:${d.atk}/${d.hp}`),
     ['1:1/1', '2:2/1', '5:4/4', '4:3/2', '3:1/3', '2:1/2', '1:3/1', '7:4/2', '9:5/6', '5:1/7']);
@@ -53,11 +53,11 @@ test('이름 없는 영웅 has all four personalities: two attacks a turn', () =
   assert.equal(t.hp, DEFS.n_golem.hp - 2 * DEFS.n_legend.atk);
 });
 
-test('청부 사냥꾼 removes the strongest enemy ally when it arrives', () => {
+test('청부 사냥꾼 removes the enemy ally the player picked when it arrives', () => {
   const { me, foe } = fresh();
   const weak = E.summon(foe, 'n_kid'), strong = E.summon(foe, 'n_porter');
-  E.summon(me, 'n_hunter');
-  assert.equal(strong.hp, 0); assert.ok(weak.hp > 0);
+  E.summon(me, 'n_hunter', { t: weak });
+  assert.equal(weak.hp, 0); assert.ok(strong.hp > 0);
 });
 
 test('대청소 removes every ally on both sides', () => {
@@ -70,8 +70,8 @@ test('대청소 removes every ally on both sides', () => {
 test('든든한 도시락 and 행운의 부적 change an ally card in hand, and it keeps them when summoned', () => {
   const { me } = fresh(3);
   me.hand = [{ uid: 9001, id: 'n_porter', enh: false, disc: 0 }];
-  play(me, 'n_lunch'); play(me, 'n_charm');
   const c = me.hand[0];
+  play(me, 'n_lunch', c); play(me, 'n_charm', c);
   assert.equal(c.mod.atk, 1); assert.equal(c.mod.hp, 2); assert.equal(c.mod.kws.length, 1);
   const a = E.summon(me, c.id, { mod: c.mod });
   assert.equal(a.atk, DEFS.n_porter.atk + 1); assert.equal(a.hp, DEFS.n_porter.hp + 2);

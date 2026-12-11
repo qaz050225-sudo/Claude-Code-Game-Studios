@@ -212,13 +212,18 @@ function hitAlly(t, n, noGuard = false) {
   const g = !noGuard && guardOf(t);
   if (g) { float(g, '수호', C.gold); return hitAlly(g, n, true); } // shortcut: one guard deep, no chain of guards
   if (t.shield) { t.shield = false; float(t, '막음', C.gold); return 0; }
+  if (state.src === 'scroll' && D(t).noScroll) { float(t, '무효', C.gold); return 0; } // 스크롤 피해를 받지 않는다
   for (const o of t.side.field) if (o !== t && D(o).guard) n = Math.max(0, n - D(o).guard);
   if (D(t).armor) n = Math.max(0, n - D(t).armor(t));
   if (t.side.P.armor) n = Math.max(0, n - t.side.P.armor(t));
   if (n <= 0) return 0;
-  t.hp -= n; t.flash = 0.12; float(t, `-${n}`, C.red); SFX.hit(); vfxHit(t, n);
+  if (D(t).endure && !t.hurt && n >= t.hp && t.hp > 1) { n = t.hp - 1; float(t, '버팀', C.gold); } // 처음 받는 치명타는 1을 남긴다
+  t.hp -= n; t.hurt = true; t.flash = 0.12; float(t, `-${n}`, C.red); SFX.hit(); vfxHit(t, n);
+  if (D(t).onHurt) D(t).onHurt(t, n);
   return n;
 }
+/** Hand cards that answer something while in hand (inHand.champHit, inHand.allyDied). */
+function handHook(s, k) { for (const h of s.hand.slice()) { const f = DEFS[h.id].inHand && DEFS[h.id].inHand[k]; if (f) f(h, s); } }
 function hitChamp(s, n) {
   if (n <= 0) return;
   if (s.champShield) { s.champShield = false; float(s.champ, '막음', C.gold); return; }
@@ -227,12 +232,17 @@ function hitChamp(s, n) {
   for (const o of s.field) if (D(o).champGuard) n = Math.max(0, n - D(o).champGuard);
   if (n <= 0) return;
   s.lost = (s.lost || 0) + n;
-  s.champ.hp -= n; s.champ.shake = 0.3; float(s.champ, `-${n}`, C.red); SFX.hit(); vfxHit(s.champ, n);
+  s.champ.hp -= n; handHook(s, 'champHit'); s.champ.shake = 0.3; float(s.champ, `-${n}`, C.red); SFX.hit(); vfxHit(s.champ, n);
 }
 function hit(t, n) { t.champ ? hitChamp(t.side, n) : hitAlly(t, n); }
 function healChamp(s, n) { if (s.P.healMul) n *= s.P.healMul(s); const v = Math.min(n, s.champ.max - s.champ.hp); if (v > 0) { s.healedTurn = (s.healedTurn || 0) + v; if (s.P.healed) s.P.healed(s, v); s.champ.hp += v; float(s.champ, `+${v}`, C.green); SFX.heal(); vfxOn('heal', s.champ); } }
 function healAlly(a, n) { const v = Math.min(n, a.max - a.hp); if (v > 0) { a.hp += v; float(a, `+${v}`, C.green); vfxOn('heal', a); } }
 function buff(a, at, hp) { a.atk += at; a.hp += hp; a.max += hp; float(a, `+${at}/+${hp}`, C.gold); vfxOn('buff', a); }
+/** A buff on a field ally, or on an ally card in hand (kept in its mod until it is summoned). */
+function buffAny(t, at, hp) {
+  if (t.side) { buff(t, at, hp); return; }
+  t.mod = t.mod || { atk: 0, hp: 0, kws: [] }; t.mod.atk += at; t.mod.hp += hp; log(`${DEFS[t.id].name}: 손패에서 +${at}/+${hp}`);
+}
 function bounce(a) {
   const s = a.side, i = s.field.indexOf(a); if (i < 0) return;
   s.field.splice(i, 1); ghostOf(a);
@@ -242,9 +252,9 @@ function bounce(a) {
 function weaken(a, n, turns) { a.minus = n; a.minusT = turns; float(a, n >= 99 ? '공격 0' : `-${n}공`, '#c9a'); }
 function strikeChamp(a) { const da = atkOf(a); a.used += 1; log(`${a.name} → ${a.side.other.name} (${da})`); hitChamp(a.side.other, da); cleanup(); }
 function maxUp(s, n) { s.maxWill = Math.min(tune.will_max, s.maxWill + n); s.will = Math.min(tune.will_max, s.will + n); }
-function playAuto(s, id, enh) { const c = { id, enh }; const d = DEFS[id]; const tg = tgtOf(c); let t = null;
-  if (tg) { const r = aiTarget(s, c); const pool = targetsFor(s, tg, c); if (!pool.length) return; t = r.t && pool.includes(r.t) ? r.t : pool[0]; }
-  (enh ? d.ePlay : d.play)({ s, t, c }); }
+function playAuto(s, id, enh) { const c = { id, enh }; const d = DEFS[id];
+  const ts = autoPicks(s, c); if (ts === undefined) return;
+  (enh ? d.ePlay : d.play)({ s, t: (ts || [])[0] || null, ts: ts || [], c }); }
 function tmpPer(a, per) { if (!a.perBack) a.perBack = a.per; a.per = per; float(a, per, C.gold); }
 function bestFoeAlly(s) { return s.other.field.slice().sort((p, q) => atkOf(q) - atkOf(p))[0] || null; }
 function killableFoe(s, n) { return s.other.field.filter((o) => o.hp <= n).sort((p, q) => atkOf(q) - atkOf(p))[0] || null; }
@@ -274,7 +284,7 @@ function summon(s, id, o = {}) {
   if (o.at !== undefined) s.field.splice(o.at, 0, a); else s.field.push(a);
   if (s.P.summoned) s.P.summoned(a, s);
   applyVillain(a);
-  if (d.onSummon) d.onSummon(a, s);
+  if (d.onSummon) d.onSummon(a, s, o.t || null);
   return a;
 }
 function tutor(s, pred, n) {
@@ -301,7 +311,7 @@ function applyVillain(a) {
   const v = D(a).villain; if (!v) return;
   for (const [n, fn] of v) if (state.removed >= n && !a.vt.has(n)) { a.vt.add(n); fn(a, a.side); float(a, `악당 ${n}`, C.violet); log(`${a.name}: 악당 ${n}장 효과`); }
 }
-Object.assign(E, { accel, rage, scent, sync, alone, allies, foeAllies, isMech, defIsMech, float, draw: drawCards, healChamp, healAlly, hitAlly,
+Object.assign(E, { autoPicks: (s, c) => autoPicks(s, c), playCard: (s, c, t) => playCard(s, c, t), canPlay: (s, c) => canPlay(s, c), buffAny, accel, rage, scent, sync, alone, allies, foeAllies, isMech, defIsMech, float, draw: drawCards, healChamp, healAlly, hitAlly,
   hit, buff, bounce, tmpPer, weaken, strikeChamp, maxUp, playAuto, fusePairs: (s) => fusePairs(s), unyield, bestFoeAlly, killableFoe, summon, addHand, tutor, revive, duelPair, hitChamp, log, rng, atkOf, attack, addPer, cleanup, tune: (k) => tune[k], state: () => state });
 
 // ---- Rules: cleanup, turns, playing --------------------------------------------------------
@@ -323,6 +333,7 @@ function cleanup() {
       s.grave.push(a.id); state.removed += 1; SFX.die(); s.other.killsTurn = (s.other.killsTurn || 0) + 1;
       log(`${a.name} 쓰러짐 (제거 ${state.removed})`);
       if (D(a).onDeath) D(a).onDeath(a, s);
+      handHook(s, 'allyDied');
       for (const q of [state.me, state.foe]) if (q.P.removed) q.P.removed(q, a);
     }
     for (const s of [state.me, state.foe]) for (const a of s.field) applyVillain(a);
@@ -370,11 +381,13 @@ function costOf(s, c) {
   if (s.tax) v += s.tax;
   return Math.max(0, v);
 }
-function targetsFor(s, tgt, c) {
+/** Who a target step can name; chosen = the picks already made for this card (never twice). */
+function targetsFor(s, tgt, c, chosen = []) {
   const pick = c && (c.enh ? DEFS[c.id].ePick || DEFS[c.id].pick : DEFS[c.id].pick);
-  const all = targetsBase(s, tgt);
+  const all = targetsBase(s, tgt).filter((o) => !chosen.includes(o) && o !== c);
   return pick ? all.filter((o) => pick(o, s)) : all;
 }
+const handAllies = (s) => s.hand.filter((h) => DEFS[h.id].kind === 'ally' && !h.casting);
 function targetsBase(s, tgt) {
   switch (tgt) {
     case 'enemyAlly': return s.other.field.slice();
@@ -383,37 +396,46 @@ function targetsBase(s, tgt) {
     case 'myAny': return [...s.field, s.champ];
     case 'myFused': return s.field.filter((o) => o.fused);
     case 'myMech': return s.field.filter(isMech);
+    case 'myHandAlly': return handAllies(s);
+    case 'myAllyOrHand': return [...s.field, ...handAllies(s)];
     default: return [];
   }
 }
 const tgtOf = (c) => (c.enh ? DEFS[c.id].eTgt : DEFS[c.id].tgt);
+/** Every target step of a card, in the order the player picks them (tgts: several; tgt: one). */
+const stepsOf = (c) => (c.enh ? DEFS[c.id].eTgts : DEFS[c.id].tgts) || (tgtOf(c) ? [tgtOf(c)] : []);
+/** Whether a card can be played with no target when none is there (allies, and cards marked optTgt). */
+const tgtOptional = (c) => DEFS[c.id].kind === 'ally' || !!DEFS[c.id].optTgt;
 function canPlay(s, c) {
   if (state.active !== s.key || state.over) return false;
   const d = DEFS[c.id];
   if (costOf(s, c) > s.will) return false;
   if (d.kind === 'ally' && s.field.length >= tune.field_slots) return false;
   const tg = tgtOf(c);
-  return !tg || targetsFor(s, tg, c).length > 0;
+  return !tg || tgtOptional(c) || targetsFor(s, tg, c).length > 0;
 }
+const nameOf = (x) => (x.champ ? x.side.name : x.name || DEFS[x.id].name);
+/** Plays a card; t is one target or the list of picks, in step order. */
 function playCard(s, c, t) {
   if (!canPlay(s, c)) { SFX.bad(); return false; }
+  const ts = Array.isArray(t) ? t.filter(Boolean) : t ? [t] : []; t = ts[0] || null;
   const d = DEFS[c.id], cost = costOf(s, c);
   s.will -= cost; s.hand.splice(s.hand.indexOf(c), 1);
-  log(`${s.name}: ${c.enh ? '[혼향] ' : ''}${d.name}${t ? ' → ' + (t.champ ? t.side.name : t.name) : ''}`);
+  log(`${s.name}: ${c.enh ? '[혼향] ' : ''}${d.name}${ts.length ? ' → ' + ts.map(nameOf).join(', ') : ''}`);
   if (s.nextDisc && cost < (c.enh ? d.eCost : d.cost) + (s.tax || 0)) s.nextDisc = 0;
   s.tax = 0;
   s.cardsTurn = (s.cardsTurn || 0) + 1;
-  if (d.kind === 'ally') { s.alliesTurn = (s.alliesTurn || 0) + 1; summon(s, c.id, { mod: c.mod }); }
+  if (d.kind === 'ally') { s.alliesTurn = (s.alliesTurn || 0) + 1; summon(s, c.id, { mod: c.mod, t }); }
   else {
     const fn = c.enh ? d.ePlay : d.play;
     if (d.kind === 'scroll' && s.nullNext) { s.nullNext = false; log(`${s.name}: ${d.name} — 반려되어 무효`); }
-    else fn({ s, t, c });
+    else { state.src = d.kind; fn({ s, t, ts, c }); state.src = null; }
     if (d.kind === 'scroll') {
       s.scrollDisc = 0;
       (s.scrollGrave = s.scrollGrave || []).push(c.id);
       if (s.other.P.foeScroll) s.other.P.foeScroll(s.other);
       s.scrollsTurn = (s.scrollsTurn || 0) + 1; s.scrollsGame = (s.scrollsGame || 0) + 1;
-      if (s.echo) { s.echo = false; if (!t || t.champ || t.hp > 0) fn({ s, t, c }); }
+      if (s.echo) { s.echo = false; if (!t || t.champ || !t.side || t.hp > 0) { state.src = 'scroll'; fn({ s, t, ts, c }); state.src = null; } }
       for (const o of s.field) if (D(o).onScroll) D(o).onScroll(o, s);
     } else (s.skillsUsed = s.skillsUsed || []).push(c.id);
   }
@@ -477,6 +499,8 @@ function aiTarget(s, c) { // {ok, t}
   const d = DEFS[c.id], tg = tgtOf(c), foe = s.other;
   const byAtk = (arr) => arr.slice().sort((p, q) => atkOf(q) - atkOf(p));
   if (d.kind === 'ally') return { ok: s.field.length < tune.field_slots };
+  if (tg && d.ai && !d.ai(s, c)) return { ok: false };
+  if (tg === 'myHandAlly' || tg === 'myAllyOrHand') { const pool = targetsFor(s, tg, c); return { ok: pool.length > 0 && (!d.ai || !!d.ai(s, c)), t: pickFor(s, c, tg, pool) }; }
   const dmg = (DMG[c.id] || d.dmg || 0) * (c.enh && (c.id === 's_strike') ? 2 : 1) + (c.enh && c.id === 't_spear' ? 1 : 0) + (c.enh && c.id === 's_chase' ? 1 : 0);
   if (tg === 'enemyAlly') {
     if (!foe.field.length) return { ok: false };
@@ -515,6 +539,28 @@ function aiTarget(s, c) { // {ok, t}
     default: return { ok: true };
   }
 }
+/** A sensible pick for one target step: an enemy it can finish or the strongest, my strongest, my dearest card in hand. */
+function pickFor(s, c, step, pool) {
+  const d = DEFS[c.id];
+  if (d.aiPick) { const v = d.aiPick(s, step, pool, c); if (v && pool.includes(v)) return v; }
+  const byAtk = (arr) => arr.slice().sort((p, q) => atkOf(q) - atkOf(p));
+  const field = pool.filter((o) => o.side), hand = pool.filter((o) => !o.side);
+  if (step.startsWith('enemy')) { const n = d.dmg || DMG[c.id] || 0; return byAtk(field.filter((o) => !o.champ && o.hp <= n))[0] || byAtk(field.filter((o) => !o.champ))[0] || pool[0]; }
+  if (field.length) return byAtk(field)[0];
+  return hand.slice().sort((p, q) => DEFS[q.id].cost - DEFS[p.id].cost)[0] || pool[0];
+}
+/** Picks every target step for the AI and for auto play. undefined: the card cannot be played. */
+function autoPicks(s, c, first) {
+  const steps = stepsOf(c); if (!steps.length) return null;
+  const out = [];
+  for (let i = 0; i < steps.length; i++) {
+    const pool = targetsFor(s, steps[i], c, out);
+    if (!pool.length) { if (i === 0 && !tgtOptional(c)) return undefined; break; }
+    const want = i === 0 && !DEFS[c.id].aiPick ? (first !== undefined ? first : aiTarget(s, c).t) : null;
+    out.push(want && pool.includes(want) ? want : pickFor(s, c, steps[i], pool));
+  }
+  return out;
+}
 function chooseAttack(a) {
   const opts = attackTargets(a); if (!opts.length) return null;
   if (opts[0].champ) return opts[0];
@@ -545,11 +591,11 @@ function aiStep(s = state.foe) {
   for (const c of s.hand) {
     if (!canPlay(s, c)) continue;
     const r = aiTarget(s, c);
-    if (!r.ok || (tgtOf(c) && !r.t)) continue;
+    if (!r.ok || (tgtOf(c) && !tgtOptional(c) && !r.t)) continue;
     const sc = costOf(s, c) + (DEFS[c.id].kind === 'ally' ? (behind ? 3 : 0.5) : 0);
     if (sc > bs) { bs = sc; best = { c, t: r.t }; }
   }
-  if (best) { doPlay(s, best.c, best.t); return true; }
+  if (best) { const ts = autoPicks(s, best.c, best.t); doPlay(s, best.c, ts === null ? undefined : ts); return true; }
   for (const a of s.field) if (!attackTargets(a).length) a.aiSkip = true;
   return aiAttackOne(s);
 }
@@ -997,16 +1043,17 @@ function doPlay(s, c, t) {
     return true;
   }
   const at = { x: 320, y: 162 }, kc = c.enh ? 'blood' : d.kind === 'scroll' ? 'blue' : 'amber';
-  const hostile = t && t.side !== s;
+  const t0 = Array.isArray(t) ? t.find((x) => x.side && x.side !== s) || t[0] : t;
+  const hostile = !!(t0 && t0.side && t0.side !== s);
   seq({ d: 0.26, start: () => SFX.flick(), tick: (k) => { const e = ease.out3(k); Object.assign(c.cast, { x: lerp(P0.x, at.x, e), y: lerp(P0.y, at.y, e) - Math.sin(k * Math.PI) * 10, a: lerp(P0.a, 0, e), s: lerp(P0.s, 1.25, e), flip: mine ? 1 : Math.min(1, k * 1.8) }); } },
     { d: 0.34, start: () => { FXL.spawn(PFX.FX.manaBurst, at.x, at.y + 30, { palette: RAMP_FX[kc] }); SFX.cast(); }, tick: (k) => { c.cast.s = lerp(1.25, 1.2, ease.out3(k)); } },
     { d: 0.16, tick: (k) => { c.cast.fade = k; } });
   if (hostile) {
-    const p1 = t.champ ? champCenter(t.side) : allyCenter(t), L = Math.hypot(p1.x - at.x, p1.y - at.y);
+    const p1 = t0.champ ? champCenter(t0.side) : allyCenter(t0), L = Math.hypot(p1.x - at.x, p1.y - at.y);
     const col = FIRE.has(c.id) ? ['#fff3d0', '#ffb347', '#c0392b'] : kc === 'blue' ? ['#e8f6ff', '#6fa8d6', '#2a4c78'] : kc === 'blood' ? ['#ffe0d0', '#e5533f', '#6e141c'] : ['#fffbe8', '#e8b46a', '#6e4618'];
     const b = { x: at.x, y: at.y, col, trail: [] };
     seq({ d: Math.min(0.3, Math.max(0.16, L / 480)), start: () => { M.bolts.push(b); SFX.whoosh(); }, tick: (k) => {
-      const q = allyCenter(t) || p1, e = ease.in2(k), bend = Math.sin(k * Math.PI) * Math.min(24, L * 0.15);
+      const q = allyCenter(t0) || p1, e = ease.in2(k), bend = Math.sin(k * Math.PI) * Math.min(24, L * 0.15);
       const nx = -(q.y - at.y) / (L || 1), ny = (q.x - at.x) / (L || 1);
       b.trail.unshift({ x: b.x, y: b.y }); if (b.trail.length > 10) b.trail.pop();
       b.x = lerp(at.x, q.x, e) + nx * bend; b.y = lerp(at.y, q.y, e) + ny * bend;
@@ -1094,7 +1141,7 @@ function dither(g, cv, x, y, k) { // the card dissolves in a 4×4 order, whole p
   return o;
 }
 function drawMyHand(g) {
-  const me = state.me, list = me.hand.filter((c) => !c.casting), top = ui.focus && ui.focus.card;
+  const me = state.me, list = me.hand.filter((c) => !c.casting), top = ui.focus && ui.focus.card, handTgt = targetSet();
   for (const c of [...list.filter((c) => c !== top), ...list.filter((c) => c === top)]) {
     if (c.vx === undefined) continue;
     const fl = Math.abs(Math.cos((1 - (c.flip ?? 1)) * Math.PI));
@@ -1105,7 +1152,8 @@ function drawMyHand(g) {
     g.save(); g.translate(Math.round(c.vx), Math.round(c.vy)); g.rotate(c.va);
     if (!canPlay(me, c)) { g.globalAlpha = 0.5; g.fillStyle = PAL.void; g.fillRect(-HW / 2, -HH / 2, HW, HH); g.globalAlpha = 1; }
     else if (!busy()) { g.fillStyle = C.green; g.fillRect(-HW / 2 + 4, -HH / 2 - 3, HW - 8, 2); }
-    if (c === top) { g.strokeStyle = PAL.amberHi; g.lineWidth = 1; g.strokeRect(-HW / 2 - 1.5, -HH / 2 - 1.5, HW + 3, HH + 3); }
+    if (c === top || (ui.sel && (ui.sel.picks || []).includes(c))) { g.strokeStyle = PAL.amberHi; g.lineWidth = 1; g.strokeRect(-HW / 2 - 1.5, -HH / 2 - 1.5, HW + 3, HH + 3); }
+    if (handTgt.has(c)) corners(g, -HW / 2 - 3, -HH / 2 - 3, HW + 6, HH + 6, PAL.bloodHi); // a hand card this pick can name
     g.restore();
   }
 }
@@ -1342,7 +1390,7 @@ function drawChampInfo(g) {
 function targetSet() {
   const set = new Set();
   if (!ui.sel || !state.me) return set;
-  if (ui.sel.card) targetsFor(state.me, tgtOf(ui.sel.card), ui.sel.card).forEach((t) => set.add(t));
+  if (ui.sel.card) { const st = stepsOf(ui.sel.card)[(ui.sel.picks || []).length]; if (st) targetsFor(state.me, st, ui.sel.card, ui.sel.picks || []).forEach((t) => set.add(t)); }
   if (ui.sel.ally) attackTargets(ui.sel.ally).forEach((t) => set.add(t));
   return set;
 }
@@ -1355,7 +1403,7 @@ function drawBoard(g) {
   g.drawImage(HALL, -HALL_OFF, 0); lampFlames(g, state.t);
   drawSlots(g); drawDeck(g, foe); drawDeck(g, me);
   drawChamps(g);
-  for (const s of [foe, me]) for (const a of s.field) drawAlly(g, a, ui.sel && ui.sel.ally === a ? 'sel' : tg.has(a) ? 'tgt' : (ui.focus && ui.focus.ally === a ? 'sel' : null));
+  for (const s of [foe, me]) for (const a of s.field) drawAlly(g, a, ui.sel && (ui.sel.ally === a || (ui.sel.picks || []).includes(a)) ? 'sel' : tg.has(a) ? 'tgt' : (ui.focus && ui.focus.ally === a ? 'sel' : null));
   drawGhosts(g);
   drawFoeHand(g);
   FXL.draw(g);
@@ -1372,6 +1420,7 @@ function drawBoard(g) {
   if (ui.banner) { g.globalAlpha = Math.min(1, ui.banner.life * 2); R(g, LEFT, 148, RIGHT - LEFT, 24, PAL.veil); R(g, LEFT, 148, RIGHT - LEFT, 1, PAL.rust); R(g, LEFT, 171, RIGHT - LEFT, 1, PAL.rust); text(g, ui.banner.t, 306, 152, 16, PAL.amber, 'center', true); g.globalAlpha = 1; }
   if (state.phase === 'coin') { drawCoin(g); return; }
   if (!ui.big && !ui.info) drawDetail(g);
+  if (ui.sel && ui.sel.card && stepsOf(ui.sel.card).length > 1) text(g, `대상 ${(ui.sel.picks || []).length + 1}/${stepsOf(ui.sel.card).length}`, BTN.auto.x, BTN.auto.y - 16, 12, PAL.amber, 'left', true);
   if (ui.modal) drawModal(g);
   if (ui.big || ui.info) ui.terms = [];
   drawBig(g);
@@ -1456,9 +1505,7 @@ function openHH() {
 function quickPlay(i) {
   const me = state.me, c = me.hand.filter((x) => !x.casting)[i]; if (!c) return;
   if (!canPlay(me, c)) { SFX.bad(); return; }
-  const tg = tgtOf(c);
-  if (!tg) { doPlay(me, c); return; }
-  const r = aiTarget(me, c); doPlay(me, c, (r.t && targetsFor(me, tg, c).includes(r.t)) ? r.t : targetsFor(me, tg, c)[0]);
+  const ts = autoPicks(me, c); doPlay(me, c, ts || undefined);
 }
 function handAt(p) {
   const list = state.me.hand.filter((c) => !c.casting && c.vx !== undefined && !c.fly), top = ui.focus && ui.focus.card;
@@ -1487,9 +1534,14 @@ function pointerDown(p) {
   if (p.right) { ui.sel = null; ui.focus = null; return; }
   if (ui.detailRect && inside(p, ui.detailRect)) { SFX.tap(); ui.big = ui.focus; ui.sel = null; return; } // the short card opens the full one
   const under = underPointer(p), act = canAct();
-  if (act && ui.sel && under && targetSet().has(under)) {   // a chosen target acts at once
-    if (ui.sel.card) doPlay(me, ui.sel.card, under); else doAttack(ui.sel.ally, under);
-    ui.sel = null; ui.focus = null; return;
+  const hc = act && ui.sel && ui.sel.card ? handAt(p) : null, tset = act && ui.sel ? targetSet() : null;
+  const pickT = tset && (under && tset.has(under) ? under : hc && tset.has(hc) ? hc : null);
+  if (pickT) {   // a chosen target acts at once; a card with more steps waits for the next pick
+    SFX.tap();
+    if (ui.sel.ally) { doAttack(ui.sel.ally, pickT); ui.sel = null; ui.focus = null; return; }
+    const card = ui.sel.card, picks = [...(ui.sel.picks || []), pickT], steps = stepsOf(card);
+    if (picks.length < steps.length && targetsFor(me, steps[picks.length], card, picks).length) { ui.sel = { card, picks }; return; }
+    doPlay(me, card, picks); ui.sel = null; ui.focus = null; return;
   }
   if (under && under.champ) { ui.press = { champ: under, held: 0 }; return; }  // tap or hold, decided on release
   if (act && onEnd(p)) { ui.sel = null; ui.focus = null; SFX.tap(); endTurn(me); return; }
@@ -1502,7 +1554,7 @@ function pointerDown(p) {
     const again = ui.focus && ui.focus.card === c && !ui.focus.hover;
     ui.focus = { card: c };
     if (!act || !canPlay(me, c)) { ui.sel = null; return; }
-    if (tgtOf(c)) { ui.sel = { card: c }; return; }
+    if (tgtOf(c) && targetsFor(me, tgtOf(c), c).length) { ui.sel = { card: c, picks: [] }; return; }
     ui.sel = null; if (again) doPlay(me, c);
     return;
   }
@@ -1595,6 +1647,10 @@ export const duel = {
   /** 'win' | 'lose' once the duel has ended and its last motion has played, else null. */
   get result() { return state.over && !busy() && state.endT <= 0 ? state.over : null; },
   get state() { return state; },
+  /** Test hook: the rules (summon, buff, …) for screenshot set-ups. */
+  get rules() { return E; },
+  /** Test hook: how far the board is shifted right on a wide screen. */
+  get ox() { return OX; },
   get busy() { return busy(); },
   get events() { return events; },
   /** Closes any open overlay; true when one was open (the back button uses it). */

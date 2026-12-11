@@ -45,7 +45,7 @@ const both = (...fs) => (ids) => fs.map((f) => f(ids)).find(Boolean) || null;
 const ARTHUR = {
   id: 'protagonist', name: '아서', cls: '모험가', tribes: ['중립', '용사', '기계', '기술자'],
   hp: 22, passive: '동료를 소환하면 그 동료 +0/+1', P: { summoned: (a) => E.buff(a, 0, 1) }, // 사용자 설계 (2026-12-11)
-  skills: ['s_strike', 's_order', 's_tag', 's_patrol', 's_oath'],
+  skills: ['a_cheer', 'a_scout', 'a_volley', 'a_bandage', 'a_breath'], // 사용자 설계 (2026-12-11); the combos' swaps still name the old skills, so they change nothing until the combos are redesigned
   combos: {
     a: { name: 'α 단속복', sub: '융합 덱', hp: 22, passive: '융합에 의지가 들지 않는다',
       P: { freeFuse: true, cost: (d, v) => (isAlly(d) && d.fuse ? Math.max(1, v - 1) : v) },
