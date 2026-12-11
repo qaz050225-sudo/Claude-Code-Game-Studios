@@ -21,7 +21,7 @@ test('the 모험가 set has the 11 allies and 7 scrolls as designed, only for �
   const allies = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && d.kind === 'ally');
   const scrolls = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && d.kind === 'scroll');
   assert.deepEqual(allies.map((d) => `${d.cost}:${d.atk}/${d.hp}:${d.per}`),
-    ['1:1/1:급함', '2:2/1:차분함', '2:1/2:평범함', '4:2/4:평범함', '3:3/3:도전', '4:4/3:평범함', '5:2/5:평범함', '6:3/3:평범함', '6:0/8:낯가림', '9:9/7:꼼꼼함', '8:5/5:친근함']);
+    ['1:1/1:급함', '2:2/1:차분함', '2:1/2:평범함', '4:2/4:평범함', '3:3/3:도전', '4:4/3:평범함', '5:2/5:평범함', '6:3/3:평범함', '6:0/8:평범함', '9:9/7:꼼꼼함', '8:5/5:친근함']);
   assert.deepEqual(scrolls.map((d) => d.cost), [1, 1, 1, 2, 2, 3, 4]);
   assert.ok(cardPool('protagonist').includes('v_rookie'));
   assert.ok(!cardPool('merlin').includes('v_rookie') && !cardPool('merlin').includes('v_sling'));
@@ -83,18 +83,21 @@ test('부적 두른 견습생 takes no damage from scrolls but does from allies'
   const k = E.summon(me, 'n_runner'); E.attack(k, w); assert.equal(w.hp, 0);
 });
 
-test('노련한 생존가 survives the first lethal hit with 1 health, not the second', () => {
+test('노련한 생존가 survives the first lethal hit with 1 health only under 가속, not the second', () => {
   const { me } = fresh();
-  const v = E.summon(me, 'v_vet');
+  const off = E.summon(me, 'v_vet');
+  E.hitAlly(off, 10, true); assert.ok(off.hp <= 0); // 최대 의지 10: no 가속
+  me.maxWill = 5; const v = E.summon(me, 'v_vet');
   E.hitAlly(v, 10, true); assert.equal(v.hp, 1);
   E.hitAlly(v, 1, true); assert.equal(v.hp, 0);
 });
 
-test('의뢰인 호위병 and 약초꾼 할멈 get cheaper in hand', () => {
-  const { me } = fresh();
+test('의뢰인 호위병 and 약초꾼 할멈 (only under 향기) get cheaper in hand', () => {
+  const { me, foe } = fresh();
   const g = card(me, 'v_guard'), h = card(me, 'v_herb');
   E.hitChamp(me, 1); assert.equal(g.disc, 1); assert.equal(h.disc, 0);
-  const a = E.summon(me, 'n_kid'); a.hp = 0; E.cleanup(); assert.equal(h.disc, 1);
+  const a = E.summon(me, 'n_kid'); a.hp = 0; E.cleanup(); assert.equal(h.disc, 0); // no 향기: field 0 vs 0
+  E.summon(foe, 'n_golem'); const b = E.summon(me, 'n_kid'); b.hp = 0; E.cleanup(); assert.equal(h.disc, 1); // 향기: 0 vs 1
 });
 
 test('길드 선배 gives every ally card in hand +1/+1 when it is removed', () => {
@@ -104,11 +107,12 @@ test('길드 선배 gives every ally card in hand +1/+1 when it is removed', () 
   assert.deepEqual([h.mod.atk, h.mod.hp], [1, 1]);
 });
 
-test('말없는 거인 gains +3/+0 per hit only while alone', () => {
-  const { me } = fresh();
+test('말없는 거인 gains +3/+0 per hit only while alone, and can attack', () => {
+  const { me, foe } = fresh();
   const g = E.summon(me, 'v_giant');
   E.hitAlly(g, 1, true); assert.equal(g.atk, 3);
   E.summon(me, 'n_kid'); E.hitAlly(g, 1, true); assert.equal(g.atk, 3);
+  const t = E.summon(foe, 'n_golem'); E.attack(g, t); assert.equal(t.hp, DEFS.n_golem.hp - 3);
 });
 
 test('지도 수집가 adds two scrolls from outside the deck once, at 12 attack', () => {

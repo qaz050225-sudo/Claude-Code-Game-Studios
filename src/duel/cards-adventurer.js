@@ -19,14 +19,14 @@ ally('v_ward', '부적 두른 견습생', '중립', 2, 1, 2, '평범함', '스�
 ally('v_guard', '의뢰인 호위병', '중립', 4, 2, 4, '평범함', '손패에 있을 때 내 챔피언이 피해를 입으면 비용 -1', { ...V,
   inHand: { champHit: (h) => cheaper(h) } });
 ally('v_twin', '쌍검 사냥꾼', '중립', 3, 3, 3, '도전', '', V);
-// The user called this 가속, but 가속 is already a condition (최대 의지 5 이하); the card says 버팀
-ally('v_vet', '노련한 생존가', '중립', 4, 4, 3, '평범함', '버팀: 피해를 받은 적 없을 때 쓰러질 피해를 받으면 체력 1로 버틴다', { ...V, endure: true });
-// The user called this 향기, but 향기 is already a condition (내 동료가 적보다 적다); the card spells it out
-ally('v_herb', '약초꾼 할멈', '중립', 5, 2, 5, '평범함', '손패에 있을 때 내 필드의 동료가 제거되면 비용 -1', { ...V,
-  inHand: { allyDied: (h) => cheaper(h) } });
+// 가속 and 향기 are the existing conditions: the effect works only while the condition holds
+ally('v_vet', '노련한 생존가', '중립', 4, 4, 3, '평범함', '가속: 피해를 받은 적 없을 때 쓰러질 피해를 받으면 체력 1로 버틴다', { ...V, kws: ['가속'],
+  endure: (a) => E.accel(a.side) });
+ally('v_herb', '약초꾼 할멈', '중립', 5, 2, 5, '평범함', '향기: 손패에 있을 때 내 필드의 동료가 제거되면 비용 -1', { ...V, kws: ['향기'],
+  inHand: { allyDied: (h, s) => { if (E.scent(s)) cheaper(h); } } });
 ally('v_elder', '길드 선배', '중립', 6, 3, 3, '평범함', '제거되면 손패의 내 동료 전체 +1/+1', { ...V,
   onDeath: (a, s) => s.hand.filter((h) => DEFS[h.id].kind === 'ally').forEach((h) => E.buffAny(h, 1, 1)) });
-ally('v_giant', '말없는 거인', '중립', 6, 0, 8, '낯가림', '신사: 피해를 받을 때마다 +3/+0', { ...V, kws: ['신사'],
+ally('v_giant', '말없는 거인', '중립', 6, 0, 8, '평범함', '신사: 피해를 받을 때마다 +3/+0', { ...V, kws: ['신사'],
   onHurt: (a) => { if (E.alone(a)) E.buff(a, 3, 0); } });
 ally('v_mapper', '지도 수집가', '중립', 9, 9, 7, '꼼꼼함', '공격력 12에 닿으면 덱에 없는 스크롤 2장을 손패에 (한 번)', { ...V,
   check: (a, s) => {

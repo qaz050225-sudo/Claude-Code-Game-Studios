@@ -217,7 +217,7 @@ function hitAlly(t, n, noGuard = false) {
   if (D(t).armor) n = Math.max(0, n - D(t).armor(t));
   if (t.side.P.armor) n = Math.max(0, n - t.side.P.armor(t));
   if (n <= 0) return 0;
-  if (D(t).endure && !t.hurt && n >= t.hp && t.hp > 1) { n = t.hp - 1; float(t, '버팀', C.gold); } // 처음 받는 치명타는 1을 남긴다
+  if (D(t).endure && D(t).endure(t) && !t.hurt && n >= t.hp && t.hp > 1) { n = t.hp - 1; float(t, '버팀', C.gold); } // 노련한 생존가: 처음 받는 치명타는 1을 남긴다
   t.hp -= n; t.hurt = true; t.flash = 0.12; float(t, `-${n}`, C.red); SFX.hit(); vfxHit(t, n);
   if (D(t).onHurt) D(t).onHurt(t, n);
   return n;
