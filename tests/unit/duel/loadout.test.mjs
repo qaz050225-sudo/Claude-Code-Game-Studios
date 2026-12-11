@@ -11,11 +11,11 @@ import { battleSceneFor } from '../../../src/duel/mode.js';
 
 const DUSK = (slots) => Object.fromEntries(slots.map((s) => [s, `set_dusk_${s}`]));
 
-test('the card pool matches the design docs: 101 allies to deck, 65 scrolls', () => {
+test('the card pool matches the design docs: 111 allies to deck, 80 scrolls', () => {
   const allies = Object.values(DEFS).filter((d) => d.kind === 'ally' && !d.token && !d.fused && !d.foe);
   const scrolls = Object.values(DEFS).filter((d) => d.kind === 'scroll');
-  assert.equal(allies.length, 101);
-  assert.equal(scrolls.length, 65);
+  assert.equal(allies.length, 111);
+  assert.equal(scrolls.length, 80);
 });
 
 test('ten champions, each with five skills and four combos whose swapped skills exist', () => {
@@ -64,10 +64,12 @@ test('decks: 40 cards, ally cap, three copies, only the champion\'s tribes and c
   assert.equal(deck.length, size);
   assert.deepEqual(deckProblems('protagonist', null, deck), []);
   assert.ok(deckProblems('protagonist', null, deck.slice(1)).length > 0);
-  const four = [...Array(4).fill('pip'), ...deck.slice(4)];
+  const four = [...Array(4).fill('n_kid'), ...deck.slice(4)];
   assert.ok(deckProblems('protagonist', null, four).some((p) => p.includes('최대 3장')));
   const pool = new Set(cardPool('merlin'));
   assert.ok(pool.has('niko') && pool.has('rail') && !pool.has('rat') && !pool.has('furnace'));
+  // the user's neutral set (duel-neutral.md) replaced the old neutral allies and scrolls
+  assert.ok(pool.has('n_kid') && pool.has('n_spark') && !pool.has('pip') && !pool.has('ember'));
 });
 
 test('combo deck rules are checked: β 아서 needs 12 machines and no heroes', () => {

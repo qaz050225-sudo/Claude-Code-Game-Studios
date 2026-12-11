@@ -44,7 +44,7 @@ const both = (...fs) => (ids) => fs.map((f) => f(ids)).find(Boolean) || null;
 // =============================================================================================
 const ARTHUR = {
   id: 'protagonist', name: '아서', cls: '모험가', tribes: ['중립', '용사', '기계', '기술자'],
-  hp: 22, passive: '잔향 나눔: 내가 융합하면 융합 동료 +1/+1', P: { fused: (r) => E.buff(r, 1, 1) },
+  hp: 22, passive: '동료를 소환하면 그 동료 +0/+1', P: { summoned: (a) => E.buff(a, 0, 1) }, // 사용자 설계 (2026-12-11)
   skills: ['s_strike', 's_order', 's_tag', 's_patrol', 's_oath'],
   combos: {
     a: { name: 'α 단속복', sub: '융합 덱', hp: 22, passive: '융합에 의지가 들지 않는다',
@@ -141,7 +141,7 @@ const ROWENA = {
   skills: ['r_cannon', 'r_press', 'r_ignite', 'r_proto', 'r_over'],
   combos: {
     a: { name: 'α 작업복', sub: '꼼꼼함 성장 덱', hp: 19, passive: '꼼꼼함 동료 체력 +1', P: perHp('꼼꼼함'),
-      swap: { r_over: 'r_tune', r_ignite: 'r_blue' }, rule: '꼼꼼함 동료 8장 이상, 동료 최대 16장', alliesMax: 16, check: perAtLeast('꼼꼼함', 8), focus: (d) => (d.per === '꼼꼼함' ? 3 : 0) },
+      swap: { r_over: 'r_tune', r_ignite: 'r_blue' }, rule: '꼼꼼함 동료 6장 이상, 동료 최대 16장', alliesMax: 16, check: perAtLeast('꼼꼼함', 6), focus: (d) => (d.per === '꼼꼼함' ? 3 : 0) }, // shortcut: 기존 중립 동료가 빠져 문턱을 낮춤 (사용자 재설계 전까지)
     b: { name: 'β 증기 부츠', sub: '가속 덱', hp: 21, passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 챔피언 스킬 피해 +1', P: { accelWill: 6, skillPlus: (s) => (E.accel(s) ? 1 : 0) },
       swap: { r_press: 'r_vent', r_proto: 'r_rapid' }, rule: '비용 4 이상 카드 8장까지', ...capRule(8, '비용 4 이상 카드 8장까지', (d) => d.cost >= 4), focus: (d) => (d.aggroDraw ? 4 : !isAlly(d) ? (d.dmg ? 2 : 0) : d.cost <= 2 ? 2 : d.cost >= 4 ? -2 : 0) },
     g: { name: 'γ 압력계', sub: '불굴 대포 덱', hp: 19, passive: '불굴이면 내 턴 시작에 적 챔피언 1 피해',
@@ -234,7 +234,7 @@ const TILDA = {
   skills: ['ti_scythe', 'ti_reel', 'ti_coin', 'ti_free', 'ti_escape'],
   combos: {
     a: { name: 'α 탐색자 가죽옷', sub: '친근함 기습 덱', hp: 23, passive: '친근함 동료 공격력 +1', P: { atk: (a) => (a.per === '친근함' ? 1 : 0) },
-      swap: { ti_escape: 'ti_hide', ti_reel: 'ti_back' }, rule: '친근함 동료 8장 이상', check: perAtLeast('친근함', 8), focus: (d) => (d.per === '친근함' ? 3 : 0) },
+      swap: { ti_escape: 'ti_hide', ti_reel: 'ti_back' }, rule: '친근함 동료 6장 이상', check: perAtLeast('친근함', 6), focus: (d) => (d.per === '친근함' ? 3 : 0) }, // shortcut: 기존 중립 동료가 빠져 문턱을 낮춤 (사용자 재설계 전까지)
     b: { name: 'β 감개 신발', sub: '가속 덱', hp: 25, passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 내 턴 첫 동료 비용 -1',
       P: { accelWill: 6, cost: (d, v, s) => (isAlly(d) && E.accel(s) && !(s.alliesTurn || 0) ? v - 1 : v) },
       swap: { ti_free: 'ti_quick', ti_escape: 'ti_whip' }, rule: '비용 6 이상 동료 금지',
@@ -376,7 +376,7 @@ const GALAHAD = {
       swap: { gl_oath: 'gl_seek', gl_care: 'gl_dark' }, rule: '비용 1~2 카드 10장까지', ...capRule(10, '비용 1~2 카드 10장까지', (d) => d.cost >= 1 && d.cost <= 2), focus: (d) => (has(d, '불굴') || d.heal ? 2 : d.cost <= 2 ? -1 : 0) },
     n: { name: '일반 조합', sub: '친근함 입문 덱', hp: 20, passive: '친근함 동료가 있으면 내 턴 끝에 챔피언 체력 +1',
       P: { turnEnd: (s) => { if (mine(s, (o) => o.per === '친근함').length) E.healChamp(s, 1); } },
-      swap: { gl_proc: 'gl_friend' }, rule: '친근함 동료 6장 이상', check: perAtLeast('친근함', 6), focus: (d) => (d.per === '친근함' ? 2 : 0) },
+      swap: { gl_proc: 'gl_friend' }, rule: '친근함 동료 3장 이상', check: perAtLeast('친근함', 3), focus: (d) => (d.per === '친근함' ? 2 : 0) }, // shortcut: 기존 중립 동료가 빠져 문턱을 낮춤 (사용자 재설계 전까지)
   },
 };
 
@@ -419,9 +419,9 @@ const BAS = {
       swap: { b_order: 'b_reject', b_gun: 'b_report' }, rule: '동료 최대 12장', alliesMax: 12, focus: (d) => (d.kind === 'scroll' ? 2 : 0) },
     b: { name: 'β 인장 반지', sub: '악당 덱', hp: 20, passive: '동료가 5장 제거될 때마다(양쪽) 0비용 지팡이 총 1장을 패에',
       P: { removed: (s) => { if (E.state().removed % 5 === 0) E.addHand(s, 'b_gun0'); } },
-      swap: { b_record: 'b_dispose', b_seal: 'b_example' }, rule: '악당 동료 8장 이상', check: atLeast(8, '악당', (d) => has(d, '악당')), focus: (d) => (has(d, '악당') ? 4 : 0) },
+      swap: { b_record: 'b_dispose', b_seal: 'b_example' }, rule: '악당 동료 6장 이상', check: atLeast(6, '악당', (d) => has(d, '악당')), focus: (d) => (has(d, '악당') ? 4 : 0) }, // shortcut: 기존 중립 동료가 빠져 문턱을 낮춤 (사용자 재설계 전까지)
     g: { name: 'γ 탑 문장', sub: '꼼꼼함 성장 덱', hp: 24, passive: '꼼꼼함 동료는 체력도 턴마다 +1', P: { careful: (a) => E.buff(a, 0, 1) },
-      swap: { b_verdict: 'b_promote', b_record: 'b_review' }, rule: '꼼꼼함 동료 8장 이상', check: perAtLeast('꼼꼼함', 8), focus: (d) => (d.per === '꼼꼼함' ? 3 : 0) },
+      swap: { b_verdict: 'b_promote', b_record: 'b_review' }, rule: '꼼꼼함 동료 6장 이상', check: perAtLeast('꼼꼼함', 6), focus: (d) => (d.per === '꼼꼼함' ? 3 : 0) }, // shortcut: 기존 중립 동료가 빠져 문턱을 낮춤 (사용자 재설계 전까지)
     n: { name: '일반 조합', sub: '꼼꼼함 입문 덱', hp: 20, passive: '꼼꼼함 동료 공격력이 4가 되면 카드 1장 (한 번)',
       P: { careful: (a, s) => { if (!s.bsOnce && a.atk >= 4) { s.bsOnce = true; E.draw(s, 1); } } },
       swap: { b_verdict: 'b_warn' }, rule: '꼼꼼함 동료 6장 이상', check: perAtLeast('꼼꼼함', 6), focus: (d) => (d.per === '꼼꼼함' ? 2 : 0) },

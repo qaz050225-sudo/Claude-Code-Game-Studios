@@ -2,6 +2,7 @@
 // 신사·악당 cards, the 기사단 fusions) and design/gdd/duel-scrolls.md (neutral and class scrolls).
 // Numbers are the design docs'. Hooks reach the rules through E (filled by core.js).
 import { E, DEFS, ally, scroll } from './cards.js';
+import './cards-neutral.js';
 
 const pick = (arr, s) => arr[Math.floor(E.rng() * arr.length)];
 const randomFoes = (s) => [...E.foeAllies(s), s.other.champ];

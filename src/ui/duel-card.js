@@ -33,7 +33,7 @@ export class DuelTile {
 /** One line of what a card is: kind, tribe or class, personality, stats. */
 export function duelMeta(d) {
   const m = [`의지 ${d.cost}`, KIND[d.kind]];
-  if (d.kind === 'ally') m.push(d.tribe, d.per, `${d.atk}/${d.hp}`);
+  if (d.kind === 'ally') m.push(d.tribe, [d.per, ...(d.pers || [])].filter((p, i, a) => a.indexOf(p) === i).join('·'), `${d.atk}/${d.hp}`);
   if (d.kind === 'scroll' && d.cls) m.push(d.cls);
   return m.join(' · ');
 }
@@ -53,7 +53,7 @@ export function drawDuelDetail(ctx, id, x, y, w, note) {
   const body = (s, size, color, lh) => { for (const ln of wrap(ctx, s, w, size)) { text(ctx, ln, x, yy, { size, color }); yy += lh; } };
   if (d.text) body(d.text, 12, PAL.ink, 18);
   if (d.kind === 'skill' && d.eText) { yy += 4; body(`혼향: ${d.eText}`, 10, PAL.amber, leading(10, 14)); }
-  const terms = [...(d.kind === 'ally' ? [d.per] : []), ...(d.kws || [])].filter((k, i, a) => k && a.indexOf(k) === i);
+  const terms = [...(d.kind === 'ally' ? [d.per, ...(d.pers || [])] : []), ...(d.kws || [])].filter((k, i, a) => k && a.indexOf(k) === i);
   for (const k of terms) {
     const g = KEYWORDS[k] || (PERSONALITY[k] && PERSONALITY[k].text) || PERSONALITY[k];
     if (typeof g !== 'string') continue;

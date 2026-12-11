@@ -173,15 +173,18 @@ function atkOf(a) {
   if (a.minusT > 0) v -= a.minus;
   return Math.max(0, v);
 }
-function perTurn(a) { const d = D(a); const base = a.per === '도전' ? 2 : 1; return Math.max(base, d.attacks ? d.attacks(a, a.side) : 1, a.atkTurn || 0, a.side.P.attacks ? a.side.P.attacks(a, a.side) : 1); }
+/** Whether an ally has a personality: its own, or one added (이름 없는 영웅 has four, 재촉 adds 급함). */
+function isPer(a, p) { return a.per === p || (a.pers || []).includes(p); }
+function addPer(a, p) { if (!isPer(a, p)) a.pers = [...(a.pers || []), p]; float(a, p, C.gold); }
+function perTurn(a) { const d = D(a); const base = isPer(a, '도전') ? 2 : 1; return Math.max(base, d.attacks ? d.attacks(a, a.side) : 1, a.atkTurn || 0, a.side.P.attacks ? a.side.P.attacks(a, a.side) : 1); }
 function shy(a) { return a.per === '낯가림' && !(D(a).unshy && D(a).unshy(a)); }
 const isTaunt = (o) => shy(o) || o.taunt;
 function canAttack(a) {
   const none = { allies: false, champ: false };
   if (a.frozen || shy(a) || a.used >= perTurn(a)) return none;
   if (a.born === state.turnId) {
-    const haste = a.per === '급함' || a.haste || !!(a.side.P.haste && a.side.P.haste(a, a.side));
-    return { allies: haste, champ: a.per === '차분함' || !!(a.side.P.bornChamp && a.side.P.bornChamp(a, a.side)) };
+    const haste = isPer(a, '급함') || a.haste || !!(a.side.P.haste && a.side.P.haste(a, a.side));
+    return { allies: haste, champ: isPer(a, '차분함') || !!(a.side.P.bornChamp && a.side.P.bornChamp(a, a.side)) };
   }
   return { allies: true, champ: true };
 }
@@ -200,7 +203,7 @@ function float(o, t, c) {
   const p = o.champ ? champCenter(o.side) : allyCenter(o);
   if (p) state.fx.push({ x: Math.round(p.x + (vrng() - 0.5) * 16), y: Math.round(p.y - 6), t, c, age: 0 });
 }
-const hasKw = (a, k) => (D(a).kws || []).includes(k);
+const hasKw = (a, k) => (D(a).kws || []).includes(k) || (a.kwx || []).includes(k);
 /** 수호: the ally just left of t (screen left, field index - 1) takes t's damage instead. */
 function guardOf(t) { const f = t.side.field, i = f.indexOf(t), g = i > 0 ? f[i - 1] : null; return g && g.hp > 0 && hasKw(g, '수호') ? g : null; }
 /** Damages an ally; returns the damage it took. noGuard skips 수호 (already resolved, or reflected damage). */
@@ -263,7 +266,9 @@ function drawCards(s, n, disc = false, quiet = false) {
 function summon(s, id, o = {}) {
   if (s.field.length >= tune.field_slots) { log(`${s.name}: 필드가 가득 차 ${DEFS[id].name}을(를) 못 냄`); return null; }
   const d = DEFS[id];
-  const a = { uid: uidN++, id, name: d.name, tribe: d.tribe, per: d.per, atk: o.atk ?? d.atk, hp: o.hp ?? d.hp, max: o.hp ?? d.hp,
+  const m = o.mod || { atk: 0, hp: 0, kws: [] }; // a hand card's buffs (든든한 도시락, 행운의 부적)
+  const a = { uid: uidN++, id, name: d.name, tribe: d.tribe, per: d.per, pers: d.pers ? d.pers.slice() : null, kwx: m.kws.slice(),
+    atk: (o.atk ?? d.atk) + m.atk, hp: (o.hp ?? d.hp) + m.hp, max: (o.hp ?? d.hp) + m.hp,
     side: s, born: state.turnId, used: 0, tmpAtk: 0, haste: false, taunt: false, frozen: false, fused: !!d.fused, vt: new Set(), flash: 0, aiSkip: false, from: M.from, enter: 0 };
   M.from = null;
   if (o.at !== undefined) s.field.splice(o.at, 0, a); else s.field.push(a);
@@ -297,11 +302,18 @@ function applyVillain(a) {
   for (const [n, fn] of v) if (state.removed >= n && !a.vt.has(n)) { a.vt.add(n); fn(a, a.side); float(a, `악당 ${n}`, C.violet); log(`${a.name}: 악당 ${n}장 효과`); }
 }
 Object.assign(E, { accel, rage, scent, sync, alone, allies, foeAllies, isMech, defIsMech, float, draw: drawCards, healChamp, healAlly, hitAlly,
-  hit, buff, bounce, tmpPer, weaken, strikeChamp, maxUp, playAuto, fusePairs: (s) => fusePairs(s), unyield, bestFoeAlly, killableFoe, summon, addHand, tutor, revive, duelPair, hitChamp, log, rng, atkOf, attack, tune: (k) => tune[k], state: () => state });
+  hit, buff, bounce, tmpPer, weaken, strikeChamp, maxUp, playAuto, fusePairs: (s) => fusePairs(s), unyield, bestFoeAlly, killableFoe, summon, addHand, tutor, revive, duelPair, hitChamp, log, rng, atkOf, attack, addPer, cleanup, tune: (k) => tune[k], state: () => state });
 
 // ---- Rules: cleanup, turns, playing --------------------------------------------------------
+/** 신사 체력 (외톨이 결투사): +n max health while alone; losing it can kill. */
+function gentHp(a) {
+  const n = D(a).gentHp; if (!n) return;
+  const want = a.side.field.length === 1 ? n : 0, diff = want - (a.gent || 0); if (!diff) return;
+  a.gent = want; a.max += diff; a.hp = diff > 0 ? a.hp + diff : Math.min(a.hp, a.max); float(a, diff > 0 ? `신사 +${diff}` : '신사 끝', C.gold);
+}
 function cleanup() {
   for (let guard = 0; guard < 20; guard++) {
+    for (const s of [state.me, state.foe]) for (const a of s.field) gentHp(a);
     const dead = [];
     for (const s of [state.me, state.foe]) for (const a of s.field) if (a.hp <= 0) dead.push(a);
     if (!dead.length) break;
@@ -342,7 +354,7 @@ function endTurn(s) {
   if (s.P.turnEnd) s.P.turnEnd(s);
   for (const a of s.field) { if (a.poison) hitAlly(a, a.poison); if (a.burn) { hitAlly(a, a.burn); a.burn = 0; } if (a.minusT > 0) a.minusT -= 1; }
   s.lostMark = s.lost || 0;
-  for (const a of s.field) { if (a.per === '꼼꼼함') { a.atk += 1; float(a, '+1공', C.gold); if (s.P.careful) s.P.careful(a, s); } a.tmpAtk = 0; a.haste = false; if (a.frozenT) a.frozenT -= 1; else a.frozen = false; if (a.perBack) { a.per = a.perBack; a.perBack = null; } a.fuseAs = null; }
+  for (const a of s.field) { if (isPer(a, '꼼꼼함')) { a.atk += 1; float(a, '+1공', C.gold); if (s.P.careful) s.P.careful(a, s); } a.tmpAtk = 0; a.haste = false; if (a.frozenT) a.frozenT -= 1; else a.frozen = false; if (a.perBack) { a.per = a.perBack; a.perBack = null; } a.fuseAs = null; }
   s.nextDisc = 0;
   s.fused = false; s.fuseFree = false; s.fuseBonus = 0;
   cleanup(); if (state.over) return;
@@ -391,7 +403,7 @@ function playCard(s, c, t) {
   if (s.nextDisc && cost < (c.enh ? d.eCost : d.cost) + (s.tax || 0)) s.nextDisc = 0;
   s.tax = 0;
   s.cardsTurn = (s.cardsTurn || 0) + 1;
-  if (d.kind === 'ally') { s.alliesTurn = (s.alliesTurn || 0) + 1; summon(s, c.id); }
+  if (d.kind === 'ally') { s.alliesTurn = (s.alliesTurn || 0) + 1; summon(s, c.id, { mod: c.mod }); }
   else {
     const fn = c.enh ? d.ePlay : d.play;
     if (d.kind === 'scroll' && s.nullNext) { s.nullNext = false; log(`${s.name}: ${d.name} — 반려되어 무효`); }
@@ -686,6 +698,10 @@ function lampFlames(g, t) { // live flames: 2 held frames, real light baked into
 
 // ---- Figures: every ally, token and champion drawn in code, whole pixels -------------------
 const FIG = {
+  n_kid: { hat: 'cap', item: 'bag', size: 11 }, n_runner: { hat: 'cap', item: 'roll', size: 13 }, n_porter: { hat: 'band', item: 'hammer', size: 15, wide: 1 },
+  n_loner: { hat: 'none', item: 'rapier', cape: true, size: 15 }, n_thorn: { hat: 'helm', item: 'shield', size: 14 }, n_broker: { hat: 'tall', item: 'bag', size: 14 },
+  n_merc: { hat: 'hood', item: 'club', size: 14 }, n_hunter: { hat: 'hood', item: 'bow', cape: true, size: 15 }, n_legend: { hat: 'plume', item: 'sword', cape: true, size: 16, wide: 1 },
+  n_golem: { hat: 'helm', item: 'tower', size: 16, wide: 1 },
   pip: { hat: 'cap', item: 'bag', size: 12 }, tibi: { hat: 'tall', item: 'brush', size: 12 }, pia: { hat: 'cap', item: 'bag', size: 14 },
   elin: { hat: 'hood', item: 'lantern', size: 15 }, ibi: { hat: 'cap', item: 'wire', size: 15 }, kadel: { hat: 'hood', item: 'bow', size: 15 },
   seren: { hat: 'tall', item: 'lute', size: 14 }, mora: { hat: 'none', item: 'mug', size: 14, wide: 1 }, chrome: { hat: 'band', item: 'club', size: 15 },
@@ -803,6 +819,8 @@ const ICON_OF = {
   plate: 'shield', chain: 'chain', hazard: 'utility', furnace: 'fuse', cog: 'gear', pipe: 'gear', scrap: 'companion', rebuild: 'gear', map: 'utility',
   shields: 'shield', rank: 'shield', horn: 'buff', banner: 'buff', gauntlet: 'attack',
   radio: 'utility', cheer: 'utility', combo: 'utility',
+  n_spark: 'fire', n_note: 'utility', n_execute: 'attack', n_cheer: 'buff', n_horn: 'buff', n_purge: 'fire', n_double: 'attack', n_hurry: 'buff',
+  n_flurry: 'buff', n_hitrun: 'attack', n_charm: 'utility', n_lunch: 'heal', n_buckshot: 'attack', n_finish: 'attack', n_meddle: 'utility',
   s_strike: 'attack', s_order: 'buff', s_tag: 'utility', s_patrol: 'companion', s_oath: 'heal', s_signal: 'fuse', s_temper: 'fuse', s_cog: 'gear',
   s_salvage: 'gear', s_chase: 'attack', s_charge: 'buff', s_aid: 'heal', t_spear: 'attack', t_writ: 'buff', t_march: 'companion', t_mail: 'shield', t_assault: 'buff',
 };
@@ -853,7 +871,7 @@ function paintFace(id, enh, cost, base, atk, hp, atkBase, hpBase, w, h) {
   if (d.kind === 'ally') { plateNum(g, x + 2, y + h - 13, atk, PAL.amber, atkBase); plateNum(g, x + w - 17, y + h - 13, hp, PAL.bloodHi, hpBase); }
   return cv;
 }
-const handFace = (c, s) => { const d = DEFS[c.id]; const hp = d.hp + (s.P.handHp ? s.P.handHp(d) : 0); return paintFace(c.id, c.enh, costOf(s, c), c.enh ? d.eCost : d.cost, d.atk, hp, d.atk, d.hp, HW, HH); };
+const handFace = (c, s) => { const d = DEFS[c.id], m = c.mod || { atk: 0, hp: 0 }; const hp = d.hp + m.hp + (s.P.handHp ? s.P.handHp(d) : 0); return paintFace(c.id, c.enh, costOf(s, c), c.enh ? d.eCost : d.cost, d.atk + m.atk, hp, d.atk, d.hp, HW, HH); };
 const fieldFace = (a) => { const d = DEFS[a.id]; return paintFace(a.id, false, d.cost, d.cost, atkOf(a), a.hp, d.atk, a.hp < a.max ? a.hp + 1 : d.hp, FW, FH); };
 const BACKS = new Map();
 function cardBack(w, h) { // one back for both decks: iron frame, a riveted plate, the lamp mark
@@ -1266,7 +1284,8 @@ function metaLine(f) {
   if (d.kind === 'ally') return { t: `${d.tribe} · 비용 ${c ? costOf(state.me, c) : d.cost} · ${a ? `${atkOf(a)}/${a.hp}` : `${d.atk}/${d.hp}`}`, c: PAL.inkFaint };
   const kind = KIND[c && c.enh ? 'ult' : d.kind]; return { t: `${kind.label} · 비용 ${c ? costOf(state.me, c) : d.cost}`, c: kind.c };
 }
-function termsOf(f) { const d = focusDef(f); return [...(d.kind === 'ally' ? [f.ally ? f.ally.per : d.per] : []), ...d.kws, ...(d.kind === 'skill' && !(f.card && f.card.enh) ? ['혼향'] : [])]; }
+const persOf = (f, d) => { const o = f.ally || d; return [o.per, ...(o.pers || [])].filter((p, i, a) => p && a.indexOf(p) === i); };
+function termsOf(f) { const d = focusDef(f); return [...(d.kind === 'ally' ? persOf(f, d) : []), ...d.kws, ...((f.ally && f.ally.kwx) || []), ...(d.kind === 'skill' && !(f.card && f.card.enh) ? ['혼향'] : [])]; }
 function effectOf(f) { const d = focusDef(f); return (f.card && f.card.enh ? d.eText : d.text) || ''; }
 function liveFocus() {
   const f = ui.focus; if (!f || !(f.card || f.ally)) return null;
@@ -1298,7 +1317,7 @@ function drawBig(g) {
   const d = focusDef(f), lines = [];
   pushWrapped(lines, d.name, PAL.ink, 12);
   const m = metaLine(f); pushWrapped(lines, m.t, m.c);
-  if (d.kind === 'ally') pushWrapped(lines, `성격 ${f.ally ? f.ally.per : d.per}`, PAL.inkDim);
+  if (d.kind === 'ally') pushWrapped(lines, `성격 ${persOf(f, d).join(' · ')}`, PAL.inkDim);
   if (d.kws.length) pushWrapped(lines, `키워드 ${d.kws.join(' · ')}`, PAL.inkDim);
   pushWrapped(lines, effectOf(f), PAL.ink);
   if (d.kind === 'skill' && !(f.card && f.card.enh)) pushWrapped(lines, `혼향 ${d.eText}`, PAL.bloodHi);
