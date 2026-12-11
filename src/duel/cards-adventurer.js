@@ -69,3 +69,37 @@ const breath = (c) => { const v = Math.min(4, c.s.maxWill - c.s.will); c.s.will 
 sk('a_breath', '숨 고르기', 2, '내 의지 4 회복 (최대 의지를 넘지 않음)', null, breath,
   { cost: 1, text: '내 의지 4 회복 (최대 의지를 넘지 않음)', play: breath },
   { ai: (s, c) => s.maxWill - (s.will - (c.enh ? 1 : 2)) >= 4 && s.hand.some((h) => h !== c && DEFS[h.id].cost >= 3) });
+
+// ---- 2차 모험가 카드 (사용자 설계, 2026-12-11) ----
+ally('v_brawler', '거리의 싸움꾼', '중립', 4, 4, 3, '평범함', '공격력을 받을 때마다 +0/+1', { ...V, onAtkBuff: (a) => E.buff(a, 0, 1) });
+ally('v_bard', '떠돌이 음유시인', '중립', 6, 3, 3, '평범함', '소환 시 내 동료 전체 +2/+0', { ...V, onSummon: (a, s) => E.allies(s).forEach((o) => E.buff(o, 2, 0)) });
+ally('v_eager', '조급한 탐험가', '중립', 3, 2, 4, '급함', '급함을 받으면 성격이 도전으로 바뀐다', { ...V, hasteTo: '도전' });
+ally('v_blade', '방랑 검객', '중립', 6, 3, 7, '도전', '', V);
+ally('v_medic', '야전 의무병', '중립', 5, 2, 7, '평범함', '소환 시 내 동료 하나 +1/+3', { ...V, tgt: 'myAlly',
+  onSummon: (a, s, t) => { if (t && t !== a) E.buff(t, 1, 3); } });
+ally('v_glutton', '대식가 용병', '중립', 5, 5, 5, '평범함', '회복받을 때마다 +1/+0', { ...V, onHeal: (a) => E.buff(a, 1, 0) });
+
+scroll('v_whet', '숫돌', 4, '이번 턴 내 동료 하나 +3/+0', 'myAlly', (c) => E.tmpBuff(c.t, 3), V);
+scroll('v_shields', '방패 들어', 4, '내 다음 턴까지 내 동료 하나 +0/+3, 내 동료가 3 이상이면 대신 무적', 'myAlly', (c) => {
+  if (c.s.field.length >= 3) { c.t.invuln = true; E.float(c.t, '무적', gold); } else E.tmpHp(c.t, 3); }, { ...V,
+  ai: (s) => s.other.field.length > 0, aiPick: (s, st, pool) => pool.slice().sort((p, q) => E.atkOf(q) - E.atkOf(p))[0] });
+scroll('v_feast', '승전 잔치', 6, '내 동료 전체 +2/+0', null, (c) => E.allies(c.s).forEach((o) => E.buff(o, 2, 0)), { ...V, ai: (s) => s.field.length >= 3 });
+scroll('v_legacy', '뒤를 부탁해', 5, '내 동료 하나를 제거하고, 다른 내 동료 하나가 그 공격력과 체력만큼 오른다', 'myAlly', (c) => {
+  const [gone, heir] = c.ts; if (!heir) return; const at = E.atkOf(gone), hp = Math.max(0, gone.hp); kill(gone); E.buff(heir, at, hp); }, { ...V,
+  tgts: ['myAlly', 'myAlly'], pick: (o, s) => s.field.length >= 2, ai: (s) => s.field.length >= 3,
+  aiPick: (s, st, pool, c, i) => (i === 0 ? pool.slice().sort((p, q) => (p.used ? -1 : 0) - (q.used ? -1 : 0) || E.atkOf(p) + p.hp - E.atkOf(q) - q.hp)[0] : null) });
+
+// ---- 아서 α 스킬 (혼향은 우리 설계) ----
+sk('aa_rush', '출발 신호', 2, '이번 턴 내 동료 셋에게 급함 · 차분함', 'myAlly', (c) => c.ts.forEach((t) => E.tmpPers(t, ['급함', '차분함'])),
+  { cost: 1, text: '이번 턴 내 동료 셋에게 급함 · 차분함', play: (c) => c.ts.forEach((t) => E.tmpPers(t, ['급함', '차분함'])) },
+  { tgts: ['myAlly', 'myAlly', 'myAlly'], eTgts: ['myAlly', 'myAlly', 'myAlly'], ai: (s) => s.field.some((o) => o.born === E.state().turnId),
+    aiPick: (s, st, pool) => pool.slice().sort((p, q) => (q.born === E.state().turnId) - (p.born === E.state().turnId) || E.atkOf(q) - E.atkOf(p))[0] });
+/** One random card from my deck that matches f, into my hand. */
+const fetchOne = (s, f) => { const idx = s.deck.map((x, i) => (f(DEFS[x.id]) ? i : -1)).filter((i) => i >= 0); if (!idx.length) return;
+  const [x] = s.deck.splice(idx[Math.floor(E.rng() * idx.length)], 1); if (s.hand.length < E.tune('hand_limit')) s.hand.push(x); };
+const supply = (c) => { fetchOne(c.s, (d) => d.kind === 'ally' && d.cls === '모험가'); fetchOne(c.s, (d) => d.kind === 'scroll'); };
+sk('aa_supply', '보급 요청', 2, '덱에서 무작위 모험가 동료 1장과 스크롤 1장을 손패에', null, supply,
+  { cost: 1, text: '덱에서 무작위 모험가 동료 1장과 스크롤 1장을 손패에', play: supply }, { ai: (s) => s.hand.length <= E.tune('hand_limit') - 3 });
+const camp = (c) => E.allies(c.s).forEach((o) => E.healAlly(o, o.max - o.hp));
+sk('aa_camp', '야영', 3, '내 동료 전체 체력을 모두 회복', null, camp, { cost: 2, text: '내 동료 전체 체력을 모두 회복', play: camp },
+  { ai: (s) => E.allies(s).reduce((n, o) => n + o.max - o.hp, 0) >= 4 });

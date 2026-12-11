@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './headless.mjs';
 import { DEFS, E } from '../../../src/duel/cards.js';
-import { sideFor, cardPool } from '../../../src/duel/loadout.js';
+import { sideFor, cardPool, kitOf, comboSlots } from '../../../src/duel/loadout.js';
 import { CHAMPS } from '../../../src/duel/champions.js';
 const { duel } = await import('../../../src/duel/core.js');
 
@@ -17,12 +17,13 @@ function fresh(seed = 1) {
 let uid = 70000;
 const card = (s, id, enh = false) => { const c = { uid: uid++, id, enh, disc: 0 }; s.hand.push(c); return c; };
 
-test('the 모험가 set has the 11 allies and 7 scrolls as designed, only for 모험가 champions', () => {
+test('the 모험가 set has the 17 allies and 11 scrolls as designed, only for 모험가 champions', () => {
   const allies = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && d.kind === 'ally');
   const scrolls = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && d.kind === 'scroll');
   assert.deepEqual(allies.map((d) => `${d.cost}:${d.atk}/${d.hp}:${d.per}`),
-    ['1:1/1:급함', '2:2/1:차분함', '2:1/2:평범함', '4:2/4:평범함', '3:3/3:도전', '4:4/3:평범함', '5:2/5:평범함', '6:3/3:평범함', '6:0/8:평범함', '9:9/7:꼼꼼함', '8:5/5:친근함']);
-  assert.deepEqual(scrolls.map((d) => d.cost), [1, 1, 1, 2, 2, 3, 4]);
+    ['1:1/1:급함', '2:2/1:차분함', '2:1/2:평범함', '4:2/4:평범함', '3:3/3:도전', '4:4/3:평범함', '5:2/5:평범함', '6:3/3:평범함', '6:0/8:평범함', '9:9/7:꼼꼼함', '8:5/5:친근함',
+    '4:4/3:평범함', '6:3/3:평범함', '3:2/4:급함', '6:3/7:도전', '5:2/7:평범함', '5:5/5:평범함']);
+  assert.deepEqual(scrolls.map((d) => d.cost), [1, 1, 1, 2, 2, 3, 4, 4, 4, 6, 5]);
   assert.ok(cardPool('protagonist').includes('v_rookie'));
   assert.ok(!cardPool('merlin').includes('v_rookie') && !cardPool('merlin').includes('v_sling'));
 });
@@ -132,4 +133,72 @@ test('미끼 작전, 귀환 신호, 헐값 계약서, 기절 가루 and 소매�
   const t = E.summon(foe, 'n_golem'); E.playCard(me, card(me, 'v_stun'), [t]); assert.ok(t.frozen);
   foe.hand = [{ uid: 1, id: 'n_note' }, { uid: 2, id: 'n_purge' }, { uid: 3, id: 'n_kid' }];
   me.will = 10; E.playCard(me, card(me, 'v_pickpocket'), []); assert.deepEqual(foe.hand.map((x) => x.id), ['n_note', 'n_kid']);
+});
+
+test('아서 α brings three skills as 2 + 2 + 1 cards, so the deck is 45', () => {
+  const k = kitOf('protagonist', 'a');
+  assert.deepEqual(k.skills, ['aa_rush', 'aa_rush', 'aa_supply', 'aa_supply', 'aa_camp']);
+  const side = sideFor({}, 'protagonist', Object.fromEntries(comboSlots('protagonist').a.map((x) => [x.slot, x.item])));
+  assert.equal(side.combo, 'a'); assert.equal(side.deck.length, 45);
+});
+
+test('아서 α: three 모험가 allies give every ally +2/+2, and it goes when they drop below three', () => {
+  const { me } = fresh(); me.P = kitOf('protagonist', 'a').P;
+  const k = E.summon(me, 'n_kid'), a = E.summon(me, 'v_rookie'), b = E.summon(me, 'v_twin'); E.cleanup();
+  assert.equal(k.atk, DEFS.n_kid.atk);
+  const c = E.summon(me, 'v_blade'); E.cleanup();
+  assert.deepEqual([k.atk, k.max], [DEFS.n_kid.atk + 2, DEFS.n_kid.hp + 2]);
+  c.hp = 0; E.cleanup();
+  assert.equal(a.atk, DEFS.v_rookie.atk);
+});
+
+test('출발 신호 gives three chosen allies 급함 and 차분함 for this turn; 조급한 탐험가 becomes 도전', () => {
+  const { me } = fresh();
+  const a = E.summon(me, 'n_kid'), b = E.summon(me, 'n_porter'), e = E.summon(me, 'v_eager');
+  E.playCard(me, card(me, 'aa_rush'), [a, b, e]);
+  assert.deepEqual(a.tpers, ['급함', '차분함']); assert.equal(e.per, '도전'); assert.deepEqual(e.tpers, ['차분함']);
+});
+
+test('보급 요청 takes a 모험가 ally and a scroll from the deck', () => {
+  const { me } = fresh();
+  me.deck = [{ uid: 1, id: 'n_kid' }, { uid: 2, id: 'v_rookie' }, { uid: 3, id: 'n_note' }];
+  E.playCard(me, card(me, 'aa_supply'), []);
+  assert.deepEqual(me.hand.map((h) => h.id).sort(), ['n_note', 'v_rookie']);
+});
+
+test('야영 heals every ally fully; 대식가 용병 gains +1/+0 when healed', () => {
+  const { me } = fresh();
+  const g = E.summon(me, 'v_glutton'), k = E.summon(me, 'n_golem'); g.hp = 1; k.hp = 2;
+  E.playCard(me, card(me, 'aa_camp'), []);
+  assert.equal(k.hp, k.max); assert.equal(g.hp, g.max); assert.equal(g.atk, DEFS.v_glutton.atk + 1);
+});
+
+test('거리의 싸움꾼 gets +0/+1 whenever it gains attack, also for one turn (숫돌)', () => {
+  const { me } = fresh();
+  const w = E.summon(me, 'v_brawler');
+  E.playCard(me, card(me, 'v_whet'), [w]);
+  assert.equal(E.atkOf(w), DEFS.v_brawler.atk + 3); assert.equal(w.max, DEFS.v_brawler.hp + 1);
+  E.summon(me, 'v_bard'); assert.equal(w.max, DEFS.v_brawler.hp + 2);
+});
+
+test('야전 의무병 gives the chosen ally +1/+3 when summoned', () => {
+  const { me } = fresh();
+  const k = E.summon(me, 'n_kid'); E.summon(me, 'v_medic', { t: k });
+  assert.deepEqual([k.atk, k.max], [DEFS.n_kid.atk + 1, DEFS.n_kid.hp + 3]);
+});
+
+test('방패 들어: +0/+3 until my next turn, or no damage at all with three allies', () => {
+  const { me } = fresh();
+  const a = E.summon(me, 'n_kid');
+  E.playCard(me, card(me, 'v_shields'), [a]); assert.equal(a.max, DEFS.n_kid.hp + 3);
+  E.summon(me, 'n_porter'); const b = E.summon(me, 'n_golem');
+  E.playCard(me, card(me, 'v_shields'), [b]); E.hitAlly(b, 5, true); assert.equal(b.hp, DEFS.n_golem.hp);
+});
+
+test('승전 잔치 gives every ally +2/+0; 뒤를 부탁해 moves one ally into another', () => {
+  const { me } = fresh();
+  const a = E.summon(me, 'n_kid'), b = E.summon(me, 'n_porter');
+  E.playCard(me, card(me, 'v_feast'), []); assert.equal(a.atk, DEFS.n_kid.atk + 2);
+  me.will = 10; E.playCard(me, card(me, 'v_legacy'), [a, b]);
+  assert.ok(!me.field.includes(a)); assert.deepEqual([b.atk, b.max], [DEFS.n_porter.atk + 2 + 3, DEFS.n_porter.hp + 1]);
 });

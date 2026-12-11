@@ -47,9 +47,11 @@ const ARTHUR = {
   hp: 22, passive: '동료를 소환하면 그 동료 +0/+1', P: { summoned: (a) => E.buff(a, 0, 1) }, // 사용자 설계 (2026-12-11)
   skills: ['a_cheer', 'a_scout', 'a_volley', 'a_bandage', 'a_breath'], // 사용자 설계 (2026-12-11); the combos' swaps still name the old skills, so they change nothing until the combos are redesigned
   combos: {
-    a: { name: 'α 단속복', sub: '융합 덱', hp: 22, passive: '융합에 의지가 들지 않는다',
-      P: { freeFuse: true, cost: (d, v) => (isAlly(d) && d.fuse ? Math.max(1, v - 1) : v) },
-      swap: { s_patrol: 's_signal', s_oath: 's_temper' }, rule: '융합 소재 동료 비용 -1 (최소 1), 동료 최대 17장', alliesMax: 17, focus: (d) => (d.fuse ? 3 : 0) },
+    // 사용자 설계 (2026-12-11, design/gdd/duel-adventurer.md): 스킬 3종, 1·2번 두 장씩 + 3번 한 장 = 덱 45장
+    a: { name: 'α 단속복', sub: '모험가 덱', hp: 22, passive: '내 필드에 모험가 동료가 3장 이상이면 내 동료 전체 +2/+2',
+      P: { check: (s) => { const on = mine(s, (o) => DEFS[o.id].cls === '모험가').length >= 3; mine(s).forEach((o) => toggle(o, 'adv3', on, 2, 2)); } },
+      skills: ['aa_rush', 'aa_rush', 'aa_supply', 'aa_supply', 'aa_camp'], swap: {}, rule: `동료 최대 ${22}장`, alliesMax: 22,
+      focus: (d) => (d.cls === '모험가' && isAlly(d) ? 3 : 0) },
     b: { name: 'β 순찰 무장', sub: '동기화 덱', hp: 20, passive: '동기화 동안 내 기계 동료 공격력 +1',
       P: { atk: (a, s) => (E.isMech(a) && E.sync(s) ? 1 : 0) },
       swap: { s_order: 's_cog', s_tag: 's_salvage' }, rule: '기계 동료 12장 이상, 용사 없음',

@@ -71,7 +71,7 @@ export function comboClash(champId, eq, slot, itemId) {
 export function kitOf(champId, combo) {
   const ch = CHAMPS[champId] || CHAMPS.protagonist;
   const cb = combo && ch.combos[combo];
-  const skills = ch.skills.map((id) => (cb && cb.swap[id]) || id);
+  const skills = cb && cb.skills ? cb.skills.slice() : ch.skills.map((id) => (cb && cb.swap[id]) || id); // a combo may bring its own list (copies count)
   return { champ: ch, combo: cb || null, comboKey: cb ? combo : null, hp: cb ? cb.hp : ch.hp, passive: cb ? cb.passive : ch.passive,
     P: cb ? cb.P : ch.P, skills, rule: cb ? cb.rule : `동료 최대 ${tune('deck_allies_max')}장` };
 }

@@ -174,8 +174,11 @@ function atkOf(a) {
   return Math.max(0, v);
 }
 /** Whether an ally has a personality: its own, or one added (이름 없는 영웅 has four, 재촉 adds 급함). */
-function isPer(a, p) { return a.per === p || (a.pers || []).includes(p); }
-function addPer(a, p) { if (!isPer(a, p)) a.pers = [...(a.pers || []), p]; float(a, p, C.gold); }
+function isPer(a, p) { return a.per === p || (a.pers || []).includes(p) || (a.tpers || []).includes(p); }
+function addPer(a, p) {
+  if (p === '급함' && D(a).hasteTo) { a.per = D(a).hasteTo; float(a, a.per, C.gold); return; } // 조급한 탐험가
+  if (!isPer(a, p)) a.pers = [...(a.pers || []), p]; float(a, p, C.gold);
+}
 function perTurn(a) { const d = D(a); const base = isPer(a, '도전') ? 2 : 1; return Math.max(base, d.attacks ? d.attacks(a, a.side) : 1, a.atkTurn || 0, a.side.P.attacks ? a.side.P.attacks(a, a.side) : 1); }
 function shy(a) { return a.per === '낯가림' && !(D(a).unshy && D(a).unshy(a)); }
 const isTaunt = (o) => shy(o) || o.taunt;
@@ -212,6 +215,7 @@ function hitAlly(t, n, noGuard = false) {
   const g = !noGuard && guardOf(t);
   if (g) { float(g, '수호', C.gold); return hitAlly(g, n, true); } // shortcut: one guard deep, no chain of guards
   if (t.shield) { t.shield = false; float(t, '막음', C.gold); return 0; }
+  if (t.invuln) { float(t, '무적', C.gold); return 0; }
   if (state.src === 'scroll' && D(t).noScroll) { float(t, '무효', C.gold); return 0; } // 스크롤 피해를 받지 않는다
   for (const o of t.side.field) if (o !== t && D(o).guard) n = Math.max(0, n - D(o).guard);
   if (D(t).armor) n = Math.max(0, n - D(t).armor(t));
@@ -236,8 +240,17 @@ function hitChamp(s, n) {
 }
 function hit(t, n) { t.champ ? hitChamp(t.side, n) : hitAlly(t, n); }
 function healChamp(s, n) { if (s.P.healMul) n *= s.P.healMul(s); const v = Math.min(n, s.champ.max - s.champ.hp); if (v > 0) { s.healedTurn = (s.healedTurn || 0) + v; if (s.P.healed) s.P.healed(s, v); s.champ.hp += v; float(s.champ, `+${v}`, C.green); SFX.heal(); vfxOn('heal', s.champ); } }
-function healAlly(a, n) { const v = Math.min(n, a.max - a.hp); if (v > 0) { a.hp += v; float(a, `+${v}`, C.green); vfxOn('heal', a); } }
-function buff(a, at, hp) { a.atk += at; a.hp += hp; a.max += hp; float(a, `+${at}/+${hp}`, C.gold); vfxOn('buff', a); }
+function healAlly(a, n) { const v = Math.min(n, a.max - a.hp); if (v > 0) { a.hp += v; float(a, `+${v}`, C.green); vfxOn('heal', a); if (D(a).onHeal) D(a).onHeal(a); } }
+function buff(a, at, hp) { a.atk += at; a.hp += hp; a.max += hp; float(a, `+${at}/+${hp}`, C.gold); vfxOn('buff', a); if (at > 0 && D(a).onAtkBuff) D(a).onAtkBuff(a); }
+/** Attack for this turn only (it counts as being given attack). */
+function tmpBuff(a, at) { a.tmpAtk += at; float(a, `+${at}공`, C.gold); if (at > 0 && D(a).onAtkBuff) D(a).onAtkBuff(a); }
+/** Health until the start of my next turn, so it lasts through the enemy's turn. */
+function tmpHp(a, n) { a.tmpHp = (a.tmpHp || 0) + n; a.hp += n; a.max += n; float(a, `+0/+${n}`, C.gold); }
+/** Personalities for this turn only; 조급한 탐험가 turns given 급함 into 도전 for good. */
+function tmpPers(a, list) {
+  if (D(a).hasteTo && list.includes('급함')) { a.per = D(a).hasteTo; float(a, D(a).hasteTo, C.gold); list = list.filter((p) => p !== '급함'); }
+  a.tpers = [...(a.tpers || []), ...list]; if (list.length) float(a, list.join(' · '), C.gold);
+}
 /** A buff on a field ally, or on an ally card in hand (kept in its mod until it is summoned). */
 function buffAny(t, at, hp) {
   if (t.side) { buff(t, at, hp); return; }
@@ -311,7 +324,7 @@ function applyVillain(a) {
   const v = D(a).villain; if (!v) return;
   for (const [n, fn] of v) if (state.removed >= n && !a.vt.has(n)) { a.vt.add(n); fn(a, a.side); float(a, `악당 ${n}`, C.violet); log(`${a.name}: 악당 ${n}장 효과`); }
 }
-Object.assign(E, { autoPicks: (s, c) => autoPicks(s, c), playCard: (s, c, t) => playCard(s, c, t), canPlay: (s, c) => canPlay(s, c), buffAny, accel, rage, scent, sync, alone, allies, foeAllies, isMech, defIsMech, float, draw: drawCards, healChamp, healAlly, hitAlly,
+Object.assign(E, { tmpBuff, tmpHp, tmpPers, autoPicks: (s, c) => autoPicks(s, c), playCard: (s, c, t) => playCard(s, c, t), canPlay: (s, c) => canPlay(s, c), buffAny, accel, rage, scent, sync, alone, allies, foeAllies, isMech, defIsMech, float, draw: drawCards, healChamp, healAlly, hitAlly,
   hit, buff, bounce, tmpPer, weaken, strikeChamp, maxUp, playAuto, fusePairs: (s) => fusePairs(s), unyield, bestFoeAlly, killableFoe, summon, addHand, tutor, revive, duelPair, hitChamp, log, rng, atkOf, attack, addPer, cleanup, tune: (k) => tune[k], state: () => state });
 
 // ---- Rules: cleanup, turns, playing --------------------------------------------------------
@@ -351,7 +364,7 @@ function startTurn(s) {
   s.maxWill = Math.min(tune.will_max, s.maxWill + 1 + (s.maxNext || 0)); s.will = s.maxWill + (s.willNext || 0);
   s.maxNext = 0; s.willNext = 0; s.capT = false; s.cover = null; s.coverHalf = false; s.scrollsTurn = 0; s.alliesTurn = 0; s.cardsTurn = 0; s.healedTurn = 0; s.killsTurn = 0; s.flagT = {};
   s.lostPrev = (s.lost || 0) - (s.lostMark || 0);
-  for (const a of s.field) { a.used = 0; a.taunt = false; a.aiSkip = false; a.atkTurn = 0; }
+  for (const a of s.field) { a.used = 0; a.taunt = false; a.aiSkip = false; a.atkTurn = 0; a.invuln = false; if (a.tmpHp) { a.max -= a.tmpHp; a.hp = Math.min(a.hp, a.max); a.tmpHp = 0; } }
   if (!(s.key === state.first && s.turns === 1)) drawCards(s, 1); // the first player skips the first draw
   if (s.P.turnStart) s.P.turnStart(s);
   for (const a of s.field.slice()) if (D(a).startTurn) D(a).startTurn(a, s);
@@ -365,7 +378,7 @@ function endTurn(s) {
   if (s.P.turnEnd) s.P.turnEnd(s);
   for (const a of s.field) { if (a.poison) hitAlly(a, a.poison); if (a.burn) { hitAlly(a, a.burn); a.burn = 0; } if (a.minusT > 0) a.minusT -= 1; }
   s.lostMark = s.lost || 0;
-  for (const a of s.field) { if (isPer(a, '꼼꼼함')) { a.atk += 1; float(a, '+1공', C.gold); if (s.P.careful) s.P.careful(a, s); } a.tmpAtk = 0; a.haste = false; if (a.frozenT) a.frozenT -= 1; else a.frozen = false; if (a.perBack) { a.per = a.perBack; a.perBack = null; } a.fuseAs = null; }
+  for (const a of s.field) { if (isPer(a, '꼼꼼함')) { a.atk += 1; float(a, '+1공', C.gold); if (s.P.careful) s.P.careful(a, s); } a.tmpAtk = 0; a.tpers = null; a.haste = false; if (a.frozenT) a.frozenT -= 1; else a.frozen = false; if (a.perBack) { a.per = a.perBack; a.perBack = null; } a.fuseAs = null; }
   s.nextDisc = 0;
   s.fused = false; s.fuseFree = false; s.fuseBonus = 0;
   cleanup(); if (state.over) return;
@@ -485,7 +498,7 @@ function doFuse(s, p) {
   }
   log(`${s.name}: 융합 ${p.a.name} + ${p.b.name} → ${DEFS[p.res].name}`); SFX.fuse(); cleanup();
 }
-function hhOptions(s) { return s.skills.filter((id) => !s.enh.has(id)); }
+function hhOptions(s) { return [...new Set(s.skills)].filter((id) => !s.enh.has(id)); }
 const canHH = (s) => state.active === s.key && s.turns >= tune.honhyang_turn && s.hhUsed < tune.honhyang_uses && s.hand.length < tune.hand_limit && hhOptions(s).length > 0;
 function doHH(s, id) {
   if (!canHH(s)) return;
@@ -540,9 +553,9 @@ function aiTarget(s, c) { // {ok, t}
   }
 }
 /** A sensible pick for one target step: an enemy it can finish or the strongest, my strongest, my dearest card in hand. */
-function pickFor(s, c, step, pool) {
+function pickFor(s, c, step, pool, i = 0) {
   const d = DEFS[c.id];
-  if (d.aiPick) { const v = d.aiPick(s, step, pool, c); if (v && pool.includes(v)) return v; }
+  if (d.aiPick) { const v = d.aiPick(s, step, pool, c, i); if (v && pool.includes(v)) return v; }
   const byAtk = (arr) => arr.slice().sort((p, q) => atkOf(q) - atkOf(p));
   const field = pool.filter((o) => o.side), hand = pool.filter((o) => !o.side);
   if (step.startsWith('enemy')) { const n = d.dmg || DMG[c.id] || 0; return byAtk(field.filter((o) => !o.champ && o.hp <= n))[0] || byAtk(field.filter((o) => !o.champ))[0] || pool[0]; }
@@ -557,7 +570,7 @@ function autoPicks(s, c, first) {
     const pool = targetsFor(s, steps[i], c, out);
     if (!pool.length) { if (i === 0 && !tgtOptional(c)) return undefined; break; }
     const want = i === 0 && !DEFS[c.id].aiPick ? (first !== undefined ? first : aiTarget(s, c).t) : null;
-    out.push(want && pool.includes(want) ? want : pickFor(s, c, steps[i], pool));
+    out.push(want && pool.includes(want) ? want : pickFor(s, c, steps[i], pool, i));
   }
   return out;
 }
@@ -1332,7 +1345,7 @@ function metaLine(f) {
   if (d.kind === 'ally') return { t: `${d.tribe} · 비용 ${c ? costOf(state.me, c) : d.cost} · ${a ? `${atkOf(a)}/${a.hp}` : `${d.atk}/${d.hp}`}`, c: PAL.inkFaint };
   const kind = KIND[c && c.enh ? 'ult' : d.kind]; return { t: `${kind.label} · 비용 ${c ? costOf(state.me, c) : d.cost}`, c: kind.c };
 }
-const persOf = (f, d) => { const o = f.ally || d; return [o.per, ...(o.pers || [])].filter((p, i, a) => p && a.indexOf(p) === i); };
+const persOf = (f, d) => { const o = f.ally || d; return [o.per, ...(o.pers || []), ...(o.tpers || [])].filter((p, i, a) => p && a.indexOf(p) === i); };
 function termsOf(f) { const d = focusDef(f); return [...(d.kind === 'ally' ? persOf(f, d) : []), ...d.kws, ...((f.ally && f.ally.kwx) || []), ...(d.kind === 'skill' && !(f.card && f.card.enh) ? ['혼향'] : [])]; }
 function effectOf(f) { const d = focusDef(f); return (f.card && f.card.enh ? d.eText : d.text) || ''; }
 function liveFocus() {
@@ -1382,7 +1395,7 @@ function drawChampInfo(g) {
   const on = [['광폭', rage(s)], ['가속', accel(s)], ['불굴', unyield(s)], ['향기', scent(s)], ['동기화', sync(s)]].filter(([, v]) => v).map(([k]) => k);
   pushWrapped(lines, `켜진 조건 ${on.length ? on.join(' · ') : '없음'} · 제거 ${state.removed}`, C.violet);
   pushWrapped(lines, '챔피언 스킬', PAL.ink, 12);
-  for (const id of s.skills) { const d = DEFS[id]; pushWrapped(lines, `${s.enh.has(id) ? '[강화] ' : ''}${d.name} (${d.cost}) ${d.text}`, PAL.ink); pushWrapped(lines, `  혼향 ${d.eText}`, PAL.bloodHi); }
+  for (const id of new Set(s.skills)) { const d = DEFS[id]; pushWrapped(lines, `${s.enh.has(id) ? '[강화] ' : ''}${d.name} (${d.cost}) ${d.text}`, PAL.ink); pushWrapped(lines, `  혼향 ${d.eText}`, PAL.bloodHi); }
   ui.infoRect = bigBox(lines); drawLines(g, ui.infoRect, lines);
 }
 

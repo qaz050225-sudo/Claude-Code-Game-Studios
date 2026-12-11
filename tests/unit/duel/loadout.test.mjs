@@ -11,11 +11,11 @@ import { battleSceneFor } from '../../../src/duel/mode.js';
 
 const DUSK = (slots) => Object.fromEntries(slots.map((s) => [s, `set_dusk_${s}`]));
 
-test('the card pool matches the design docs: 122 allies to deck, 87 scrolls', () => {
+test('the card pool matches the design docs: 128 allies to deck, 91 scrolls', () => {
   const allies = Object.values(DEFS).filter((d) => d.kind === 'ally' && !d.token && !d.fused && !d.foe);
   const scrolls = Object.values(DEFS).filter((d) => d.kind === 'scroll');
-  assert.equal(allies.length, 122);
-  assert.equal(scrolls.length, 87);
+  assert.equal(allies.length, 128);
+  assert.equal(scrolls.length, 91);
 });
 
 test('ten champions, each with five skills and four combos whose swapped skills exist', () => {
