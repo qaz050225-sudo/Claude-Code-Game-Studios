@@ -15,14 +15,14 @@ const gentleStat = (at, hp) => (a) => {
 const buffMine = (s, at, hp, f = () => true) => E.allies(s).filter(f).forEach((o) => E.buff(o, at, hp));
 
 // ---- 중립 ----
-ally('bran', '하역꾼 브란', '중립', 4, 4, 5, '평범함', '');
+ally('bran', '하역꾼 브란', '중립', 4, 4, 5, '평범함', '수호', { kws: ['수호'] });
 ally('barin', '떠돌이 용병 바린', '중립', 6, 5, 6, '도전', '');
 ally('alfred', '외투 신사 알프레드', '중립', 3, 2, 4, '차분함', '신사: +2/+2', { kws: ['신사'], check: gentleStat(2, 2) });
 // filled the personalities some combos ask for (duel-allies.md 보강)
 ally('hob', '시계 수리공 호브', '중립', 2, 1, 3, '꼼꼼함', '');
 ally('marg', '뜨개질 할멈 마르그', '중립', 4, 2, 6, '꼼꼼함', '내 턴 끝: 내 챔피언 체력 +1', { endTurn: (a, s) => E.healChamp(s, 1) });
 // ---- 용사 ----
-ally('orin', '전설을 쫓는 오린', '용사', 4, 3, 5, '꼼꼼함', '');
+ally('orin', '전설을 쫓는 오린', '용사', 4, 3, 5, '꼼꼼함', '도박꾼', { kws: ['도박꾼'] });
 ally('braga', '거인 사냥꾼 브라가', '용사', 6, 6, 6, '급함', '등장: 공격력 5 이상인 적 동료 하나를 쓰러뜨림', {
   onSummon: (a, s) => { const t = E.foeAllies(s).filter((o) => E.atkOf(o) >= 5).sort((p, q) => E.atkOf(q) - E.atkOf(p))[0]; if (t) { t.hp = 0; E.float(t, '처치', '#d66'); } } });
 ally('grim', '쓰러지지 않는 그림', '용사', 7, 5, 7, '평범함', '처음 쓰러지면 1/1로 되살아남', { onDeath: (a, s) => E.summon(s, 'grim1') });
@@ -64,7 +64,7 @@ ally('quill', '필경사 퀼', '마법사', 2, 1, 3, '꼼꼼함', '내가 스크
 ally('ormo', '연금술사 오르모', '마법사', 5, 3, 6, '꼼꼼함', '불굴: 등장 시 공격력 +3', { kws: ['불굴'], onSummon: (a, s) => { if (E.unyield(s)) a.atk += 3; } });
 // ---- 도적 ----
 ally('fin', '소매치기 핀', '도적', 1, 1, 1, '급함', '가속: 등장 시 카드 1장 뽑기', { kws: ['가속'], onSummon: (a, s) => { if (E.accel(s)) E.draw(s, 1); } });
-ally('liz', '골목 정보원 리즈', '도적', 2, 2, 1, '친근함', '');
+ally('liz', '골목 정보원 리즈', '도적', 2, 2, 1, '친근함', '도박꾼', { kws: ['도박꾼'] });
 ally('miko', '자물쇠 따개 미코', '도적', 2, 2, 2, '평범함', '가속: 등장 시 적 동료 하나 공격력 -2', { kws: ['가속'],
   onSummon: (a, s) => { if (!E.accel(s)) return; const t = E.bestFoeAlly(s); if (t) { t.atk = Math.max(0, t.atk - 2); E.float(t, '-2공', '#c9a'); } } });
 ally('sanya', '독침 사냐', '도적', 3, 1, 2, '급함', '이 동료에게 맞은 적 동료는 쓰러짐', { onHitAlly: (a, t) => { t.hp = 0; E.float(t, '독', '#a8d'); } });
@@ -77,9 +77,9 @@ ally('viper', '청부업자 바이퍼', '도적', 4, 4, 2, '친근함', '악당 
   villain: [[3, (a) => { a.atk += 1; }], [6, () => {}]], onHitAlly: (a, t) => { if (a.vt.has(6)) { t.hp = 0; E.float(t, '처치', '#d66'); } } });
 // ---- 격투가 ----
 ally('jim', '길거리 싸움꾼 짐', '격투가', 1, 2, 1, '평범함', '광폭: 한 턴에 2번 공격', { kws: ['광폭'], attacks: (a, s) => (E.rage(s) ? 2 : 1) });
-ally('mina', '권투장 신인 미나', '격투가', 2, 2, 2, '도전', '');
+ally('mina', '권투장 신인 미나', '격투가', 2, 2, 2, '도전', '도박꾼', { kws: ['도박꾼'] });
 ally('tur', '광산 레슬러 투르', '격투가', 3, 3, 4, '평범함', '광폭: 공격력 +2', { kws: ['광폭'], bonusAtk: (a, s) => (E.rage(s) ? 2 : 0) });
-ally('en', '고행 수도자 엔', '격투가', 3, 2, 4, '꼼꼼함', '');
+ally('en', '고행 수도자 엔', '격투가', 3, 2, 4, '꼼꼼함', '반격', { kws: ['반격'] });
 ally('bruno', '쇠주먹 브루노', '격투가', 4, 4, 4, '급함', '광폭: 한 턴에 2번 공격', { kws: ['광폭'], attacks: (a, s) => (E.rage(s) ? 2 : 1) });
 ally('rom', '분노한 투사 롬', '격투가', 5, 3, 6, '평범함', '광폭: 공격력 +4', { kws: ['광폭'], bonusAtk: (a, s) => (E.rage(s) ? 4 : 0) });
 ally('gor', '지하 투기장의 왕 고르', '격투가', 7, 6, 6, '도전', '광폭: 등장 시 적 챔피언에게 3 피해', { kws: ['광폭'], onSummon: (a, s) => { if (E.rage(s)) E.hitChamp(s.other, 3); } });
@@ -92,7 +92,7 @@ ally('ruby', '응원단장 루비', '격투가', 3, 2, 3, '친근함', '등장: 
 ally('noa', '노아 (견습 수사)', '사제', 1, 1, 2, '평범함', '등장: 내 챔피언 체력 +2', { onSummon: (a, s) => E.healChamp(s, 2) });
 ally('ona', '오나 (약초꾼)', '사제', 2, 1, 3, '친근함', '내 턴 끝: 다친 동료 하나 체력 +1', { endTurn: (a, s) => { const t = E.allies(s).find((o) => o.hp < o.max); if (t) E.healAlly(t, 1); } });
 ally('marta', '순례자 마르타', '사제', 2, 2, 2, '평범함', '향기: 등장 시 카드 1장 뽑기', { kws: ['향기'], onSummon: (a, s) => { if (E.scent(s)) E.draw(s, 1); } });
-ally('odo', '고해 신부 오도', '사제', 3, 2, 3, '꼼꼼함', '');
+ally('odo', '고해 신부 오도', '사제', 3, 2, 3, '꼼꼼함', '반격', { kws: ['반격'] });
 ally('agnes', '종지기 수녀 아그네스', '사제', 3, 1, 5, '낯가림', '향기: 체력 +2', { kws: ['향기'], onSummon: (a, s) => { if (E.scent(s)) { a.hp += 2; a.max += 2; } } });
 ally('bern', '치유사 베른', '사제', 4, 2, 4, '차분함', '등장: 내 동료 전체 체력 +2', { onSummon: (a, s) => buffMine(s, 0, 2, (o) => o !== a) });
 ally('celes', '성가대장 셀레스', '사제', 6, 4, 6, '평범함', '향기: 등장 시 내 손패의 동료 하나를 바로 소환', { kws: ['향기'],

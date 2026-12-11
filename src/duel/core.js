@@ -200,14 +200,21 @@ function float(o, t, c) {
   const p = o.champ ? champCenter(o.side) : allyCenter(o);
   if (p) state.fx.push({ x: Math.round(p.x + (vrng() - 0.5) * 16), y: Math.round(p.y - 6), t, c, age: 0 });
 }
-function hitAlly(t, n) {
-  if (n <= 0) return;
-  if (t.shield) { t.shield = false; float(t, '막음', C.gold); return; }
+const hasKw = (a, k) => (D(a).kws || []).includes(k);
+/** 수호: the ally just left of t (screen left, field index - 1) takes t's damage instead. */
+function guardOf(t) { const f = t.side.field, i = f.indexOf(t), g = i > 0 ? f[i - 1] : null; return g && g.hp > 0 && hasKw(g, '수호') ? g : null; }
+/** Damages an ally; returns the damage it took. noGuard skips 수호 (already resolved, or reflected damage). */
+function hitAlly(t, n, noGuard = false) {
+  if (n <= 0) return 0;
+  const g = !noGuard && guardOf(t);
+  if (g) { float(g, '수호', C.gold); return hitAlly(g, n, true); } // shortcut: one guard deep, no chain of guards
+  if (t.shield) { t.shield = false; float(t, '막음', C.gold); return 0; }
   for (const o of t.side.field) if (o !== t && D(o).guard) n = Math.max(0, n - D(o).guard);
   if (D(t).armor) n = Math.max(0, n - D(t).armor(t));
   if (t.side.P.armor) n = Math.max(0, n - t.side.P.armor(t));
-  if (n <= 0) return;
+  if (n <= 0) return 0;
   t.hp -= n; t.flash = 0.12; float(t, `-${n}`, C.red); SFX.hit(); vfxHit(t, n);
+  return n;
 }
 function hitChamp(s, n) {
   if (n <= 0) return;
@@ -250,6 +257,7 @@ function drawCards(s, n, disc = false, quiet = false) {
     if (disc && DEFS[c.id].kind === 'ally') c.disc = 1;
     s.hand.push(c);
     if (!quiet) SFX.draw();
+    for (const o of s.field) if (hasKw(o, '도박꾼')) { if (rng() < 0.5) buff(o, 1, 0); else buff(o, 0, 1); } // 도박꾼
   }
 }
 function summon(s, id, o = {}) {
@@ -289,7 +297,7 @@ function applyVillain(a) {
   for (const [n, fn] of v) if (state.removed >= n && !a.vt.has(n)) { a.vt.add(n); fn(a, a.side); float(a, `악당 ${n}`, C.violet); log(`${a.name}: 악당 ${n}장 효과`); }
 }
 Object.assign(E, { accel, rage, scent, sync, alone, allies, foeAllies, isMech, defIsMech, float, draw: drawCards, healChamp, healAlly, hitAlly,
-  hit, buff, bounce, tmpPer, weaken, strikeChamp, maxUp, playAuto, fusePairs: (s) => fusePairs(s), unyield, bestFoeAlly, killableFoe, summon, addHand, tutor, revive, duelPair, hitChamp, log, rng, atkOf, tune: (k) => tune[k], state: () => state });
+  hit, buff, bounce, tmpPer, weaken, strikeChamp, maxUp, playAuto, fusePairs: (s) => fusePairs(s), unyield, bestFoeAlly, killableFoe, summon, addHand, tutor, revive, duelPair, hitChamp, log, rng, atkOf, attack, tune: (k) => tune[k], state: () => state });
 
 // ---- Rules: cleanup, turns, playing --------------------------------------------------------
 function cleanup() {
@@ -408,7 +416,9 @@ function attack(a, t) {
   if (a.trap) { const n = a.trap; a.trap = 0; log(`${a.name}: 철사 덫`); hitAlly(a, n); }
   if (t.champ) { hitChamp(t.side, da); if (s.P.champHit) s.P.champHit(a, s); if (D(a).onChamp) D(a).onChamp(a, s); }
   else {
-    hitAlly(t, da);
+    t = guardOf(t) || t; // 수호 takes the blow, and its 반격·독 answer for it
+    const took = hitAlly(t, da, true);
+    if (took > 0 && hasKw(t, '반격') && a.hp > 0) { float(t, '반격', C.gold); hitAlly(a, took, true); } // the one exception to "no damage back"
     if (t.side.P.guarded && a.hp > 0) t.side.P.guarded(a, t, t.side); // 가웨인: a wall answers the ally that struck it
     if (t.hp > 0 && a.venom) { a.venom = false; t.hp = 0; float(t, '독', C.violet); }
     if (t.hp > 0 && D(a).onHitAlly) D(a).onHitAlly(a, t);
@@ -1219,7 +1229,7 @@ function button(g, r, label, on, primary, key) {
 const TERM_C = '#8cc4f0';
 function termText(k) {
   if (PERSONALITY[k]) return `성격 · ${PERSONALITY[k]}`;
-  if (KEYWORDS[k]) return `${['융합', '신사', '악당'].includes(k) ? '키워드' : '조건'} · ${KEYWORDS[k]}`;
+  if (KEYWORDS[k]) return `${['융합', '신사', '악당', '수호', '도박꾼', '반격'].includes(k) ? '키워드' : '조건'} · ${KEYWORDS[k]}`;
   if (k === '혼향') return `스킬 하나를 강화판으로 바꾼다 · 내 ${tune.honhyang_turn}턴부터, 판마다 ${tune.honhyang_uses}번`;
   return '';
 }
