@@ -51,7 +51,7 @@ const ARTHUR = {
     a: { name: 'α 단속복', sub: '모험가 덱', hp: 22, passive: '내 필드에 모험가 동료가 3장 이상이면 내 동료 전체 +2/+2',
       P: { check: (s) => { const on = mine(s, (o) => DEFS[o.id].cls === '모험가').length >= 3; mine(s).forEach((o) => toggle(o, 'adv3', on, 2, 2)); } },
       skills: ['aa_rush', 'aa_rush', 'aa_supply', 'aa_supply', 'aa_camp'], swap: {}, rule: `동료 최대 ${22}장`, alliesMax: 22,
-      focus: (d) => (d.cls === '모험가' && isAlly(d) ? 3 : 0) },
+      focus: (d) => (d.cls === '모험가' && d.set === 'v2' ? (d.wave === 2 ? 4 : 3) : 0), want: (d) => (isAlly(d) && d.wave === 2 ? 2 : 0) }, // the α cards first, then the rest of the user's 모험가 set
     b: { name: 'β 순찰 무장', sub: '동기화 덱', hp: 20, passive: '동기화 동안 내 기계 동료 공격력 +1',
       P: { atk: (a, s) => (E.isMech(a) && E.sync(s) ? 1 : 0) },
       swap: { s_order: 's_cog', s_tag: 's_salvage' }, rule: '기계 동료 12장 이상, 용사 없음',

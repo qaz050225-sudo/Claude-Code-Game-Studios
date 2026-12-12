@@ -202,3 +202,11 @@ test('승전 잔치 gives every ally +2/+0; 뒤를 부탁해 moves one ally into
   me.will = 10; E.playCard(me, card(me, 'v_legacy'), [a, b]);
   assert.ok(!me.field.includes(a)); assert.deepEqual([b.atk, b.max], [DEFS.n_porter.atk + 2 + 3, DEFS.n_porter.hp + 1]);
 });
+
+test('뒤를 부탁해 does not hand on the α +2/+2 aura (it stays with the passive)', () => {
+  const { me } = fresh(); me.P = kitOf('protagonist', 'a').P;
+  const a = E.summon(me, 'v_rookie'), b = E.summon(me, 'v_twin'), c = E.summon(me, 'v_blade'); E.cleanup();
+  assert.equal(a.atk, DEFS.v_rookie.atk + 2);
+  me.will = 10; E.playCard(me, card(me, 'v_legacy'), [a, c]); E.cleanup();
+  assert.equal(c.atk, DEFS.v_blade.atk + DEFS.v_rookie.atk); // aura gone: two 모험가 allies left
+});

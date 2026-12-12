@@ -116,8 +116,9 @@ export function defaultDeck(champId, combo) {
   const fits = (d) => !lim || !lim.f(d) || out.filter((id) => lim.f(DEFS[id])).length < lim.n;
   // a mana curve: allies first up to the cap (two copies, three for what the combo wants), then scrolls
   const allyTarget = k.combo && k.combo.aggro ? cap : Math.min(cap, Math.max(10, Math.round(cap * 0.85)));
+  const wantOf = (d) => Math.min(copiesOf(k.combo, d), (k.combo && k.combo.want && k.combo.want(d)) || (focus(d) > 0 ? 3 : 2)); // a combo may ask for fewer copies to keep a curve
   for (const d of pool.filter(isAlly)) {
-    const want = Math.min(copiesOf(k.combo, d), focus(d) > 0 ? 3 : 2);
+    const want = wantOf(d);
     for (let i = 0; i < want && out.filter((id) => isAlly(DEFS[id])).length < allyTarget && fits(d); i++) out.push(d.id);
   }
   for (const d of pool.filter((x) => x.kind === 'scroll')) {
