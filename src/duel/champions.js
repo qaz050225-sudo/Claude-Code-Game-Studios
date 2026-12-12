@@ -4,6 +4,7 @@
 // Skills reach the rules through E (filled by src/duel/core.js); numbers are the doc's.
 import { E, DEFS, skill } from './cards.js';
 import { KNIGHT_FUSIONS } from './cards-more.js';
+import { DECK_COMBOS } from './decks/index.js';
 
 // ---- helpers ------------------------------------------------------------------------------
 const mine = (s, f = () => true) => E.allies(s).filter(f);
@@ -51,7 +52,7 @@ const ARTHUR = {
     a: { name: 'α 단속복', sub: '모험가 덱', hp: 22, passive: '내 필드에 모험가 동료가 3장 이상이면 내 동료 전체 +2/+2',
       P: { check: (s) => { const on = mine(s, (o) => DEFS[o.id].cls === '모험가').length >= 3; mine(s).forEach((o) => toggle(o, 'adv3', on, 2, 2)); } },
       skills: ['aa_rush', 'aa_rush', 'aa_supply', 'aa_supply', 'aa_camp'], swap: {}, rule: `동료 최대 ${22}장`, alliesMax: 22,
-      focus: (d) => (d.cls === '모험가' && d.set === 'v2' ? (d.wave === 2 ? 4 : 3) : 0), want: (d) => (isAlly(d) && d.wave === 2 ? 2 : 0) }, // the α cards first, then the rest of the user's 모험가 set
+      focus: (d) => (d.cls === '모험가' && d.set === 'v2' && !d.deck ? (d.wave === 2 ? 4 : 3) : 0), want: (d) => (isAlly(d) && d.wave === 2 ? 2 : 0) }, // the α cards first, then the rest of the user's 모험가 set
     b: { name: 'β 순찰 무장', sub: '동기화 덱', hp: 20, passive: '동기화 동안 내 기계 동료 공격력 +1',
       P: { atk: (a, s) => (E.isMech(a) && E.sync(s) ? 1 : 0) },
       swap: { s_order: 's_cog', s_tag: 's_salvage' }, rule: '기계 동료 12장 이상, 용사 없음',
@@ -472,6 +473,10 @@ const MORDRED = {
 
 /** Every champion by character id. */
 export const CHAMPS = Object.fromEntries([ARTHUR, MERLIN, ROWENA, LANCELOT, TILDA, GAWAIN, GARETH, GALAHAD, BAS, MORDRED].map((c) => [c.id, c]));
+// each deck's dedicated cards and mechanic (src/duel/decks/*.js) override the combo fields they name
+for (const [id, over] of Object.entries(DECK_COMBOS)) for (const [k, o] of Object.entries(over)) {
+  if (k === 'base') Object.assign(CHAMPS[id], o); else Object.assign(CHAMPS[id].combos[k], o);
+}
 /** Each class's aggro combo (duel-scrolls.md "어그로 뽑기"): its default deck fills allies to the cap and takes the class draw scroll. */
 export const AGGRO_COMBOS = [['protagonist', 'g'], ['rowena', 'b'], ['lancelot', 'b'], ['tilda', 'b'], ['gareth', 'a'], ['galahad', 'b'], ['mordred', 'b']];
 for (const [c, k] of AGGRO_COMBOS) CHAMPS[c].combos[k].aggro = true;

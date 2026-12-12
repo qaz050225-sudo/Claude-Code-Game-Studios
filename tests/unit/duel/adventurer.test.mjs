@@ -18,8 +18,8 @@ let uid = 70000;
 const card = (s, id, enh = false) => { const c = { uid: uid++, id, enh, disc: 0 }; s.hand.push(c); return c; };
 
 test('the 모험가 set has the 17 allies and 11 scrolls as designed, only for 모험가 champions', () => {
-  const allies = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && d.kind === 'ally');
-  const scrolls = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && d.kind === 'scroll');
+  const allies = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && !d.deck && d.kind === 'ally');
+  const scrolls = Object.values(DEFS).filter((d) => d.cls === '모험가' && d.set === 'v2' && !d.deck && d.kind === 'scroll');
   assert.deepEqual(allies.map((d) => `${d.cost}:${d.atk}/${d.hp}:${d.per}`),
     ['1:1/1:급함', '2:2/1:차분함', '2:1/2:평범함', '4:2/4:평범함', '3:3/3:도전', '4:4/3:평범함', '5:2/5:평범함', '6:3/3:평범함', '6:0/8:평범함', '9:9/7:꼼꼼함', '8:5/5:친근함',
     '4:4/3:평범함', '6:3/3:평범함', '3:2/4:급함', '6:3/7:도전', '5:2/7:평범함', '5:5/5:평범함']);
