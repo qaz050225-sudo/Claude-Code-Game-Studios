@@ -12,10 +12,18 @@ import { battleSceneFor } from '../../../src/duel/mode.js';
 const DUSK = (slots) => Object.fromEntries(slots.map((s) => [s, `set_dusk_${s}`]));
 
 test('the card pool matches the design docs: 128 allies to deck, 91 scrolls', () => {
-  const allies = Object.values(DEFS).filter((d) => d.kind === 'ally' && !d.token && !d.fused && !d.foe);
-  const scrolls = Object.values(DEFS).filter((d) => d.kind === 'scroll');
+  const allies = Object.values(DEFS).filter((d) => d.kind === 'ally' && !d.token && !d.fused && !d.foe && !d.deck);
+  const scrolls = Object.values(DEFS).filter((d) => d.kind === 'scroll' && !d.deck && !d.token);
   assert.equal(allies.length, 128);
   assert.equal(scrolls.length, 91);
+});
+
+test('every deck but 아서 α has 6 dedicated allies and 3 dedicated scrolls (design/gdd/duel-decks.md)', () => {
+  const decks = {};
+  for (const d of Object.values(DEFS)) if (d.deck && !d.token && !d.fused) { const k = decks[d.deck] = decks[d.deck] || { ally: 0, scroll: 0 }; if (k[d.kind] !== undefined) k[d.kind]++; }
+  const want = Object.keys(CHAMPS).flatMap((c) => ['a', 'b', 'g', 'n'].filter((k) => !(c === 'protagonist' && k === 'a')).map((k) => `${c}.${k}`));
+  assert.deepEqual(Object.keys(decks).sort(), want.sort());
+  for (const [k, v] of Object.entries(decks)) assert.deepEqual(v, { ally: 6, scroll: 3 }, k);
 });
 
 test('ten champions, each with five skills and four combos whose swapped skills exist', () => {
