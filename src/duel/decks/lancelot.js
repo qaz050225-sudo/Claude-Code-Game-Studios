@@ -11,7 +11,7 @@ import { E, DEFS, ally, scroll } from '../cards.js';
 export const LA_TUNE = {
   spiritPer: 2, spiritMax: 8, spiritHigh: 5, // α: lost health per 투혼, cap, threshold for +2/+1
   chainHit: 3, chainDraw: 6, // β: from the 3rd attack +1 damage, the 6th draws (once a turn)
-  crowdMax: 10, crowdAtk: 5, crowdHeal: 2, // γ: cap, threshold for +1 attack, heals a turn
+  crowdMax: 10, crowdAtk: 6, crowdHeal: 2, // γ: cap, threshold for +1 attack, heals a turn
   xpStat: 3, xpDuel: 6, // 일반: 수련 for +1/+1 and for 도전
 };
 const T = LA_TUNE;
@@ -150,7 +150,7 @@ const deckWant = (k) => (d) => (d.deck === `lancelot.${k}` ? (isAlly(d) && d.cos
 /** Combo overrides merged over src/duel/champions.js (keys a, b, g, n; 'base' for the champion). */
 export const COMBOS = {
   a: {
-    hp: 27, // α 30 → 27: sim .63 with the 투혼 engine (design doc 공식·튜닝값)
+    hp: 25, // central balance: .61 at 27; α 30 → 27: sim .63 with the 투혼 engine (design doc 공식·튜닝값)
     passive: `투혼: 내 챔피언이 잃은 체력 ${T.spiritPer}마다 +1 (최대 ${T.spiritMax}). 광폭 동안 내 동료 +1/+1, 투혼 ${T.spiritHigh} 이상이면 +2/+1`,
     P: {
       check: (s) => {

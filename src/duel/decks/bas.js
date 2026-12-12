@@ -21,7 +21,7 @@ const byAtk = (arr) => arr.slice().sort((p, q) => E.atkOf(q) - E.atkOf(p));
 export const BAS_TUNE = {
   recMax: 10, recDraw: 4, recCheap: 6, // α
   sealMax: 9, sealGun: 5,              // β
-  rankAtk: 6, rankHp: 1,               // γ
+  rankAtk: 6, rankHp: 0,               // γ
   onceAtk: 4,                          // 일반
 };
 const T = BAS_TUNE;

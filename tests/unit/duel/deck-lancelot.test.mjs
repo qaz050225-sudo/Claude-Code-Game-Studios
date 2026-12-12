@@ -86,13 +86,14 @@ test('β 박자 고수 gets a 2nd attack at 연격 3; 숨 돌릴 틈 없이 gran
   E.playCard(me, card(me, 'dla_b_again'), x); assert.equal(x.atkTurn, 2);
 });
 
-test('γ 관중: removals on both sides add 관중 and heal (cap per turn); 관중 5 gives +1 attack; 피날레 spends it', () => {
+test('γ 관중: removals on both sides add 관중 and heal (cap per turn); 관중 at the threshold gives +1 attack; 피날레 spends it', () => {
   const { me, foe } = fresh(); me.P = kitOf('lancelot', 'g').P; me.champ.hp = 10;
   const o = E.summon(me, 'n_runner');
-  for (let i = 0; i < 5; i++) { const t = E.summon(i % 2 ? me : foe, 'n_kid'); t.hp = 0; E.cleanup(); }
-  assert.equal(me.lrCrowd, 5); assert.equal(me.champ.hp, 10 + LA_TUNE.crowdHeal);
+  const N = LA_TUNE.crowdAtk;
+  for (let i = 0; i < N; i++) { const t = E.summon(i % 2 ? me : foe, 'n_kid'); t.hp = 0; E.cleanup(); }
+  assert.equal(me.lrCrowd, N); assert.equal(me.champ.hp, 10 + LA_TUNE.crowdHeal);
   assert.equal(E.atkOf(o), DEFS.n_runner.atk + 1);
-  E.playCard(me, card(me, 'dla_g_finale')); assert.equal(foe.champ.hp, foe.champ.max - 5); assert.equal(me.lrCrowd, 0);
+  E.playCard(me, card(me, 'dla_g_finale')); assert.equal(foe.champ.hp, foe.champ.max - N); assert.equal(me.lrCrowd, 0);
   assert.equal(E.atkOf(o), DEFS.n_runner.atk);
 });
 

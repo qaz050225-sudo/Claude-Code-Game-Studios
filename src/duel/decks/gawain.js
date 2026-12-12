@@ -178,7 +178,7 @@ export const COMBOS = {
     want: wantFor('a', { novice: 2, bearer: 3, monk: 2, mirror: 3, vestal: 2, paladin: 2 }),
   },
   b: {
-    hp: 20,
+    hp: 16,
     passive: `내 턴 시작에 햇살 +1, 불굴 카드를 쓰면 햇살 +1. 햇살 ${T.sunStep}마다 최대 의지 +1 (불굴이면 대신 적 챔피언 ${T.sunBurn} 피해). 불굴이면 내 턴 시작에 0비용 갈라틴 1장을 패에`,
     P: {
       turnStart: (s) => { sun(s, 1); sunTurn(s); if (E.unyield(s)) E.addHand(s, 'g_galatine0'); },
@@ -189,7 +189,7 @@ export const COMBOS = {
     want: wantFor('b', { dawn: 2, dial: 2, noon: 3, sunknight: 2, warden: 2, avatar: 2 }),
   },
   g: {
-    hp: 22,
+    hp: 20,
     passive: `신사 동료 +${T.gentAtk}/+1. 내 턴 끝에 내 동료가 하나뿐이면 묵주 +1, 묵주 ${T.beadDuel} 이상이면 혼자인 내 동료는 도전. 신사 동료가 쓰러지면 내 챔피언 체력 +3`,
     P: {
       summoned: (a) => { if (has(DEFS[a.id], '신사')) E.buff(a, T.gentAtk, 1); },

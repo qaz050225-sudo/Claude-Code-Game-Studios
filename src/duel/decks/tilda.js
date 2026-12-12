@@ -106,8 +106,8 @@ ally('dti_b_cyclone', '회오리 사슬꾼', '격투가', 5, 3, 4, '급함', '�
 
 scroll('dti_b_wind', '되감기', 1, '감개 +1 (3이면 풀려 적 챔피언 1 피해), 카드 1장', null, (c) => { wind(c.s, 1); E.draw(c.s, 1); }, { ...V('b'),
   ai: (s) => s.hand.length <= 8 });
-scroll('dti_b_tighten', '사슬 조이기', 1, '내 최대 의지 -1, 이번 턴 의지 +2', null, (c) => {
-  c.s.maxWill = Math.max(1, c.s.maxWill - 1); c.s.will += 2; E.float(c.s.champ, '의지 +2', gold); }, { ...V('b'), kws: ['가속'],
+scroll('dti_b_tighten', '사슬 조이기', 1, '내 최대 의지 -1, 이번 턴 의지 +1', null, (c) => {
+  c.s.maxWill = Math.max(1, c.s.maxWill - 1); c.s.will += 1; E.float(c.s.champ, '의지 +1', gold); }, { ...V('b'), kws: ['가속'],
   ai: (s, c) => s.maxWill >= 5 && s.maxWill <= 7 && s.hand.some((h) => h !== c && DEFS[h.id].cost >= 2) });
 scroll('dti_b_flick', '사슬 튕기기', 2, '적 하나에 (감개 + 1) 피해, 그 뒤 감개가 풀린다', 'enemyAny', (c) => { E.hit(c.t, reel(c.s) + 1); snap(c.s); }, { ...V('b'), dmg: 2,
   aiPick: (s, st, pool) => byAtk(pool.filter((o) => !o.champ && o.hp <= reel(s) + 1 && E.atkOf(o) >= 2))[0] || s.other.champ });

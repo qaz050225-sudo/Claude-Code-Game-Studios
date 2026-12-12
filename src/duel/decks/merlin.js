@@ -197,6 +197,7 @@ export const COMBOS = {
     want: (d) => ({ dme_b_metro: 2, dme_b_page: 2, dme_b_drum: 2, dme_b_choir: 1, dme_b_maestro: 2, dme_b_band: 1 })[d.id] || 0,
   },
   g: {
+    hp: 17, // central balance 2026-12-12: .59 at 18
     passive: `내 필드 동료가 하나뿐이면 그 동료 +2/+1, 신사 동료 비용 -1. 내 턴 끝에 동료가 하나뿐이면 별빛 +1 (최대 ${TUNE.starMax}). 별빛 ${TUNE.starTwice} 이상이면 혼자인 동료가 한 턴에 2번 공격`,
     P: {
       check: (s) => mine(s).forEach((o) => toggle(o, 'mgOn', s.field.length === 1, 2, 1)),

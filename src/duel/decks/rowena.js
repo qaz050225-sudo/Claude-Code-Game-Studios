@@ -11,7 +11,7 @@ import { E, DEFS, ally, scroll } from '../cards.js';
 /** Tuning knobs (design/gdd/duel-deck-rowena.md 공식·튜닝값). */
 export const ROWENA_TUNE = {
   a: { precMax: 9, doneAt: 5, doneHp: 1, donePrec: 1, foremanCost: 4, masterPer: 3 },
-  b: { accelWill: 6, cheap: 2, ventAt: 6, ventDmg: 1 },
+  b: { accelWill: 6, cheap: 2, ventAt: 7, ventDmg: 1 },
   g: { shellMax: 8, shellDmg: 1, cannonPlus: 1, champTick: 1 },
   n: { partsPerGolem: 5, partAlly: 1, partCareful: 2, golem: 'protogolem' },
 };
@@ -194,6 +194,7 @@ export const COMBOS = {
     want: (d) => (d.deck === 'rowena.b' ? (d.cost <= 2 ? 3 : 2) : 0),
   },
   g: {
+    hp: 21, // central balance 2026-12-12: .41 at 19
     passive: '스크롤을 낼 때마다 포탄 +1 (최대 8). 불굴이면 내 턴 시작에 적 챔피언 1 피해 후 포탄을 모두 쏜다 (1발당 무작위 적 1 피해)',
     P: {
       played: (s, d) => { if (d.kind === 'scroll') load(s, 1); },

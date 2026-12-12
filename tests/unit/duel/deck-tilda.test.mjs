@@ -97,7 +97,7 @@ test('β: 사슬 튕기기 hits for 감개+1 then snaps; 사슬 조이기 trades
   E.playCard(me, card(me, 'dti_b_flick'), foe.champ);
   assert.equal(foe.champ.hp, hp0 - 3 - REEL.dmg); assert.equal(reel(me), 2, 'a direct snap keeps the count');
   me.maxWill = 7; me.will = 3; E.playCard(me, card(me, 'dti_b_tighten'));
-  assert.equal(me.maxWill, 6); assert.equal(me.will, 4);
+  assert.equal(me.maxWill, 6); assert.equal(me.will, 4 - 1);
 });
 
 // ---- γ 원한 ----
