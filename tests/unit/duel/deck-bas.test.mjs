@@ -91,7 +91,7 @@ test('β: 장부 관리인 draws when I use a 지팡이 총; 봉인 판사 spend
   assert.equal(t.hp, DEFS.n_porter.hp - 3); assert.equal(me.bsSeal, 0);
 });
 
-test('γ: a 꼼꼼함 ally that reaches attack 6 ranks up once (도전, +0/+1); without the passive it does not', () => {
+test('γ: a 꼼꼼함 ally that reaches attack 6 ranks up once (도전, +0/+rankHp); without the passive it does not', () => {
   const { me } = fresh();
   me.P = kitOf('bas', 'g').P;
   const a = E.summon(me, 'dba_g_mentor'); const b = E.summon(me, 'hild');

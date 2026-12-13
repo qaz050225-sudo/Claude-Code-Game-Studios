@@ -185,7 +185,7 @@ export const COMBOS = {
   },
   b: {
     hp: 15,
-    passive: '가속이 최대 의지 6까지 켜지고, 가속 동안 챔피언 스킬 피해 +1. 비용 2 이하 카드를 낼 때마다 압력 +1, 압력 6에 분출: 압력 -6, 적 전체 1 피해',
+    passive: `가속이 최대 의지 6까지 켜지고, 가속 동안 챔피언 스킬 피해 +1. 비용 2 이하 카드를 낼 때마다 압력 +1, 압력 ${T.b.ventAt}에 분출: 압력 -${T.b.ventAt}, 적 전체 ${T.b.ventDmg} 피해`,
     P: {
       accelWill: T.b.accelWill, rwVentAt: T.b.ventAt, skillPlus: (s) => (E.accel(s) ? 1 : 0),
       played: (s, d) => { if (d.cost <= T.b.cheap) press(s, 1); },

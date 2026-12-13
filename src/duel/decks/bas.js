@@ -204,7 +204,7 @@ export const COMBOS = {
     want: (d) => (own('b')(d) && isAlly(d) ? (d.cost >= 7 ? 2 : 3) : 0),
   },
   g: {
-    passive: '승급: 꼼꼼함 동료는 턴 끝마다 체력도 +1. 공격력 6에 닿은 꼼꼼함 동료는 도전을 얻고 +0/+1 (한 번)',
+    passive: '승급: 꼼꼼함 동료는 턴 끝마다 체력도 +1. 공격력 6에 닿은 꼼꼼함 동료는 도전을 얻는다 (한 번)',
     hp: 22, P: { careful: (a) => E.buff(a, 0, 1), check: rankUp },
     focus: focusOf('g', (d) => (d.per === '꼼꼼함' ? 3 : 0)),
     want: (d) => (own('g')(d) && isAlly(d) ? (d.cost >= 8 ? 2 : 3) : 0),
