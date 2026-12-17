@@ -16,14 +16,14 @@ window.CONFIG = {
 
   // ---- Map ----
   cellKm: { value: 0.5, min: 0.25, max: 1, step: 0.05 },           // terrain grid cell, km
-  virtualWidthKm: { value: 170, min: 80, max: 240, step: 10 },
-  virtualHeightKm: { value: 135, min: 60, max: 200, step: 5 },
+  virtualAreaMinKm2: { value: 10000, min: 5000, max: 1000000, step: 5000 },       // virtual country area, km²
+  virtualAreaMaxKm2: { value: 30000000, min: 50000, max: 30000000, step: 50000 }, // drawn log-uniform: small countries are common
   regionsMin: { value: 6, min: 3, max: 12, step: 1 },
   regionsMax: { value: 11, min: 4, max: 16, step: 1 },
-  citiesMin: { value: 7, min: 3, max: 14, step: 1 },
-  citiesMax: { value: 11, min: 4, max: 18, step: 1 },
-  townsMin: { value: 14, min: 4, max: 30, step: 1 },
-  townsMax: { value: 22, min: 6, max: 40, step: 1 },
+  citiesMin: { value: 12, min: 3, max: 48, step: 1 },   // more in bigger countries, still random
+  citiesMax: { value: 48, min: 4, max: 60, step: 1 },
+  townsMin: { value: 16, min: 4, max: 72, step: 1 },
+  townsMax: { value: 72, min: 6, max: 90, step: 1 },
   maxMountainKm: { value: 1.6, min: 0.4, max: 3, step: 0.1 },      // highest peak
   buildingDensity: { value: 1, min: 0.3, max: 1.5, step: 0.05 },   // share of blocks that get buildings
   zoneOverlayOpacity: { value: 0.4, min: 0.1, max: 0.9, step: 0.05 }, // 0.4 opacity = 60% see-through
@@ -60,6 +60,8 @@ window.CONFIG = {
   // ---- Demand ----
   tripsPerResident: { value: 9, min: 2, max: 40, step: 1 },          // motorised trips a resident makes a month
   distanceDecayKm: { value: 22, min: 5, max: 80, step: 1 },
+  longTripShare: { value: 0.06, min: 0, max: 0.3, step: 0.01 },   // weight of long-distance travel between cities
+  longDecayKm: { value: 320, min: 50, max: 1500, step: 10 },
   logitPerMin: { value: 0.055, min: 0.01, max: 0.2, step: 0.005 },
   carMinutesFixed: { value: 9, min: 0, max: 30, step: 1 },
   carKmh: { value: 42, min: 15, max: 90, step: 1 },

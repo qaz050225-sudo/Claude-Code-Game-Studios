@@ -180,21 +180,32 @@ U.CULTURES = {
   },
 };
 
+/** Real place, country and company names (assets/real-names.js). A made-up name that matches one is drawn again. */
+U.REAL_NAMES = (typeof window !== 'undefined' && window.REAL_NAMES) || new Set();
+U.isRealName = n => U.REAL_NAMES.has(n) || U.REAL_NAMES.has(n.replace(/\s+/g, ''));
+
 U.makeNamer = function (culture, r) {
   const C = U.CULTURES[culture];
   const used = new Set();
-  function raw() {
+  function raw0() {
     if (C.m) return r.pick(C.a) + r.pick(C.m) + r.pick(C.b);
     if (culture === 'k' && r.chance(0.12)) return r.pick(C.a) + r.pick(C.a) + r.pick(C.b).slice(0, 1);
     return r.pick(C.a) + r.pick(C.b);
   }
+  // Draw until the name is not a real one; 40 tries is far more than the blocklist ever needs.
+  function raw() { let n = raw0(); for (let i = 0; i < 40 && U.isRealName(n); i++) n = raw0(); return n; }
+  function clean(fill) { for (let i = 0; i < 20; i++) { const n = fill(); if (!U.isRealName(n)) return n; } return fill(); }
   return {
     place() {
-      for (let i = 0; i < 60; i++) { const n = raw(); if (!used.has(n) && n.length >= 2) { used.add(n); return n; } }
+      for (let i = 0; i < 60; i++) { const n = raw(); if (!used.has(n) && n.length >= 2 && !U.isRealName(n)) { used.add(n); return n; } }
       const n = raw() + used.size; used.add(n); return n;
     },
-    country() { return r.pick(C.country).replace('{n}', raw()); },
-    company(n) { return r.pick(C.companies).replace('{n}', n || raw()); },
+    country() { return clean(() => r.pick(C.country).replace('{n}', raw())); },
+    /** A company name; `n` (a town's first syllables) is used only when it is not a real name. */
+    company(n) {
+      const base = n && !U.isRealName(n) ? n : null;
+      return clean(() => r.pick(C.companies).replace('{n}', base || raw()));
+    },
   };
 };
 

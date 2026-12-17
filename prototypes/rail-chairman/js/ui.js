@@ -341,10 +341,11 @@ UI.catchment = function (x, z) {
   const D = UI.game.world.dem, rr = tune.catchmentKm;
   let res = 0, jobs = 0;
   for (let j = Math.floor(z - rr - 1); j <= Math.floor(z + rr + 1); j++) for (let i = Math.floor(x - rr - 1); i <= Math.floor(x + rr + 1); i++) {
-    if (i < 0 || j < 0 || i >= D.w || j >= D.h) continue;
-    const k = j * D.w + i, d = U.dist(i + 0.5, j + 0.5, x, z);
+    const q = D.cell(i + 0.5, j + 0.5);
+    if (!q) continue;
+    const d = U.dist(i + 0.5, j + 0.5, x, z);
     const f = U.clamp((rr + 0.5 - d) / 1, 0, 1) * Math.min(1, Math.PI * rr * rr);
-    res += D.res[k] * f; jobs += D.jobs[k] * f;
+    res += q.res * f; jobs += q.jobs * f;
   }
   return { res, jobs };
 };
@@ -614,7 +615,7 @@ UI.financePanel = function (tab) {
       <dt>월 이자</dt><dd class="num">${U.money(me.debt * G.econ.rate / 12)}</dd><dt>기업가치</dt><dd class="num">${U.money(Sim.value(G, me))}</dd></dl>
       <div class="acts">${[5, 20, 50].map(v => `<button class="btn" data-act="borrow" data-arg="${v}">${U.money(v)} 대출</button>`).join('')}</div>
       <div class="acts">${[5, 20].map(v => `<button class="btn ghost" data-act="repay" data-arg="${v}">${U.money(v)} 상환</button>`).join('')}<button class="btn ghost" data-act="repay" data-arg="all">전액 상환</button></div>
-      <p class="note">한도는 보유 시설 가치의 ${Math.round(tune.loanAssetShare * 100)}%에 기본 신용 ${U.money(tune.loanBase)}을 더한 금액입니다. 현금이 바닥난 채 또는 한도를 넘긴 채 ${tune.graceMonths}개월이 지나면 파산입니다.</p>`;
+      <p class="note">한도는 보유 시설 가치의 ${Math.round(tune.loanAssetShare * 100)}%에 기본 신용 ${U.money(Sim.loanBase(G))}을 더한 금액입니다. 현금이 바닥난 채 또는 한도를 넘긴 채 ${tune.graceMonths}개월이 지나면 파산입니다.</p>`;
     if (me.distress.noCash || me.distress.overLimit) body += `<p class="bad">경고: ${me.distress.noCash ? `현금 부족 ${me.distress.noCash}일째` : ''}${me.distress.overLimit ? ` 한도 초과 ${me.distress.overLimit}일째` : ''}</p>`;
   }
   UI.openPanel('재무', body, tab === 'loan' ? () => {} : null);

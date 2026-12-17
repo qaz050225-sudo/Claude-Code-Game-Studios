@@ -6,7 +6,7 @@ const AI = {};
 
 /** Monthly: fares, trains and loans for existing lines. */
 AI.tune = function (G, co) {
-  const me = G.player();
+  const me = G.player(), k = G.world.econScale || 1;
   for (const l of G.lines) {
     if (l.owner !== co.id || !l.route || !l.route.ok) continue;
     if (l.stats.lf > 1 && co.cash > l.cars * Net.TRAINS[l.train].cost * 1.5) Sim.setTrains(G, l, l.trains + 1);
@@ -21,9 +21,9 @@ AI.tune = function (G, co) {
   }
   // cut costs when losing money, spend on maintenance when rich
   if (co.last && co.last.profit < 0) { co.settings.maintTrack = 0.9; co.settings.marketing = 0; }
-  else if (co.cash > 40) { co.settings.maintTrack = 1; co.settings.marketing = Math.min(0.4, co.cash * 0.003); }
-  if (co.cash < -2) Sim.borrow(G, co, -co.cash + 5);
-  if (co.cash > 60 && co.debt > 0) Sim.repay(G, co, Math.min(co.debt, co.cash - 40));
+  else if (co.cash > 40 * k) { co.settings.maintTrack = 1; co.settings.marketing = Math.min(0.4 * k, co.cash * 0.003); }
+  if (co.cash < -2) Sim.borrow(G, co, -co.cash + 5 * k);
+  if (co.cash > 60 * k && co.debt > 0) Sim.repay(G, co, Math.min(co.debt, co.cash - 40 * k));
 };
 
 /** Every few weeks: maybe start a new project. */
@@ -31,7 +31,7 @@ AI.think = function (G, co) {
   const w = G.world;
   const room = Sim.loanLimit(G, co) - co.debt;
   const budget = co.cash + Math.max(0, room) * (0.6 + 0.4 * co.ai.boldness);
-  if (budget < 18) return;
+  if (budget < 18 * (w.econScale || 1)) return;
   const projects = AI.candidates(G, co);
   if (!projects.length) return;
   projects.sort((a, b) => b.score - a.score);
@@ -42,6 +42,7 @@ AI.think = function (G, co) {
 
 AI.candidates = function (G, co) {
   const w = G.world, cs = w.cities, out = [];
+  const k = w.econScale || 1; // towns sit k times farther apart than on the base map
   const home = cs[co.ai.home] || w.capital;
   const playerServes = c => G.stations.some(s => s.owner === 0 && U.dist(s.x, s.z, c.x, c.z) < c.R * 1.3);
   const mineIn = c => G.stations.find(s => s.owner === co.id && U.dist(s.x, s.z, c.x, c.z) < c.R * 1.2);
@@ -54,15 +55,15 @@ AI.candidates = function (G, co) {
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
     const A = cs[i], B = cs[j];
     const d = U.dist(A.x, A.z, B.x, B.z);
-    if (d < 6 || d > (co.ai.kind === 'intercity' ? 110 : 60)) continue;
+    if (d < 6 || d > (co.ai.kind === 'intercity' ? 110 : 60) * k) continue;
     if (d * 1.5 + 20 > budget) continue;
-    if (co.ai.kind === 'regional' && U.dist(A.x, A.z, home.x, home.z) > 45 && U.dist(B.x, B.z, home.x, home.z) > 45) continue;
+    if (co.ai.kind === 'regional' && U.dist(A.x, A.z, home.x, home.z) > 45 * k && U.dist(B.x, B.z, home.x, home.z) > 45 * k) continue;
     // already linked by this company?
     const near = (s, c) => { const st = G.stationById(s); return st && U.dist(st.x, st.z, c.x, c.z) < c.R * 1.6 + 0.5; };
     if (G.lines.some(l => l.owner === co.id && l.stops.some(s => near(s, A)) && l.stops.some(s => near(s, B)))) continue;
-    let score = Math.sqrt(A.pop * B.pop) * A.econ * B.econ * Math.exp(-d / 40) / (d * 1.2 + 10) / 1e4;
+    let score = Math.sqrt(A.pop * B.pop) * A.econ * B.econ * Math.exp(-d / (40 * k)) / (d / k * 1.2 + 10) / 1e4;
     if (co.ai.kind === 'aggressive' && playerServes(A) && playerServes(B)) score *= 3;
-    if (co.ai.kind === 'intercity') score *= d > 30 ? 1.6 : 0.6;
+    if (co.ai.kind === 'intercity') score *= d > 30 * k ? 1.6 : 0.6;
     if (mineIn(A) || mineIn(B)) score *= 1.4;
     out.push({ type: 'link', A, B, d, score: score * (0.7 + rng() * 0.6) });
   }

@@ -78,8 +78,8 @@ Net.checkStation = function (G, x, z, rot, level, hm, owner) {
 };
 
 Net.urbanAt = function (w, x, z) {
-  const k = U.clamp(Math.floor(z), 0, w.dem.h - 1) * w.dem.w + U.clamp(Math.floor(x), 0, w.dem.w - 1);
-  return w.dem.city[k] >= 0 && w.dem.res[k] + w.dem.jobs[k] > 2000;
+  const q = w.dem.cell(x, z);
+  return !!q && q.city >= 0 && q.res + q.jobs > 2000;
 };
 
 /** Gives a station a name from the nearest settlement. */

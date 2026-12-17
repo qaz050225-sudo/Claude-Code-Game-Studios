@@ -13,7 +13,7 @@ Sim.newGame = function (opt) {
     companies: [], stations: [], tracks: [], lines: [], nextId: 1,
     news: [], month: { idx: 0 }, history: [], outcome: null, dirty: true,
     econ: { rate: tune.loanRateYear, power: 1, boom: 1 },
-    startCash: tune.startCash * ({ easy: 1.6, normal: 1, hard: 0.7 }[opt.difficulty || 'normal']),
+    startCash: tune.startCash * (world.econScale || 1) * ({ easy: 1.6, normal: 1, hard: 0.7 }[opt.difficulty || 'normal']),
   };
   Sim.attach(G);
   const r = U.makeRng(opt.seed * 31 + 5);
@@ -28,7 +28,7 @@ Sim.newGame = function (opt) {
     let nm;
     for (let t = 0; t < 20; t++) { nm = world.namer.company(); if (!names.has(nm)) break; }
     names.add(nm);
-    const co = Sim.newCompany(G, i + 1, nm, U.RIVAL_COLORS[i % U.RIVAL_COLORS.length], false, tune.rivalStartCash * r.range(0.7, 1.4));
+    const co = Sim.newCompany(G, i + 1, nm, U.RIVAL_COLORS[i % U.RIVAL_COLORS.length], false, tune.rivalStartCash * (world.econScale || 1) * r.range(0.7, 1.4));
     co.ai = { kind: kinds[i % kinds.length], home: (bigCities[(i + 1) % Math.max(1, bigCities.length)] || world.capital).id, offset: r.int(0, 20), boldness: r.range(0.5, 1) };
     G.companies.push(co);
   }
@@ -79,7 +79,8 @@ Sim.news = function (G, tag, text, co) {
 
 // ---- Actions (player and rivals) ----
 
-Sim.loanLimit = function (G, co) { return tune.loanBase + tune.loanAssetShare * Sim.assets(G, co); };
+Sim.loanBase = G => tune.loanBase * (G.world.econScale || 1);
+Sim.loanLimit = function (G, co) { return Sim.loanBase(G) + tune.loanAssetShare * Sim.assets(G, co); };
 Sim.assets = function (G, co) {
   let v = 0;
   for (const t of G.tracks) if (t.owner === co.id) v += t.cost * 0.8;
@@ -310,7 +311,7 @@ Sim.yearly = function (G) {
     c.pop *= 1 + g;
     for (const b of c.blocks) { b.res *= 1 + g; b.jobs *= 1 + g; }
   }
-  for (const k of w.dem.cells) { w.dem.res[k] *= 1 + w.growth; w.dem.jobs[k] *= 1 + w.growth; }
+  World.buildDemand(w);
   w.population = w.cities.reduce((s, c) => s + c.pop, 0);
   Sim.news(G, '사회', `통계청: 지난해 인구 ${U.pct(w.growth, 1)} 증가, 총인구 ${U.people(w.population)}`);
 };
@@ -319,6 +320,7 @@ Sim.yearly = function (G) {
 
 Sim.computeDemand = function (G) {
   const w = G.world, D = w.dem, dw = D.w;
+  const cellOf = k => D.at.get(k);
   const lam = tune.logitPerMin;
   // 1. per company, the lines that run and their stations
   const nets = [];
@@ -398,9 +400,9 @@ Sim.computeDemand = function (G) {
       const s = G.stationById(sid);
       if (!s || s.done > G.day) return;
       for (let j = Math.floor(s.z - Rk - 1); j <= Math.floor(s.z + Rk + 1); j++) for (let i = Math.floor(s.x - Rk - 1); i <= Math.floor(s.x + Rk + 1); i++) {
-        if (i < 0 || j < 0 || i >= dw || j >= D.h) continue;
-        const k = j * dw + i;
-        if (D.res[k] + D.jobs[k] + D.tour[k] <= 0) continue;
+        if (i < 0 || j < 0 || i >= dw) continue;
+        const k = j * dw + i, q = cellOf(k);
+        if (!q || q.res + q.jobs + q.tour <= 0) continue;
         const d = U.dist(i + 0.5, j + 0.5, s.x, s.z);
         const wgt = U.clamp(1 - d / (Rk + 0.75), 0, 1);
         if (wgt <= 0) continue;
@@ -411,15 +413,18 @@ Sim.computeDemand = function (G) {
   });
   const cells = [...cover.keys()];
   // 4. trips from each covered cell (production-constrained gravity), split between rail and road
-  const decay = tune.distanceDecayKm;
-  const attr = k => D.jobs[k] + D.tour[k] * 2.2 + D.res[k] * 0.15;
+  // local trips fall off within a town or two; a thinner long-distance share reaches far cities
+  const decay = tune.distanceDecayKm, lDecay = tune.longDecayKm, lShare = tune.longTripShare;
+  const reachOf = d => Math.exp(-d / decay) + lShare * Math.exp(-d / lDecay);
+  const attrQ = q => q.jobs + q.tour * 2.2 + q.res * 0.15;
+  const attr = k => attrQ(cellOf(k));
   if (!w.denCache || w.denCacheYear !== Sim.date(G.day).getUTCFullYear()) { w.denCache = new Map(); w.denCacheYear = Sim.date(G.day).getUTCFullYear(); }
   const den = w.denCache;
   for (const i of cells) {
     if (den.has(i)) continue;
     const xi = i % dw + 0.5, zi = Math.floor(i / dw) + 0.5;
     let s = 0;
-    for (const j of D.cells) { const d = Math.max(0.6, U.dist(xi, zi, j % dw + 0.5, Math.floor(j / dw) + 0.5)); s += attr(j) * Math.exp(-d / decay); }
+    for (const q of D.list) { const d = Math.max(0.6, U.dist(xi, zi, q.x, q.z)); s += attrQ(q) * reachOf(d); }
     den.set(i, s);
   }
   const vot0 = tune.valueOfTimePerMin;
@@ -429,21 +434,23 @@ Sim.computeDemand = function (G) {
   for (const i of cells) {
     const ci = cover.get(i);
     const xi = i % dw + 0.5, zi = Math.floor(i / dw) + 0.5;
-    const prod = D.res[i] * tune.tripsPerResident * G.econ.boom;
+    const qi = cellOf(i);
+    const prod = qi.res * tune.tripsPerResident * G.econ.boom;
     const dn = den.get(i);
     if (prod <= 0 || dn <= 0) continue;
-    const econ = D.econ[i] || 1;
+    const econ = qi.econ || 1;
     const vot = vot0 * econ;
-    const bigCity = D.city[i] >= 0 && G.world.cities[D.city[i]].pop > 1e6;
+    const bigCity = qi.city >= 0 && G.world.cities[qi.city].pop > 1e6;
     for (const j of cells) {
       if (j === i) continue;
       const cj = cover.get(j);
       const xj = j % dw + 0.5, zj = Math.floor(j / dw) + 0.5;
       const d = Math.max(0.6, U.dist(xi, zi, xj, zj));
-      const T = prod * attr(j) * Math.exp(-d / decay) / dn;
+      const qj = cellOf(j);
+      const T = prod * attrQ(qj) * reachOf(d) / dn;
       if (T < 5) continue;
       // road option
-      const sameCity = D.city[i] === D.city[j] && D.city[i] >= 0;
+      const sameCity = qi.city === qj.city && qi.city >= 0;
       const carMin = tune.carMinutesFixed + d / tune.carKmh * 60 * (sameCity && bigCity ? 1.6 : 1);
       const carGC = carMin + d * tune.carCostPerKm / vot;
       let sumE = Math.exp(-lam * carGC);
@@ -531,8 +538,8 @@ Sim.computeDemand = function (G) {
     if (co.bankrupt) continue;
     let jobs = 0;
     for (let j = Math.floor(s.z - 1); j <= Math.floor(s.z + 1); j++) for (let i = Math.floor(s.x - 1); i <= Math.floor(s.x + 1); i++) {
-      if (i < 0 || j < 0 || i >= dw || j >= D.h) continue;
-      const k = j * dw + i; if (U.dist(i + 0.5, j + 0.5, s.x, s.z) < tune.catchmentKm + 0.5) jobs += D.com[k];
+      if (i < 0 || j < 0 || i >= dw) continue;
+      const q = cellOf(j * dw + i); if (q && U.dist(i + 0.5, j + 0.5, s.x, s.z) < tune.catchmentKm + 0.5) jobs += q.com;
     }
     co.rate.retail += jobs * tune.retailPerJob * (s.board > 0 ? 1 : 0.3);
   }
@@ -596,6 +603,7 @@ Sim.load = function (json) {
     const k = p / c.pop; c.pop = p;
     for (const b of c.blocks) { b.res *= k; b.jobs *= k; }
   });
+  World.buildDemand(world);
   for (const t of d.tracks) {
     const plan = { a: G.stationById(t.a), b: G.stationById(t.b), ctrl: t.ctrl, legs: t.legs, hs: t.hs, elec: t.elec };
     if (!plan.a || !plan.b) continue;

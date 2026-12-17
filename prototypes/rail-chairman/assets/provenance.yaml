@@ -68,3 +68,8 @@
   licence: {id: OFL-1.1}
   date: 2026-12-17
   ships: true
+- path: assets/real-names.js
+  origin: code
+  tool: "hand-written list (this session): real place, country and rail-company names in Hangul, used to redraw any made-up name that matches one"
+  date: 2026-12-17
+  ships: true
