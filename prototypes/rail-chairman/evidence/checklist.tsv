@@ -1,0 +1,40 @@
+L1	pass	evidence/e09-train.png	low warm sun with long shadows from viaducts, piers and trains (render.js:41, train meshes cast shadows render.js:779); grid Western blocks with red gables in e12, dense concrete towers in e03; ballast, sleepers, masts and viaduct piers in e09; trains brake into stations on a trapezoid run (render.js:823); zones at 60% in e04
+L2	pass	evidence/e07-finance.png	paper-coloured company-report panels, hard corners, Pretendard text with IBM Plex Mono figures (index.html:12), no gradients or purple UI; report tone in toasts and news
+L3	pass	evidence/e04-zones.png	zone overlay as in Cities: Skylines (e04), per-leg track height, timetable and rivals as in A-Train (e06b, e08), bright line colours on the national map (e06b)
+L4	pass	evidence/e02-national.png	3D map, angled camera that tilts toward the horizon as it zooms in (e03), pan, zoom and rotate (render.js:1193, render.js:1118)
+F1	pass	evidence/e00-lobby.png	lobby with 시작, 설정, 튜토리얼; 시작 opens 새 게임 / 게임 불러오기 / 뒤로 (ui.js:66)
+F2	pass	evidence/e01-newgame.png	실제 국가 플레이 / 가상 국가 플레이 / 뒤로
+F3	pass	evidence/e02-national.png	random country name, regions of the culture's kind (도, 현, 주...: util.js:139), cities with own populations and economies, Eastern or Western style from the culture (e03, e12)
+F4	pass	evidence/e13-real-germany.png	real outline and city names for Korea, Japan, Germany, France, UK and USA (assets/real-countries.js)
+F5	pass	evidence/e05-borders-off.png	3D terrain and buildings; region lines toggle (e05 off, e02 on); zone overlay toggle at 60% (e04); Layers panel ui.js:649
+F6	pass	evidence/e10-track-mid.png	underground, at-grade and viaduct per leg with height; building hits refused (net.js:265); cost and days shown before building
+F7	pass	evidence/e06b-timetable.png	five train types, cars per train, train count, fare multiplier, peak and off-peak headways, first and last train, departure grid
+F8	pass	evidence/e07-finance.png	track upkeep, station running, car maintenance, electricity, crew pay, loan interest listed; levels set on the 운영 설정 tab (ui.js:602)
+F9	pass	evidence/e07-finance.png	monthly report with income and cost lines and a profit chart; loans and repayment (ui.js:819); bankruptcy after six months out of cash or over the limit (sim.js:242)
+F10	pass	evidence/e08-rivals.png	2 to 6 rivals by setup, each with its own style, building freely, including on the player's city pairs (e06b shows rival lines into the same capital)
+F11	pass	js/sim.js	line 621: three save slots and an autosave in localStorage, load from the lobby; a save of day 200 reloaded with the same stations, lines and cash and kept running (node sim run); the browser slots not shot
+F12	pass	evidence/e14-mobile.png	under 760 px: bottom toolbar, bottom-sheet panels (e15), two-row top bar; one-finger pan, two-finger pinch and turn (render.js:1118); pinch not driven headless
+S1	pass	evidence/e00-lobby.png	lobby, settings screen (ui.js:135), tutorial pages (ui.js:73)
+S2	pass	evidence/e02-national.png	a new name, regions, populations and economies from each seed
+S3	pass	evidence/e13-real-germany.png	real-country play
+S4	pass	evidence/e12-city-west.png	Western grid with gables in e12, Eastern towers in e03, never labelled
+S5	pass	evidence/e04-zones.png	residential, commercial, industrial and tourism colours
+S6	pass	evidence/e05-borders-off.png	border lines toggle
+S7	pass	evidence/e09-train.png	viaduct on piers next to at-grade track; tunnels as dashed map lines (e06b); building collision refused (net.js:265)
+S8	pass	evidence/e06b-timetable.png	timetable and train choice
+S9	pass	evidence/e07-finance.png	operating levels and fares adjustable
+S10	pass	js/sim.js	line 242: loan limit, distress counters and bankruptcy; loans taken in e06 run (debt shown in finance)
+S11	pass	evidence/e08-rivals.png	four rivals in this seed (2 to 6 by setup)
+S12	pass	js/sim.js	line 573: save and load serialise the whole company, network and world changes
+M1	pass	evidence/e01-newgame.png	lobby, 시작, 새 게임, 가상 국가 플레이
+M2	pass	evidence/play.png	the check went title to play in one step after Enter; the camera starts over the capital (run-b view)
+M3	pass	index.html:242	top bar shows company, country name (added this round, ui.js:205), date and cash
+M4	pass	evidence/e14-mobile.png	hint 01: 수도 ...에 첫 역을 세우십시오
+M5	pass	evidence/e15-mobile-station.png	station tool, tap the map to place (ui.js:305)
+M6	pass	js/render.js	line 922: track preview drawn green when buildable, red where it hits a building, with the reason; switching legs to viaduct or tunnel clears it
+M7	pass	js/ui.js	line 794: new line buys commuter EMU trains and starts running; time runs with the speed buttons
+M8	pass	evidence/e16-income-float.png	each line's monthly fare income rises over its first station (added this round)
+C1	pass	evidence/e16-income-float.png	first line in its eighth month: income 16.5억, costs 9.54억, profit 6.93억 환 (tuned this round)
+C2	pass	js/ai.js	line 17: rivals build onto the player's city pairs (e06b); aggressive rivals start a 10% fare cut after month 18 (rivalUndercutAfterMonths, added this round, seen at month 21 in a sim run)
+C3	pass	js/sim.js	line 242: six months out of cash or over the loan limit ends the company; warnings at two and five months
+C4	pass	js/sim.js	line 286: each January cities grow, faster where a station serves them, and demand cells grow with them

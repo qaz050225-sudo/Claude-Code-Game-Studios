@@ -1,0 +1,12 @@
+3D	Three.js terrain, city buildings, track and trains in 3D, with move, zoom and rotate controls	evidence/e03-city-east.png
+현실처럼	real-scale terrain with coastlines, mountains and rivers; buildings and trains at true scale	evidence/e09-train.png
+동양, 서양	Eastern cities as dense blocks with concrete apartment towers, Western cities as grid blocks with red gabled roofs; never labelled	evidence/e12-city-west.png
+60%정도의 투명도	zone overlay at 0.6 opacity (tune.zoneOverlayOpacity), toggled from the Layers panel	evidence/e04-zones.png
+구역 경계선은 끄고 킬 수 있고	region border lines on the terrain shader, Layers toggle	evidence/e05-borders-off.png
+late-afternoon light	low warm sun from the west with long shadows, sky dome	evidence/e09-train.png
+angled view from above	camera pitched 45 to 60 degrees, tilting toward the horizon as it zooms in	evidence/e02-national.png
+Cities: Skylines	terrain and city texture, zone overlay	evidence/e04-zones.png
+A-Train / Railway Empire	per-leg track height, timetables, rivals	evidence/e06-line-editor.png
+Mini Metro	bright line colours on the map at national zoom	evidence/e07-finance.png
+폰트	Pretendard body text, IBM Plex Mono for figures, bundled offline	evidence/e00-lobby.png
+모바일	under 760 px wide: bottom toolbar, panels as bottom sheets, two-row top bar	evidence/e14-mobile.png

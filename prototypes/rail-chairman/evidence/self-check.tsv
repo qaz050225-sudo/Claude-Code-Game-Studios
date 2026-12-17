@@ -1,0 +1,79 @@
+time	2026-12-17 13:28:54
+keep	lines	0	pinned	0
+briefword	3D	unlisted	no shot at e03-city-east.png
+checklist	L1	unlisted	-	Look: 늦은 오후 햇빛이 비스듬히 드는 사실적 지형(해안선, 산, 강, 평야), 실제 비율의 건물. 서양 도시는 격자형 블록·박공지붕·벽돌색, 동양 도시는 촘촘한 골목·기와 처마·회백 콘크리트 아파트. 선로는 자갈 도상 + 침목 + 레일, 고가는 교각 위 콘크리트 거더, 지하는 터널 입구와 점선 경로. 팔레트: 지면 올리브·황토, 물 짙은 청록, 플레이어 회사 색은 선명한 주홍, 경쟁사 각각 고유 색. 구역 표시는 60% 투명 색면(주거 연두, 상업 하늘, 산업 황토, 관광 자주). 시그니처: 역에 들어오는 열차가 실제로 감속하고, 고가 위를 지나는 열차 그림자가 땅에 떨어진다. 이모지 없음, 단순 원 없음, 모든 물체는 그려서 만든다.	
+checklist	L2	unlisted	-	UI: 실제 철도 회사 사내 대시보드처럼. Pretendard 계열 본문 + 숫자는 고정폭. 둥근 카드·그라데이션·보라색 없음. 말투는 신문·사내 보고서 톤.	
+checklist	L3	unlisted	-	References: Cities: Skylines (지형·도시 질감, 구역 오버레이), A-Train / Railway Empire (선로 높이·시간표·경쟁사), Mini Metro (노선 색 가독성).	
+checklist	L4	unlisted	-	View: 3D · Camera: 45~60도 비스듬한 시점, 이동·확대·회전, 확대하면 지평선이 보이도록 기울어짐 *(inferred (strong))*	
+checklist	F1	unlisted	-	로비: 시작(새 게임/불러오기/뒤로), 설정, 튜토리얼	
+checklist	F2	unlisted	-	새 게임: 실제 국가 플레이 / 가상 국가 플레이 / 뒤로	
+checklist	F3	unlisted	-	가상 국가 생성: 무작위 지형, 나라 이름, 행정구역(도·시·주·현·성 등), 수도·도시·마을의 인구·경제력, 동양/서양 스타일	
+checklist	F4	unlisted	-	실제 국가: 한국·일본·독일·미국 등 실제 윤곽과 실제 도시 이름·대략 위치·인구	
+checklist	F5	unlisted	-	3D 지도: 지형, 도시 건물, 행정 경계선 켜기/끄기, 구역 표시 60% 투명도 켜기/끄기	
+checklist	F6	unlisted	-	선로: 지하·지상·고가(높이 조절), 건물 충돌 시 건설 불가, 비용 미리보기	
+checklist	F7	unlisted	-	노선·차량·시간표: 차량 종류(통근 전동차, 급행, 고속열차, 디젤 등), 편성 수, 배차 간격, 운임	
+checklist	F8	unlisted	-	운영비: 선로 유지비, 차량 운용비, 전기비, 인건비 등 항목별 조절과 표시	
+checklist	F9	unlisted	-	재무: 수입·지출 항목별, 월말 보고서, 대출과 상환, 파산 판정	
+checklist	F10	unlisted	-	경쟁사 2~6곳(무작위): 자유롭게 선로·노선 운용, 겹치는 구간에서 승객 경쟁	
+checklist	F11	unlisted	-	저장/불러오기 (브라우저 로컬)	
+checklist	F12	unlisted	-	모바일 터치 조작	
+checklist	S1	unlisted	-	로비·설정·튜토리얼 · in the slice	
+checklist	S2	unlisted	-	가상 국가 무작위 생성 (이름, 행정구역, 인구, 경제) · in the slice	
+checklist	S3	unlisted	-	실제 국가 플레이 · in the slice	
+checklist	S4	unlisted	-	3D 지도와 동양/서양 도시 스타일 · in the slice	
+checklist	S5	unlisted	-	구역(산업·주거·관광·상업) 표시 · in the slice	
+checklist	S6	unlisted	-	행정 경계선 켜기/끄기 · in the slice	
+checklist	S7	unlisted	-	선로 지하/지상/다리, 높이 조절, 건물 충돌 · in the slice	
+checklist	S8	unlisted	-	노선 시간표와 차량 선택 · in the slice	
+checklist	S9	unlisted	-	운영비·운임 조절 · in the slice	
+checklist	S10	unlisted	-	대출과 파산 · in the slice	
+checklist	S11	unlisted	-	경쟁사 2~6곳 · in the slice	
+checklist	S12	unlisted	-	저장/불러오기 · in the slice	
+checklist	M1	unlisted	-	로비 → 시작 → 새 게임 → 가상 국가 플레이.	
+checklist	M2	unlisted	-	3초 만에 나라가 생성되고 카메라가 수도 위로 내려온다.	
+checklist	M3	unlisted	-	화면 위에 나라 이름, 회사 현금, 날짜.	
+checklist	M4	unlisted	-	튜토리얼 안내 한 줄: "수도에 첫 역을 세우십시오."	
+checklist	M5	unlisted	-	역 도구를 누르고 수도 상업 구역 근처를 탭하면 역이 놓인다.	
+checklist	M6	unlisted	-	다음 안내로 이웃 도시에 두 번째 역 → 선로 도구로 두 역을 잇는다(경로가 건물에 걸리면 빨간색, 고가·지하로 바꾸면 초록색).	
+checklist	M7	unlisted	-	노선 만들기 → 차량(통근 전동차) 1편성 배차 → 시간 진행.	
+checklist	M8	unlisted	-	열차가 출발해 승객을 싣고 첫 운임 수입이 역 위로 떠오른다.	
+checklist	C1	unlisted	-	첫 1~2년은 흑자가 쉽게 난다.	
+checklist	C2	unlisted	-	2~3년 차부터 경쟁사가 같은 도시 쌍에 노선을 깔고 운임을 낮추면서 승객이 빠져나가고, 지하·고가 건설비와 전기비가 쌓인다.	
+checklist	C3	unlisted	-	대출로 버틸 수 있지만 한도를 넘은 채 6개월이 지나거나, 현금이 바닥난 채 6개월이 지나면 파산(게임 오버).	
+checklist	C4	unlisted	-	뒤로 갈수록 도시가 커지고 수요가 바뀐다.	
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	1381	[.WebGL-0x29c40033b800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+scene	play	1	play
+scene	play	483	pause
+measure	step-time	play	1.464	749.400	516
+lane	play	stop	8.6	2145
+console	play	0	[.WebGL-0x29c40033b800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0x29c40033b800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+uncaught	play	0
+text	play	html	32,15,106,31	15.0	14.84	inside	페로비아 산타
+text	play	html	131,7,149,20	15.0	4.90	inside	날짜
+text	play	html	131,21,233,39	15.0	14.84	inside	2026년 1월 6일
+text	play	html	258,7,276,20	15.0	4.90	inside	현금
+text	play	html	258,21,343,39	15.0	14.84	inside	9,900만 솔도
+text	play	html	368,9,398,22	15.0	4.90	inside	월 수지
+text	play	html	368,23,397,37	15.0	4.55	inside	+0/월
+text	play	html	423,7,450,20	15.0	4.90	inside	점유율
+text	play	html	423,21,456,39	15.0	14.84	inside	0.0%
+text	play	html	17,83,58,97	15.0	14.84	inside	둘러보기
+text	play	html	32,144,43,158	15.0	14.84	inside	역
+text	play	html	27,205,48,219	15.0	14.84	inside	선로
+text	play	html	27,266,48,280	15.0	14.84	inside	노선
+text	play	html	27,327,48,341	15.0	14.84	inside	철거
+text	play	html	27,388,48,402	15.0	14.84	inside	재무
+text	play	html	27,449,48,463	15.0	14.84	inside	경쟁
+text	play	html	22,510,53,524	15.0	14.84	inside	레이어
+text	play	html	105,71,119,86	15.0	3.89	inside	01
+text	play	html	129,71,452,130	15.0	14.84	inside	수도 산타레아노에 첫 역을 세우십시오. [역]을 고르고 지도를 누르면 됩니다. 도심은 고가·지하라 비싸고, 
+text	play	html	88,696,110,711	15.0	8.58	inside	사회
+text	play	html	116,696,427,711	15.0	14.84	inside	마르레비아 공화국 철도 시장 개방. 7개 회사가 면허를 받았다
+text	play	html	614,76,666,91	15.0	14.84	inside	일시정지
+screen	play	drawn
+shot	play	prototypes/rail-chairman/evidence/play.png
+responds	changed	244

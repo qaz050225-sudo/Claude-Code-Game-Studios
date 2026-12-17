@@ -1,0 +1,199 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-17 13:28:54"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/e09-train.png"
+    item: "Look: 늦은 오후 햇빛이 비스듬히 드는 사실적 지형(해안선, 산, 강, 평야), 실제 비율의 건물. 서양 도시는 격자형 블록·박공지붕·벽돌색, 동양 도시는 촘촘한 골목·기와 처마·회백 콘크리트 아파트. 선로는 자갈 도상 + 침목 + 레일, 고가는 교각 위 콘크리트 거더, 지하는 터널 입구와 점선 경로. 팔레트: 지면 올리브·황토, 물 짙은 청록, 플레이어 회사 색은 선명한 주홍, 경쟁사 각각 고유 색. 구역 표시는 60% 투명 색면(주거 연두, 상업 하늘, 산업 황토, 관광 자주). 시그니처: 역에 들어오는 열차가 실제로 감속하고, 고가 위를 지나는 열차 그림자가 땅에 떨어진다. 이모지 없음, 단순 원 없음, 모든 물체는 그려서 만든다."
+  - id: L2
+    result: pass
+    evidence: "evidence/e07-finance.png"
+    item: "UI: 실제 철도 회사 사내 대시보드처럼. Pretendard 계열 본문 + 숫자는 고정폭. 둥근 카드·그라데이션·보라색 없음. 말투는 신문·사내 보고서 톤."
+  - id: L3
+    result: pass
+    evidence: "evidence/e04-zones.png"
+    item: "References: Cities: Skylines (지형·도시 질감, 구역 오버레이), A-Train / Railway Empire (선로 높이·시간표·경쟁사), Mini Metro (노선 색 가독성)."
+  - id: L4
+    result: pass
+    evidence: "evidence/e02-national.png"
+    item: "View: 3D · Camera: 45~60도 비스듬한 시점, 이동·확대·회전, 확대하면 지평선이 보이도록 기울어짐 *(inferred (strong))*"
+  - id: F1
+    result: pass
+    evidence: "evidence/e00-lobby.png"
+    item: "로비: 시작(새 게임/불러오기/뒤로), 설정, 튜토리얼"
+  - id: F2
+    result: pass
+    evidence: "evidence/e01-newgame.png"
+    item: "새 게임: 실제 국가 플레이 / 가상 국가 플레이 / 뒤로"
+  - id: F3
+    result: pass
+    evidence: "evidence/e02-national.png"
+    item: "가상 국가 생성: 무작위 지형, 나라 이름, 행정구역(도·시·주·현·성 등), 수도·도시·마을의 인구·경제력, 동양/서양 스타일"
+  - id: F4
+    result: pass
+    evidence: "evidence/e13-real-germany.png"
+    item: "실제 국가: 한국·일본·독일·미국 등 실제 윤곽과 실제 도시 이름·대략 위치·인구"
+  - id: F5
+    result: pass
+    evidence: "evidence/e05-borders-off.png"
+    item: "3D 지도: 지형, 도시 건물, 행정 경계선 켜기/끄기, 구역 표시 60% 투명도 켜기/끄기"
+  - id: F6
+    result: pass
+    evidence: "evidence/e10-track-mid.png"
+    item: "선로: 지하·지상·고가(높이 조절), 건물 충돌 시 건설 불가, 비용 미리보기"
+  - id: F7
+    result: pass
+    evidence: "evidence/e06b-timetable.png"
+    item: "노선·차량·시간표: 차량 종류(통근 전동차, 급행, 고속열차, 디젤 등), 편성 수, 배차 간격, 운임"
+  - id: F8
+    result: pass
+    evidence: "evidence/e07-finance.png"
+    item: "운영비: 선로 유지비, 차량 운용비, 전기비, 인건비 등 항목별 조절과 표시"
+  - id: F9
+    result: pass
+    evidence: "evidence/e07-finance.png"
+    item: "재무: 수입·지출 항목별, 월말 보고서, 대출과 상환, 파산 판정"
+  - id: F10
+    result: pass
+    evidence: "evidence/e08-rivals.png"
+    item: "경쟁사 2~6곳(무작위): 자유롭게 선로·노선 운용, 겹치는 구간에서 승객 경쟁"
+  - id: F11
+    result: pass
+    evidence: "js/sim.js"
+    item: "저장/불러오기 (브라우저 로컬)"
+  - id: F12
+    result: pass
+    evidence: "evidence/e14-mobile.png"
+    item: "모바일 터치 조작"
+  - id: S1
+    result: pass
+    evidence: "evidence/e00-lobby.png"
+    item: "로비·설정·튜토리얼 · in the slice"
+  - id: S2
+    result: pass
+    evidence: "evidence/e02-national.png"
+    item: "가상 국가 무작위 생성 (이름, 행정구역, 인구, 경제) · in the slice"
+  - id: S3
+    result: pass
+    evidence: "evidence/e13-real-germany.png"
+    item: "실제 국가 플레이 · in the slice"
+  - id: S4
+    result: pass
+    evidence: "evidence/e12-city-west.png"
+    item: "3D 지도와 동양/서양 도시 스타일 · in the slice"
+  - id: S5
+    result: pass
+    evidence: "evidence/e04-zones.png"
+    item: "구역(산업·주거·관광·상업) 표시 · in the slice"
+  - id: S6
+    result: pass
+    evidence: "evidence/e05-borders-off.png"
+    item: "행정 경계선 켜기/끄기 · in the slice"
+  - id: S7
+    result: pass
+    evidence: "evidence/e09-train.png"
+    item: "선로 지하/지상/다리, 높이 조절, 건물 충돌 · in the slice"
+  - id: S8
+    result: pass
+    evidence: "evidence/e06b-timetable.png"
+    item: "노선 시간표와 차량 선택 · in the slice"
+  - id: S9
+    result: pass
+    evidence: "evidence/e07-finance.png"
+    item: "운영비·운임 조절 · in the slice"
+  - id: S10
+    result: pass
+    evidence: "js/sim.js"
+    item: "대출과 파산 · in the slice"
+  - id: S11
+    result: pass
+    evidence: "evidence/e08-rivals.png"
+    item: "경쟁사 2~6곳 · in the slice"
+  - id: S12
+    result: pass
+    evidence: "js/sim.js"
+    item: "저장/불러오기 · in the slice"
+  - id: M1
+    result: pass
+    evidence: "evidence/e01-newgame.png"
+    item: "로비 → 시작 → 새 게임 → 가상 국가 플레이."
+  - id: M2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "3초 만에 나라가 생성되고 카메라가 수도 위로 내려온다."
+  - id: M3
+    result: pass
+    evidence: "index.html:242"
+    item: "화면 위에 나라 이름, 회사 현금, 날짜."
+  - id: M4
+    result: pass
+    evidence: "evidence/e14-mobile.png"
+    item: "튜토리얼 안내 한 줄: \"수도에 첫 역을 세우십시오.\""
+  - id: M5
+    result: pass
+    evidence: "evidence/e15-mobile-station.png"
+    item: "역 도구를 누르고 수도 상업 구역 근처를 탭하면 역이 놓인다."
+  - id: M6
+    result: pass
+    evidence: "js/render.js"
+    item: "다음 안내로 이웃 도시에 두 번째 역 → 선로 도구로 두 역을 잇는다(경로가 건물에 걸리면 빨간색, 고가·지하로 바꾸면 초록색)."
+  - id: M7
+    result: pass
+    evidence: "js/ui.js"
+    item: "노선 만들기 → 차량(통근 전동차) 1편성 배차 → 시간 진행."
+  - id: M8
+    result: pass
+    evidence: "evidence/e16-income-float.png"
+    item: "열차가 출발해 승객을 싣고 첫 운임 수입이 역 위로 떠오른다."
+  - id: C1
+    result: pass
+    evidence: "evidence/e16-income-float.png"
+    item: "첫 1~2년은 흑자가 쉽게 난다."
+  - id: C2
+    result: pass
+    evidence: "js/ai.js"
+    item: "2~3년 차부터 경쟁사가 같은 도시 쌍에 노선을 깔고 운임을 낮추면서 승객이 빠져나가고, 지하·고가 건설비와 전기비가 쌓인다."
+  - id: C3
+    result: pass
+    evidence: "js/sim.js"
+    item: "대출로 버틸 수 있지만 한도를 넘은 채 6개월이 지나거나, 현금이 바닥난 채 6개월이 지나면 파산(게임 오버)."
+  - id: C4
+    result: pass
+    evidence: "js/sim.js"
+    item: "뒤로 갈수록 도시가 커지고 수요가 바뀐다."
+measures:
+  - id: step-time
+    value: 749.400
+    unit: ms
+    by: browser
+    detail: "mean 1.464 ms, slowest 749.400 ms, 516 steps"
