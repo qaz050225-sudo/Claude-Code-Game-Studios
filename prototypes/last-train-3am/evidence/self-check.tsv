@@ -1,0 +1,115 @@
+time	2026-12-18 17:28:42
+keep	lines	0	pinned	0
+briefword	2D	shown	evidence/combat.png
+checklist	L1	unlisted	-	Mood: 쓸쓸하고 조용한 새벽 막차. 차분한 계산, 정신력이 떨어질 때만 화면이 찢어지듯 글리치. *(provisional)*	
+checklist	L2	unlisted	-	Camera and scale: 완전 2D, 가로 16:9 (1280×720 기준, 비율 유지 확대). Three.js 정사영(평면) 카메라로 배경 층·빛·입자·주사위를 평면 위에 그림. 화면 전환은 2D 슬라이드·페이드·노선 와이프. *(provisional)*	
+checklist	L3	unlisted	-	Shapes: 지도와 UI는 노선도처럼 둥근 모서리 직선과 원형 역 표시. 적은 각지고 일그러진 굵은 실루엣, 주인공·승객은 둥글고 단정한 실루엣. 적 4종 윤곽이 모두 다름.	
+checklist	L4	unlisted	-	Values: 적·주사위·선택지가 가장 밝고, 배경은 어두운 남색 좁은 범위.	
+checklist	L5	unlisted	-	Palette: 바탕 깊은 남색, 글자·빛 형광등 흰빛, 내 쪽·방어 노선 초록, 적 공격 의도 주황, 정신력 보라, 생명력·피해 붉은색. 등급색: 일반 회색, 희귀 파랑, 서사 보라, 전설 금색, 저주 검붉은. 그림자는 차갑게, 빛은 따뜻하게. *(provisional)*	
+checklist	L6	unlisted	-	Detail: 적 실루엣·주사위·선택지 패널에 디테일. 배경은 흐릿한 터널 선과 지나가는 조명만.	
+checklist	L7	unlisted	-	Rules: 평면 벡터, 선 두께 하나, 그림자 대신 부드러운 글로우 하나.	
+checklist	L8	unlisted	-	Signature: 창밖 터널 조명이 화면을 천천히 훑고, 역 도착 시 형광등이 두 번 깜빡임. 정신력이 낮으면 선택지 숫자가 눈앞에서 다른 값으로 바뀜.	
+checklist	L9	unlisted	-	References: Slay the Spire (한눈에 읽히는 전투 화면·의도 표시·갈림길 지도), Dicey Dungeons (주사위 배정 전투), 실제 지하철 노선도 (지도와 UI의 선 언어), Citizen Sleeper (차분한 텍스트 중심 화면) *(guessed)*. Every figure drawn, no emoji, no plain circles.	
+checklist	L10	unlisted	-	View: 2D · Camera: static (정사영 평면 카메라), 가로	
+checklist	F1	unlisted	-	주사위 풀 전투: 매 턴 전원 주사위 굴림 → 공격(대상 선택)/방어 배정, 전투마다 턴 제한 (넘기면 정신력 감소), 적 4종(정예 1 포함) 각자 다른 의도	
+checklist	F2	unlisted	-	갈림길 노선 지도 20역 + 텍스트 이벤트 (전투 없는 역 포함)	
+checklist	F3	unlisted	-	생명력/정신력 분리 + 정신력 왜곡 (전투 디버프, 선택지 수치 악화)	
+checklist	F4	unlisted	-	승객 영입·교체 (주인공 포함 4명) + 태그 시너지 5종	
+checklist	F5	unlisted	-	아이템/승객 5등급 (일반·희귀·서사·전설·저주), 저주는 제거 불가	
+checklist	F6	unlisted	-	보스 1명 + 등장 타이밍 당기기/미루기 (늦을수록 강해짐)	
+checklist	F7	unlisted	-	환승 던전 2종 + 승차권 (thin stand-in)	
+checklist	S1	unlisted	-	주사위 풀 전투 (공격/방어 배정, 대상 선택) · in the slice	
+checklist	S2	unlisted	-	전투 턴 제한 (넘기면 정신력 감소) · in the slice	
+checklist	S3	unlisted	-	생명력/정신력 + 정신력 왜곡 · in the slice	
+checklist	S4	unlisted	-	승객 파티와 교체 · in the slice	
+checklist	S5	unlisted	-	시너지 5종 (퇴마사, 야근족, 도박꾼, 계약자, 몽유병자) · in the slice	
+checklist	S6	unlisted	-	아이템/승객 5등급 + 저주 · in the slice	
+checklist	S7	unlisted	-	갈림길 노선 지도 · in the slice	
+checklist	S8	unlisted	-	보스 등장 타이밍 · in the slice	
+checklist	S9	unlisted	-	환승 던전 + 승차권 (긍정/부정 확률) · thin stand-in *(guessed)*	
+checklist	S10	unlisted	-	주인공 5명 (각자 패시브) · thin stand-in *(guessed)*	
+checklist	M1	unlisted	-	주인공 2명 중 1명 선택 → 새벽 3시 출발역 안내 문구 → 노선 지도에서 갈림길 중 다음 역 선택 → 첫 역 이벤트에서 승객 1명 탑승 → 2역째 첫 전투: 적 머리 위에 주황색 "2~5 공격" 의도가 보이고, 주사위가 화면에 던져져 굴러감 → 공격/방어에 나눠 배정 → 주인공과 승객의 태그가 맞아 첫 시너지가 켜지며 주사위 숫자가 올라가는 순간이 훅이 터지는 지점.	
+checklist	M2	unlisted	-	*(guessed)*	
+checklist	C1	unlisted	-	2역째 첫 전투는 적 1마리로 쉬움.	
+checklist	C2	unlisted	-	4~5역부터 적 2~3마리, 7~8역쯤 정예가 첫 진짜 위기.	
+checklist	C3	unlisted	-	정신력이 줄면 선택지 보상이 나쁘게 보이기 시작.	
+checklist	C4	unlisted	-	보스는 20역 근처, 당기면 약하고 미루면 강해짐.	
+checklist	C5	unlisted	-	첫 런에 보스까지 가기 어려움.	
+checklist	C6	unlisted	-	지면 처음부터 다시.	
+checklist	C7	unlisted	-	*(provisional)*	
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	2783	[.WebGL-0xc24023b4600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+scene	play	22	play
+digits	log	600 18px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 84px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 18px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	15px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 20px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	21px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 14px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 12px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 16px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 30px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 15px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	13px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	14px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 14px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 13px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 19px "Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif	tabular	0
+digits	log	bold 17px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	13px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 13px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 19px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 15px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+digits	log	bold 42.8px "Plex Mono", "Plex KR", ui-monospace, monospace	tabular	0
+measure	step-time	play	0.017	2.500	1066
+lane	play	stop	17.8	869
+console	play	0	[.WebGL-0xc24023b4600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0xc24023b4600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+uncaught	play	0
+text	play	canvas	728,96,812,114	28.5	15.03	inside	턴 1 / 5
+text	play	canvas	940,101,1079,115	19.5	7.73	inside	3턴 안 승리: 보스 1역 당김
+text	play	canvas	927,487,993,501	19.5	8.28	inside	형광등 나방
+text	play	canvas	942,527,978,542	22.5	17.31	inside	2/10
+text	play	canvas	942,261,1006,274	25.5	9.63	inside	1~2 x2
+text	play	canvas	644,681,676,693	18.0	7.99	inside	한서윤
+text	play	canvas	729,681,775,693	18.0	7.99	inside	무당집 손
+text	play	canvas	1120,620,1188,643	34.5	8.41	inside	턴 종료
+text	play	canvas	1133,658,1173,671	19.5	7.06	inside	Space
+text	play	canvas	467,548,853,565	24.0	17.31	inside	주사위를 탭하고, 공격할 적이나 주인공(방어)을 탭하세요
+text	play	canvas	98,88,146,106	25.5	15.03	inside	한서윤
+text	play	canvas	98,113,183,125	19.5	7.19	inside	퇴근하던 퇴마사
+text	play	canvas	126,141,176,152	19.5	15.03	inside	1~6 x2
+text	play	canvas	108,170,140,182	18.0	7.91	inside	퇴마사
+text	play	canvas	164,170,197,182	18.0	6.32	inside	야근족
+text	play	canvas	78,214,148,229	22.5	16.43	inside	무당집 손녀
+text	play	canvas	101,239,125,250	19.5	16.43	inside	1~3
+text	play	canvas	207,215,228,227	18.0	7.66	inside	일반
+text	play	canvas	138,241,168,252	16.5	9.00	inside	퇴마사
+text	play	canvas	104,318,145,333	22.5	3.64	inside	빈 좌석
+text	play	canvas	104,402,145,417	22.5	3.64	inside	빈 좌석
+text	play	canvas	26,470,63,483	19.5	7.86	inside	시너지
+text	play	canvas	28,495,66,508	19.5	9.66	inside	퇴마사
+text	play	canvas	217,495,224,504	18.0	9.66	inside	2
+text	play	canvas	28,513,165,524	16.5	12.75	inside	괴이 계열 적에게 주는 피해 +…
+text	play	canvas	28,535,66,549	19.5	3.46	inside	야근족
+text	play	canvas	202,534,224,546	18.0	3.46	inside	1/2
+text	play	canvas	28,563,66,577	19.5	3.46	inside	도박꾼
+text	play	canvas	202,562,224,574	18.0	3.46	inside	0/2
+text	play	canvas	28,591,66,605	19.5	3.46	inside	계약자
+text	play	canvas	202,590,224,602	18.0	3.46	inside	0/2
+text	play	canvas	28,619,78,633	19.5	3.46	inside	몽유병자
+text	play	canvas	202,618,224,630	18.0	3.46	inside	0/2
+text	play	canvas	244,12,311,28	24.0	17.09	inside	42 / 42
+text	play	canvas	244,37,312,53	24.0	17.09	inside	30 / 30
+text	play	canvas	445,17,461,39	42.0	17.09	inside	2
+text	play	canvas	468,28,480,43	22.5	8.18	inside	역
+text	play	canvas	495,23,529,43	28.5	17.09	inside	명멸
+text	play	canvas	824,17,885,32	22.5	6.13	inside	보스 19역
+text	play	canvas	824,37,959,49	19.5	8.18	inside	17역 남음 · 위험도 x1.48
+text	play	canvas	1042,25,1053,38	25.5	12.97	inside	1
+screen	play	drawn
+shot	play	prototypes/last-train-3am/evidence/play.png
+responds	changed	76

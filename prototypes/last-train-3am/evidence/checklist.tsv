@@ -1,0 +1,36 @@
+L1	pass	evidence/event-lowsan.png	quiet navy carriage; the glitch tears (shader and 2D slices, index.html:1996) only switch on below the sanity threshold
+L2	broken	evidence/combat.png	2D 16:9 at 1280x720 scaled to fit, three.js orthographic camera draws background, light and dust (index.html:274), transitions are 2D wipes; but the dice are drawn on the 2D canvas, not with three.js
+L3	pass	evidence/figures.png	line-map UI with round station markers; enemies bold and distorted, people neat; the 4 enemy kinds and the boss each have their own outline
+L4	pass	evidence/combat.png	enemies, dice and choice panels are the brightest things; background stays in a narrow dark navy range
+L5	pass	evidence/reward.png	navy base, fluorescent white text, green for own side and defend, orange intents, purple sanity, red health; rarity pills grey, blue, purple, gold, dark red
+L6	pass	evidence/combat.png	detail sits on enemy silhouettes, dice and choice panels; background is blurred tunnel lines and passing lamps only
+L7	pass	evidence/figures.png	flat vector shapes, one line weight, one soft glow instead of shadows
+L8	pass	index.html:1638	tunnel lamps and a slow light sweep run in the background shader (index.html:346), arrival double flicker via BG.flash (index.html:779), low-sanity choice numbers flicker to other values (index.html:1638)
+L9	pass	evidence/figures.png	intent badges and branching map in the Slay the Spire manner, Dicey-style dice assignment, subway-map line language, calm text panels; every figure drawn, no emoji
+L10	pass	evidence/play.png	2D, static flat camera, landscape
+F1	pass	evidence/combat-aim.png	every party member's dice rolled each turn (index.html:997), each assigned to an enemy or to defend (index.html:1031), turn limit with sanity loss past it (index.html:969), 4 enemy kinds incl. 1 elite each with its own intents
+F2	pass	evidence/map.png	3-line branching map over 26 stations (index.html:715) with text-event, rest and transfer stations that have no fight
+F3	pass	evidence/event-lowsan.png	health and sanity separate bars; low sanity warps choice numbers (index.html:829) and lowers dice by 1 or 2 (index.html:988)
+F4	pass	evidence/reward.png	passengers join from events and rewards, swap when full (index.html:892), 5 tag synergies counting the protagonist (index.html:648)
+F5	pass	evidence/reward.png	common, rare, epic, legend, curse rolled by weights (index.html:692); cursed passengers cannot be dropped (index.html:895), cursed items have no way out
+F6	pass	evidence/boss.png	the Black Conductor boards at a station every choice and fight moves (index.html:672); his strength grows with the station (index.html:661)
+F7	pass	index.html:900	transfer stations spend a ticket for a fight line or a choice line, good or bad by chance raised by earlier choices (index.html:909)
+S1	pass	evidence/combat-aim.png	dice pool assigned to attack (pick a target) or defend
+S2	pass	index.html:969	past the turn limit each turn costs sanity
+S3	pass	evidence/event-lowsan.png	health and sanity with sanity warping numbers
+S4	pass	evidence/reward.png	party of 4 with passenger swap
+S5	pass	evidence/combat.png	5 synergies shown and applied (index.html:648)
+S6	pass	evidence/reward.png	5 rarities with curses
+S7	pass	evidence/map.png	branching line map
+S8	pass	evidence/map.png	boss marker moves on the map and gauge as choices pull or push him
+S9	pass	index.html:900	thin stand-in: 2 transfer line kinds, tickets, good/bad chance
+S10	pass	index.html:1463	thin stand-in: 2 protagonists with their own passives, picked at the start
+M1	pass	evidence/combat-aim.png	pick a protagonist, departure text, map choice, station 1 boarding event adds a passenger sharing the protagonist's tag (index.html:864), station 2 first fight with an orange intent over the enemy, dice thrown and tumbling, assigned to attack or defend; the lit synergy raises the damage shown on the target (주사위 6 -> 10)
+M2	not_assessed	-	not an item: the marker that the First minute line is a guess
+C1	pass	evidence/play.png	station 2's first fight is one moth (index.html:795)
+C2	pass	index.html:794	2 enemies from station 5, up to 3 from station 10; the elite lands on station 8 (index.html:724)
+C3	pass	evidence/event-lowsan.png	choice rewards shown smaller and losses larger as sanity drops
+C4	pass	evidence/boss.png	boss starts at station 20, can be pulled to 11 or pushed to 26; danger multiplier rises with the station
+C5	not_assessed	-	how hard a first run is needs a person's play, not a scripted run
+C6	pass	index.html:1897	game over screen; restart returns to the title for a fresh run (index.html:1217)
+C7	not_assessed	-	not an item: the marker that the Challenge lines are provisional

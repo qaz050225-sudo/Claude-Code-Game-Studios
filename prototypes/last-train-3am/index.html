@@ -1,0 +1,2047 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: 주사위 풀 배정 + 승객 시너지 + 정신력 왜곡만으로 20역 한 구간이 끝까지 재미있는가? -->
+<!-- Date: 2026-12-18 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<title>새벽 3시 막차</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070f; overflow: hidden; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { font-variant-numeric: tabular-nums; }
+  canvas { display: block; position: absolute; }
+  #bg { z-index: 0; } #game { z-index: 1; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 5; background: #05070f; color: #e8eefc;
+    font: 600 18px "Plex KR", sans-serif; align-items: center; justify-content: center; flex-direction: column; gap: 22px; }
+  #rotate .phone { width: 46px; height: 80px; border: 3px solid #3ddc97; border-radius: 9px; animation: turn 2.2s ease-in-out infinite; }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="game"></canvas>
+<div id="rotate"><div class="phone"></div><div>화면을 가로로 돌려 주세요</div></div>
+<script src="vendor/three.js"></script>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="fonts.js"></script>
+<script>
+'use strict';
+// 새벽 3시 막차: a text-first dice roguelike. One run is one stretch of a ghost subway line:
+// pick a route on the line map, meet text events and fights, build a party whose tags make
+// synergies, and beat the Black Conductor wherever your choices make him board.
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
+const W = 1280, H = 720;        // logical size
+const PIXEL = false;
+const FONT = '"Plex KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
+const MONO = '"Plex Mono", "Plex KR", ui-monospace, monospace';
+const TITLE = '새벽 3시 막차';
+const CONTROLS = [
+  '탭 / 클릭: 고르기 · 길게 누르거나 올려 두면 설명',
+  '전투: 주사위를 탭한 뒤 적(공격)이나 주인공(방어)을 탭 · 끌어다 놓아도 됨',
+  '키보드: 숫자키 선택 · Q/W/E 공격 · S 방어 · Space 턴 종료 · M 소리',
+];
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const randInt = (a, b) => a + Math.floor(rng() * (b - a + 1));
+const pick = arr => arr[Math.floor(rng() * arr.length)];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// Looks only (dice faces while tumbling, flicker): a hash, so the seeded rng stays the game's.
+const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const events = []; // window.game.events: anything the game wants a run to see
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeInOut = t => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+// ---- Palette (the brief's Look: deep navy, fluorescent white, line colors) -----------------
+const C = {
+  ink: '#e8eefc', dim: '#9aa6c6', faint: '#5d6888', line: '#26304f', line2: '#3a4670',
+  panel: 'rgba(11,16,32,0.88)', panel2: 'rgba(18,25,48,0.94)', deep: '#070a14',
+  green: '#3ddc97', orange: '#ff9f43', purple: '#a98bff', red: '#ff4d5e', gold: '#ffc94d', blue: '#4ea8ff',
+  pale: '#e6ebf7', hero: '#d4f5e8', pass: '#c9d3ee',
+};
+const LANES = ['#3ddc97', '#4ea8ff', '#f2c94c']; // the three lines on the map
+const RAR = DATA.RARITY;
+
+// ---- Fonts: bundled as data so a double-clicked file still has them --------------------------
+const wrapCache = new Map();
+(function loadFonts() {
+  if (!window.FONT_DATA || !window.FontFace) return;
+  for (const f of window.FONT_DATA) {
+    const bin = atob(f.data), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    try {
+      const ff = new FontFace(f.family, buf.buffer, { weight: f.weight });
+      document.fonts.add(ff); ff.load().then(() => wrapCache.clear(), () => {});
+    } catch (e) { /* the system stack stands in */ }
+  }
+})();
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const bgCanvas = document.getElementById('bg');
+const ctx = canvas.getContext('2d');
+let VIEW = { s: 1, r: 1 };
+function fit() { // fills the window at any size and pixel ratio, 16:9 letterboxed
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const r = k * Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  const cw = Math.round(W * k), chh = Math.round(H * k);
+  const left = Math.floor((innerWidth - cw) / 2) + 'px', top = Math.floor((innerHeight - chh) / 2) + 'px';
+  for (const c of [canvas, bgCanvas]) { c.style.width = cw + 'px'; c.style.height = chh + 'px'; c.style.left = left; c.style.top = top; }
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = true;
+  VIEW = { s: k, r };
+  if (BG.renderer) BG.resize(cw, chh);
+}
+addEventListener('resize', () => fit());
+
+// ---- Drawing helpers ----------------------------------------------------------------------
+function rr(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2); ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function panel(x, y, w, h, o = {}) {
+  rr(x, y, w, h, o.r ?? 14);
+  ctx.fillStyle = o.fill || C.panel; ctx.fill();
+  if (o.glow) { ctx.save(); ctx.shadowColor = o.glow; ctx.shadowBlur = o.blur ?? 18; ctx.strokeStyle = o.glow; ctx.lineWidth = o.lw ?? 2; ctx.stroke(); ctx.restore(); }
+  else if (o.stroke !== null) { ctx.strokeStyle = o.stroke || C.line; ctx.lineWidth = o.lw ?? 1.5; ctx.stroke(); }
+}
+function txt(s, x, y, o = {}) {
+  ctx.font = `${o.w || 400} ${o.size || 18}px ${o.mono ? MONO : FONT}`;
+  ctx.fillStyle = o.color || C.ink; ctx.textAlign = o.align || 'left'; ctx.textBaseline = o.base || 'middle';
+  if (o.glow) { ctx.save(); ctx.shadowColor = o.glow; ctx.shadowBlur = o.blur ?? 14; ctx.fillText(s, x, y); ctx.restore(); }
+  else ctx.fillText(s, x, y);
+}
+function textW(s, size, w = 400, mono = false) { ctx.font = `${w} ${size}px ${mono ? MONO : FONT}`; return ctx.measureText(s).width; }
+function wrap(s, maxW, size, w = 400) {
+  const key = s + '|' + maxW + '|' + size + '|' + w;
+  if (wrapCache.has(key)) return wrapCache.get(key);
+  ctx.font = `${w} ${size}px ${FONT}`;
+  const out = [];
+  for (const para of String(s).split('\n')) {
+    if (para === '') { out.push(''); continue; }
+    let line = '';
+    for (const word of para.split(' ')) {
+      const tryL = line ? line + ' ' + word : word;
+      if (ctx.measureText(tryL).width <= maxW) { line = tryL; continue; }
+      if (line) out.push(line);
+      line = '';
+      let chunk = '';
+      for (const ch of word) { // a word longer than the line breaks by letter, as Korean may
+        if (ctx.measureText(chunk + ch).width > maxW) { out.push(chunk); chunk = ch; } else chunk += ch;
+      }
+      line = chunk;
+    }
+    out.push(line);
+  }
+  wrapCache.set(key, out); return out;
+}
+function tri(x, y, s, dir, color) { // a small drawn arrowhead (never a font symbol)
+  ctx.beginPath();
+  if (dir === 'left') { ctx.moveTo(x - s, y); ctx.lineTo(x + s * 0.7, y - s); ctx.lineTo(x + s * 0.7, y + s); }
+  else if (dir === 'right') { ctx.moveTo(x + s, y); ctx.lineTo(x - s * 0.7, y - s); ctx.lineTo(x - s * 0.7, y + s); }
+  else if (dir === 'up') { ctx.moveTo(x, y - s); ctx.lineTo(x - s, y + s * 0.7); ctx.lineTo(x + s, y + s * 0.7); }
+  else { ctx.moveTo(x, y + s); ctx.lineTo(x - s, y - s * 0.7); ctx.lineTo(x + s, y - s * 0.7); }
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+}
+function chip(x, y, label, color, o = {}) { // returns its width
+  const size = o.size || 15, padX = 10, h = o.h || 28;
+  const aw = o.arrow ? 14 : 0;
+  const w = textW(label, size, 700) + padX * 2 + aw;
+  rr(x, y - h / 2, w, h, h / 2);
+  ctx.fillStyle = o.fill || hexA(color, 0.16); ctx.fill();
+  ctx.strokeStyle = hexA(color, 0.7); ctx.lineWidth = 1.2; ctx.stroke();
+  if (o.arrow) tri(x + padX + 4, y, 5, o.arrow, color);
+  txt(label, x + padX + aw, y + 1, { size, w: 700, color: o.textColor || color });
+  return w;
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function bar(x, y, w, h, v, max, color, ghost) {
+  rr(x, y, w, h, h / 2); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
+  if (ghost != null && ghost > v) { rr(x, y, w * clamp(ghost / max, 0, 1), h, h / 2); ctx.fillStyle = hexA('#ffffff', 0.25); ctx.fill(); }
+  if (v > 0) { rr(x, y, Math.max(h, w * clamp(v / max, 0, 1)), h, h / 2); ctx.fillStyle = color; ctx.fill(); }
+}
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code); // true for one step after the key goes down
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+
+// Pointer: queued as it arrives, handled on the step against the regions the last frame drew.
+const ptr = { x: -9, y: -9, down: false, type: 'mouse', downAt: null, downHit: null, held: 0, moved: false, long: false, hoverId: null, hoverT: 0 };
+const pq = [];
+let hits = [], hitsNext = [];
+function toLogical(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+canvas.addEventListener('pointerdown', e => { startAudio(); const p = toLogical(e); pq.push({ k: 'down', x: p.x, y: p.y, type: e.pointerType }); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
+canvas.addEventListener('pointermove', e => { const p = toLogical(e); pq.push({ k: 'move', x: p.x, y: p.y, type: e.pointerType }); });
+canvas.addEventListener('pointerup', e => { const p = toLogical(e); pq.push({ k: 'up', x: p.x, y: p.y }); });
+canvas.addEventListener('pointercancel', () => pq.push({ k: 'up', x: -9, y: -9, cancel: true }));
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+// A region drawn this frame: {id, x, y, w, h, on (tap), press (down), tip, target, die}
+function region(id, x, y, w, h, o = {}) { const r = Object.assign({ id, x, y, w, h }, o); hitsNext.push(r); return r; }
+function hitAt(x, y, filter) {
+  for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h && (!filter || filter(h))) return h; }
+  return null;
+}
+const isHover = id => { const h = hitAt(ptr.x, ptr.y); return !!h && h.id === id && !trans; };
+
+// ---- Audio: started on first input, mute on M --------------------------------------------
+let audio = null, muted = false;
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); // a check may inject one
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+    // a noise buffer for rattles, hits and the tunnel's rumble
+    const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    let b = 0; for (let i = 0; i < len; i++) { const w = hash(i * 0.37) * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = i % 2 ? w : b * 3.5; }
+    audio.noise = buf;
+    try { // the tunnel: a low rumble under everything
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 110;
+      const g = ac.createGain(); g.gain.value = 0.16; src.connect(lp).connect(g).connect(out); src.start(); audio.rumble = g;
+    } catch (_) {}
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted)); // the tweak panel (an add-on), when added, moved a value: the volume follows
+function tone(freq, dur, type = 'square', vol = 0.3, at = 0, slide = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + at, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, freq, vol = 0.2, at = 0, q = 1) {
+  if (!audio || muted || !audio.noise) return;
+  const t = audio.ac.currentTime + at, s = audio.ac.createBufferSource(), f = audio.ac.createBiquadFilter(), g = audio.ac.createGain();
+  s.buffer = audio.noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(audio.out); s.start(t, hash(t) * 1.5); s.stop(t + dur + 0.02);
+}
+function sfx(name, n = 0) {
+  switch (name) {
+    case 'roll': for (let i = 0; i < 9; i++) noise(0.05, 2400 + hash(i + n) * 1800, 0.12, i * tune.roll_time / 10 * (0.6 + hash(i) * 0.6), 6); break;
+    case 'settle': noise(0.06, 1800, 0.18, 0, 4); tone(880 + n * 40, 0.08, 'triangle', 0.05); break;
+    case 'select': tone(1320, 0.05, 'triangle', 0.06); break;
+    case 'hit': noise(0.14, 380, 0.45, 0, 1.4); tone(140, 0.18, 'square', 0.12, 0, 0.5); break;
+    case 'bighit': noise(0.25, 260, 0.6, 0, 1); tone(95, 0.35, 'sawtooth', 0.15, 0, 0.4); break;
+    case 'block': tone(1480, 0.12, 'triangle', 0.1); tone(2210, 0.1, 'sine', 0.05, 0.02); break;
+    case 'hurt': tone(220, 0.25, 'sawtooth', 0.14, 0, 0.45); noise(0.18, 500, 0.3); break;
+    case 'san': tone(330, 0.5, 'sine', 0.08, 0, 0.7); tone(337, 0.5, 'sine', 0.08, 0, 0.71); break;
+    case 'chime': tone(784, 0.45, 'sine', 0.12); tone(659, 0.6, 'sine', 0.12, 0.28); break;
+    case 'whoosh': noise(0.4, 900, 0.12, 0, 0.6); break;
+    case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.09, i * 0.09)); break;
+    case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(f, 0.5, 'sine', 0.1, i * 0.18)); break;
+    case 'reward': [880, 1175, 1568].forEach((f, i) => tone(f, 0.2, 'sine', 0.07, i * 0.06)); break;
+    case 'glitch': noise(0.12, 3000, 0.12, 0, 8); tone(60, 0.1, 'square', 0.06); break;
+    case 'clack': noise(0.05, 700, 0.12, 0, 3); noise(0.05, 650, 0.1, 0.13, 3); break;
+    case 'deny': tone(180, 0.12, 'square', 0.08); break;
+  }
+}
+
+// ---- Background: three.js under an orthographic (flat) camera ----------------------------
+// A full-screen shader draws the carriage: pillars that stay, a tunnel wall that runs past,
+// lamps streaking by, a slow light sweep, dust; low sanity tears it with red glitches.
+const BG = {
+  speed: 1, speedTarget: 1, flash: 0, glitch: 0, spike: 0, time: 0,
+  init() {
+    if (!window.THREE) return;
+    try {
+      const THREE = window.THREE;
+      this.renderer = new THREE.WebGLRenderer({ canvas: bgCanvas, antialias: !CHEAP, alpha: false, powerPreference: 'low-power' });
+      this.renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 1.5));
+      this.scene = new THREE.Scene();
+      this.cam = new THREE.OrthographicCamera(0, W, H, 0, -10, 10);
+      this.uni = { uTime: { value: 0 }, uRun: { value: 0 }, uFlash: { value: 0 }, uGlitch: { value: 0 }, uSpike: { value: 0 } };
+      const mat = new THREE.ShaderMaterial({ uniforms: this.uni, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: BG_FRAG });
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); quad.position.set(W / 2, H / 2, 0); this.scene.add(quad);
+      // dust: slow motes in the carriage light
+      const n = 90, pos = new Float32Array(n * 3); this.dust = [];
+      for (let i = 0; i < n; i++) { this.dust.push({ x: hash(i) * W, y: hash(i + 99) * H, v: 6 + hash(i + 7) * 14, p: hash(i + 3) * 6.28 }); pos[i * 3 + 2] = 1; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.dustGeo = g;
+      this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd0ff, size: CHEAP ? 2 : 2.2, transparent: true, opacity: 0.35, sizeAttenuation: false, depthWrite: false })));
+      // straps: hanging handles along the rail, swaying with the train
+      this.straps = [];
+      const strapMat = new THREE.MeshBasicMaterial({ color: 0x1b2442, transparent: true, opacity: 0.9 });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x2f3b63, transparent: true, opacity: 0.9 });
+      const rail = new THREE.Mesh(new THREE.PlaneGeometry(W, 5), strapMat); rail.position.set(W / 2, H - 66, 2); this.scene.add(rail);
+      for (let i = 0; i < 9; i++) {
+        const grp = new THREE.Group();
+        const strap = new THREE.Mesh(new THREE.PlaneGeometry(6, 46), strapMat); strap.position.set(0, -23, 0); grp.add(strap);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(9, 14, 24), ringMat); ring.position.set(0, -58, 0); grp.add(ring);
+        grp.position.set(90 + i * 140, H - 66, 2); this.scene.add(grp); this.straps.push(grp);
+      }
+      this.resize(parseFloat(canvas.style.width) || W, parseFloat(canvas.style.height) || H);
+    } catch (e) { this.renderer = null; events.push({ type: 'bg-fallback', why: String(e) }); }
+  },
+  resize(w, h) { if (this.renderer) this.renderer.setSize(w, h, false); },
+  update(dt) {
+    this.time += dt;
+    this.speed = lerp(this.speed, this.speedTarget, 1 - Math.exp(-dt * 1.2));
+    this.flash = Math.max(0, this.flash - dt * 1.6);
+    this.spike = Math.max(0, this.spike - dt * 2.5);
+    this.run = (this.run || 0) + dt * this.speed;
+  },
+  draw() {
+    if (!this.renderer) return;
+    const u = this.uni; u.uTime.value = this.time; u.uRun.value = this.run || 0;
+    // fluorescent flicker on arrival: two short blinks
+    const f = this.flash; u.uFlash.value = f > 0 ? (Math.sin(f * 26) > 0.2 ? f : -f * 0.6) : 0;
+    u.uGlitch.value = this.glitch; u.uSpike.value = this.spike;
+    const pos = this.dustGeo.attributes.position.array;
+    this.dust.forEach((d, i) => { pos[i * 3] = (d.x - (this.run || 0) * 18 * (0.3 + (i % 3) * 0.2) % W + W * 4) % W; pos[i * 3 + 1] = (d.y + Math.sin(this.time * 0.4 + d.p) * 12 + this.time * d.v * 0.3) % H; });
+    this.dustGeo.attributes.position.needsUpdate = true;
+    this.straps.forEach((s, i) => { s.rotation.z = Math.sin(this.time * 1.3 + i * 0.7) * 0.06 * (0.3 + this.speed) + (this.speed - 0.4) * 0.05; });
+    this.renderer.render(this.scene, this.cam);
+  },
+};
+const BG_FRAG = `
+precision mediump float; varying vec2 vUv;
+uniform float uTime, uRun, uFlash, uGlitch, uSpike;
+float h1(float n){ return fract(sin(n*127.1)*43758.5453); }
+float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+vec3 scene(vec2 uv){
+  float asp = 16.0/9.0; vec2 p = vec2(uv.x*asp, uv.y);
+  vec3 col = mix(vec3(0.020,0.028,0.058), vec3(0.040,0.056,0.110), uv.y);
+  // the window band: tunnel wall running past
+  float band = smoothstep(0.30,0.315,uv.y) * (1.0 - smoothstep(0.765,0.78,uv.y));
+  float x = p.x + uRun*0.55;
+  float ribs = smoothstep(0.012,0.0, abs(fract(x*2.2)-0.5)-0.47);
+  vec3 wall = vec3(0.035,0.050,0.100) + ribs*vec3(0.05,0.065,0.11);
+  float cable = smoothstep(0.004,0.0,abs(uv.y-0.69)) + smoothstep(0.003,0.0,abs(uv.y-0.395+0.004*sin(x*3.0)));
+  wall += cable*vec3(0.06,0.07,0.10);
+  // lamps streaking past
+  float lx = fract((p.x + uRun*1.4)*0.42);
+  float lamp = exp(-pow((lx-0.5)*10.0,2.0)) * exp(-pow((uv.y-0.66)*22.0,2.0));
+  wall += lamp*vec3(1.0,0.80,0.52)*0.9;
+  float lampSmear = exp(-pow((lx-0.5)*3.0,2.0)) * exp(-pow((uv.y-0.66)*9.0,2.0));
+  wall += lampSmear*vec3(0.35,0.25,0.14)*0.35;
+  col = mix(col, wall, band);
+  // pillars between windows: they stay with the carriage
+  float px = fract(uv.x*3.0);
+  float pillar = smoothstep(0.035,0.025,abs(px-0.5)-0.43);
+  col = mix(col, vec3(0.018,0.024,0.048), pillar*band);
+  // window frame lines
+  float frame = band*(smoothstep(0.004,0.0,abs(uv.y-0.315)) + smoothstep(0.004,0.0,abs(uv.y-0.765)));
+  col += frame*vec3(0.10,0.13,0.22);
+  // floor sheen
+  col += (1.0-smoothstep(0.0,0.22,uv.y))*vec3(0.02,0.03,0.06)*(0.6+0.4*sin(uv.x*20.0+uRun*3.0));
+  // the slow light sweep across the carriage
+  float sw = fract(uTime*0.07);
+  float d = uv.x*1.2 + uv.y*0.35 - (sw*2.6-0.6);
+  col += exp(-d*d*28.0)*vec3(0.10,0.095,0.08);
+  // vignette
+  vec2 q = uv-0.5; col *= 1.0 - dot(q,q)*1.1;
+  return col;
+}
+void main(){
+  vec2 uv = vUv;
+  float g = clamp(uGlitch + uSpike, 0.0, 1.5);
+  float row = floor(uv.y*48.0); float tick = floor(uTime*14.0);
+  float tear = step(0.93 - g*0.12, h2(vec2(row, tick))) * g;
+  uv.x += tear*(h1(row+tick)-0.5)*0.08;
+  vec3 col = scene(uv);
+  if (g > 0.0){ vec3 r = scene(uv+vec2(0.004*g,0.0)); col.r = mix(col.r, r.r*1.4, 0.6*g); col = mix(col, col*vec3(1.25,0.75,0.8), g*0.45); }
+  col += (h2(uv*vec2(913.0,577.0)+uTime) - 0.5)*0.025;
+  col += uFlash*vec3(0.10,0.11,0.12);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+// ---- Figures: every person built from parts, every enemy drawn on its own ------------------
+// drawPerson(spec, x, groundY, height, fill, rim): a front-facing silhouette; the head, the
+// body and what the hand holds give each person their own outline.
+// Shape: a list of paths, one per moveTo/rect/ellipse, each filled on its own. One combined
+// path would cut holes where parts wind opposite ways and draw slivers between ellipses.
+function Shape() { this.parts = []; this.cur = null; }
+Shape.prototype._n = function () { this.cur = new Path2D(); this.parts.push(this.cur); return this.cur; };
+Shape.prototype.moveTo = function (x, y) { this._n().moveTo(x, y); };
+Shape.prototype.rect = function (...a) { this._n().rect(...a); this.cur = null; };
+Shape.prototype.ellipse = function (...a) { this._n().ellipse(...a); this.cur = null; }; // a fresh path: no line in from a last point
+Shape.prototype.roundRect = function (x, y, w, h, r) { const p = this._n(); if (p.roundRect) p.roundRect(x, y, w, h, r); else p.rect(x, y, w, h); this.cur = null; };
+for (const m of ['lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'closePath']) Shape.prototype[m] = function (...a) { (this.cur || this._n())[m](...a); };
+Shape.prototype.addPath = function (o) { this.parts.push(...o.parts); this.cur = null; };
+Shape.prototype.fill = function () { for (const p of this.parts) ctx.fill(p); };
+function drawPerson(spec, x, gy, h, fill, rim, o = {}) {
+  const u = h / 8, t = o.t || 0;
+  ctx.save(); ctx.translate(x, gy);
+  if (o.flip) ctx.scale(-1, 1);
+  const sway = Math.sin(t * 1.6 + (o.phase || 0)) * u * 0.04;
+  ctx.translate(sway, 0);
+  ctx.fillStyle = fill;
+  const P = new Shape();
+  const headR = u * 0.62, headY = -h + headR + u * 0.1, neckY = headY + headR * 0.95;
+  const sh = u * 1.25; // half shoulder width
+  const B = spec.body;
+  // legs
+  const legTop = -u * 3.1;
+  if (!['cassock', 'nightgown', 'hanbok', 'longcoat', 'dress'].includes(B)) {
+    P.rect(-u * 0.55, legTop, u * 0.42, -legTop); P.rect(u * 0.13, legTop, u * 0.42, -legTop);
+    P.ellipse(-u * 0.38, -u * 0.06, u * 0.32, u * 0.12, 0, 0, Math.PI * 2); P.ellipse(u * 0.38, -u * 0.06, u * 0.32, u * 0.12, 0, 0, Math.PI * 2);
+  }
+  // body
+  const top = neckY + u * 0.15;
+  const body = new Shape();
+  const trap = (tw, bw, by, round = u * 0.35) => { body.moveTo(-tw + round, top); body.lineTo(tw - round, top); body.quadraticCurveTo(tw, top, tw, top + round); body.lineTo(bw, by); body.lineTo(-bw, by); body.lineTo(-tw, top + round); body.quadraticCurveTo(-tw, top, -tw + round, top); body.closePath(); };
+  switch (B) {
+    case 'coat': trap(sh, sh * 1.12, -u * 1.7); break;
+    case 'jacket': trap(sh * 1.15, sh * 0.95, -u * 3.0); break;
+    case 'suit': trap(sh * 1.05, sh * 0.85, -u * 2.9, u * 0.15); break;
+    case 'apron': trap(sh * 0.95, sh * 0.85, -u * 3.0); body.rect(-sh * 0.75, -u * 3.8, sh * 1.5, u * 1.5); break;
+    case 'uniform': trap(sh * 0.9, sh * 0.8, -u * 3.4); body.moveTo(-sh * 0.8, -u * 3.4); body.lineTo(sh * 0.8, -u * 3.4); body.lineTo(sh * 1.05, -u * 2.3); body.lineTo(-sh * 1.05, -u * 2.3); body.closePath(); break;
+    case 'vest': trap(sh * 1.0, sh * 1.0, -u * 3.0); body.ellipse(0, -u * 3.9, sh * 1.15, u * 1.1, 0, 0, Math.PI * 2); break;
+    case 'cassock': trap(sh * 0.95, sh * 1.0, -u * 0.15, u * 0.2); break;
+    case 'nightgown': trap(sh * 0.85, sh * 1.45, -u * 0.2); break;
+    case 'blazer': trap(sh * 1.0, sh * 0.7, -u * 2.0, u * 0.2); break;
+    case 'uniformcoat': trap(sh * 1.3, sh * 1.1, -u * 2.2, u * 0.1); body.rect(-sh * 1.45, top, sh * 0.4, u * 0.35); body.rect(sh * 1.05, top, sh * 0.4, u * 0.35); break;
+    case 'hanbok': trap(sh * 0.8, sh * 0.8, -u * 4.5); body.moveTo(-sh * 0.7, -u * 4.8); body.lineTo(sh * 0.7, -u * 4.8); body.quadraticCurveTo(sh * 1.7, -u * 1.5, sh * 1.6, 0); body.lineTo(-sh * 1.6, 0); body.quadraticCurveTo(-sh * 1.7, -u * 1.5, -sh * 0.7, -u * 4.8); break;
+    case 'longcoat': trap(sh * 1.05, sh * 0.95, -u * 0.25, u * 0.2); break;
+    case 'waistcoat': trap(sh * 0.9, sh * 0.72, -u * 3.0, u * 0.2); body.moveTo(-u * 0.3, top + u * 0.05); body.lineTo(u * 0.3, top + u * 0.35); body.lineTo(u * 0.3, top + u * 0.05); body.lineTo(-u * 0.3, top + u * 0.35); body.closePath(); break;
+    case 'hoodie': trap(sh * 1.3, sh * 1.2, -u * 2.7, u * 0.6); break;
+    case 'dress': trap(sh * 0.8, sh * 0.6, -u * 4.2); body.moveTo(-sh * 0.6, -u * 4.3); body.lineTo(sh * 0.6, -u * 4.3); body.bezierCurveTo(sh * 2.2, -u * 2.0, sh * 2.4, -u * 0.4, sh * 2.6, 0); body.lineTo(-sh * 1.9, 0); body.bezierCurveTo(-sh * 1.9, -u * 1.0, -sh * 1.7, -u * 2.5, -sh * 0.6, -u * 4.3); break;
+    default: trap(sh, sh, -u * 3);
+  }
+  // arms
+  const armW = u * 0.36, armL = u * 2.6;
+  const raise = spec.prop === 'talisman';
+  body.roundRect(-sh - armW * 0.6, top + u * 0.2, armW, armL, armW / 2);
+  if (raise) { body.moveTo(sh - armW * 0.2, top + u * 0.3); body.lineTo(sh + u * 0.9, top - u * 1.6); body.lineTo(sh + u * 1.25, top - u * 1.4); body.lineTo(sh + armW * 0.6, top + u * 0.6); body.closePath(); }
+  else body.roundRect(sh - armW * 0.4, top + u * 0.2, armW, armL, armW / 2);
+  P.addPath(body);
+  // neck and head
+  P.rect(-u * 0.2, neckY - u * 0.2, u * 0.4, u * 0.45);
+  const head = new Shape();
+  const HD = spec.head;
+  if (HD === 'blank') head.ellipse(0, headY - u * 0.15, headR * 0.82, headR * 1.3, 0, 0, Math.PI * 2);
+  else head.ellipse(0, headY, headR * 0.9, headR, 0, 0, Math.PI * 2);
+  switch (HD) {
+    case 'bob': head.moveTo(-headR * 1.05, headY - headR * 0.2); head.quadraticCurveTo(-headR * 1.15, headY + headR * 1.0, -headR * 0.5, headY + headR * 0.95); head.lineTo(headR * 0.5, headY + headR * 0.95); head.quadraticCurveTo(headR * 1.15, headY + headR * 1.0, headR * 1.05, headY - headR * 0.2); head.closePath(); break;
+    case 'messy': for (let i = -2; i <= 2; i++) { head.moveTo(i * headR * 0.35 - headR * 0.18, headY - headR * 0.7); head.lineTo(i * headR * 0.45, headY - headR * 1.45 - Math.abs(i) * -0.05 * headR); head.lineTo(i * headR * 0.35 + headR * 0.18, headY - headR * 0.7); head.closePath(); } break;
+    case 'cap': head.ellipse(0, headY - headR * 0.45, headR * 0.95, headR * 0.6, 0, Math.PI, 0); head.rect(0, headY - headR * 0.5, headR * 1.7, headR * 0.22); break;
+    case 'pigtail': head.ellipse(-headR * 1.25, headY + headR * 0.3, headR * 0.35, headR * 0.7, 0.5, 0, Math.PI * 2); head.ellipse(headR * 1.25, headY + headR * 0.3, headR * 0.35, headR * 0.7, -0.5, 0, Math.PI * 2); break;
+    case 'bald': head.ellipse(-headR * 0.92, headY + headR * 0.1, headR * 0.2, headR * 0.3, 0, 0, Math.PI * 2); head.ellipse(headR * 0.92, headY + headR * 0.1, headR * 0.2, headR * 0.3, 0, 0, Math.PI * 2); break;
+    case 'neat': head.ellipse(-headR * 0.2, headY - headR * 0.6, headR * 0.85, headR * 0.45, -0.25, Math.PI, 0); break;
+    case 'longhair': head.moveTo(-headR * 0.95, headY); head.lineTo(-headR * 1.15, headY + headR * 2.6); head.lineTo(headR * 1.15, headY + headR * 2.6); head.lineTo(headR * 0.95, headY); head.closePath(); break;
+    case 'bun': head.ellipse(0, headY - headR * 1.25, headR * 0.45, headR * 0.4, 0, 0, Math.PI * 2); break;
+    case 'peaked': head.rect(-headR * 1.15, headY - headR * 1.05, headR * 2.3, headR * 0.5); head.ellipse(0, headY - headR * 0.5, headR * 1.35, headR * 0.16, 0, 0, Math.PI * 2); break;
+    case 'scarf': head.moveTo(-headR * 1.1, headY - headR * 0.2); head.quadraticCurveTo(0, headY - headR * 1.6, headR * 1.1, headY - headR * 0.2); head.lineTo(headR * 0.4, headY + headR * 1.4); head.lineTo(-headR * 0.4, headY + headR * 1.4); head.closePath(); break;
+    case 'driver': head.rect(-headR * 0.85, headY - headR * 1.75, headR * 1.7, headR * 1.05); head.rect(-headR * 1.1, headY - headR * 0.78, headR * 2.2, headR * 0.2); break;
+    case 'slick': head.moveTo(-headR * 0.5, headY - headR * 0.9); head.quadraticCurveTo(-headR * 1.9, headY - headR * 0.9, -headR * 1.6, headY + headR * 0.6); head.lineTo(-headR * 1.3, headY + headR * 0.2); head.closePath(); break;
+    case 'blank': head.moveTo(-headR * 1.25, headY + headR * 0.9); head.quadraticCurveTo(-headR * 1.45, headY - headR * 1.9, 0, headY - headR * 1.85); head.quadraticCurveTo(headR * 1.45, headY - headR * 1.9, headR * 1.25, headY + headR * 0.9); head.closePath(); break;
+    case 'veil': head.moveTo(-headR * 0.6, headY - headR * 0.9); head.quadraticCurveTo(-headR * 2.4, headY + headR * 1.5, -headR * 2.0, headY + headR * 4.8); head.lineTo(headR * 2.0, headY + headR * 4.8); head.quadraticCurveTo(headR * 2.4, headY + headR * 1.5, headR * 0.6, headY - headR * 0.9); head.closePath(); break;
+    case 'short': head.ellipse(0, headY - headR * 0.55, headR * 0.92, headR * 0.5, 0, Math.PI, 0); break;
+  }
+  P.addPath(head);
+  // what the hand holds
+  const hx = raise ? sh + u * 1.15 : sh + u * 0.05, hy = raise ? top - u * 1.6 : top + armL + u * 0.1;
+  const prop = new Shape();
+  switch (spec.prop) {
+    case 'talisman': prop.rect(hx - u * 0.18, hy - u * 1.3, u * 0.42, u * 1.2); break;
+    case 'cards': for (let i = -2; i <= 2; i++) { const a = i * 0.28; prop.moveTo(hx, hy); prop.lineTo(hx + Math.sin(a - 0.12) * u * 1.0, hy - Math.cos(a - 0.12) * u * 1.0); prop.lineTo(hx + Math.sin(a + 0.12) * u * 1.0, hy - Math.cos(a + 0.12) * u * 1.0); prop.closePath(); } break;
+    case 'briefcase': prop.rect(hx - u * 0.6, hy, u * 1.2, u * 0.85); prop.rect(hx - u * 0.2, hy - u * 0.15, u * 0.4, u * 0.2); break;
+    case 'bag': prop.moveTo(hx - u * 0.45, hy + u * 0.1); prop.lineTo(hx + u * 0.45, hy + u * 0.1); prop.lineTo(hx + u * 0.6, hy + u * 1.2); prop.lineTo(hx - u * 0.6, hy + u * 1.2); prop.closePath(); break;
+    case 'bell': prop.moveTo(hx - u * 0.35, hy + u * 0.75); prop.quadraticCurveTo(hx, hy - u * 0.2, hx + u * 0.35, hy + u * 0.75); prop.closePath(); prop.ellipse(hx, hy + u * 0.85, u * 0.1, u * 0.1, 0, 0, Math.PI * 2); break;
+    case 'newspaper': prop.rect(hx - u * 0.15, hy - u * 0.9, u * 0.36, u * 1.6); break;
+    case 'rosary': for (let i = 0; i < 7; i++) prop.ellipse(hx + Math.sin(i * 0.9) * u * 0.35, hy + i * u * 0.18, u * 0.09, u * 0.09, 0, 0, Math.PI * 2); prop.rect(hx - u * 0.05, hy + u * 1.25, u * 0.1, u * 0.4); prop.rect(hx - u * 0.17, hy + u * 1.35, u * 0.34, u * 0.09); break;
+    case 'pillow': prop.ellipse(hx - u * 0.1, hy - u * 0.9, u * 0.55, u * 0.85, 0.2, 0, Math.PI * 2); break;
+    case 'folder': prop.rect(hx - u * 1.1, hy - u * 1.6, u * 0.95, u * 1.25); break;
+    case 'flashlight': prop.rect(hx - u * 0.12, hy - u * 0.1, u * 0.3, u * 0.8); break;
+    case 'bundle': prop.ellipse(hx - u * 1.0, hy - u * 1.1, u * 0.9, u * 0.7, 0, 0, Math.PI * 2); prop.ellipse(hx - u * 1.0, hy - u * 1.85, u * 0.28, u * 0.22, 0, 0, Math.PI * 2); break;
+    case 'watch': prop.ellipse(hx, hy + u * 0.75, u * 0.32, u * 0.32, 0, 0, Math.PI * 2); prop.rect(hx - u * 0.04, hy, u * 0.08, u * 0.45); break;
+    case 'chips': for (let i = 0; i < 4; i++) prop.ellipse(hx, hy + u * 0.1 - i * u * 0.16, u * 0.32, u * 0.1, 0, 0, Math.PI * 2); break;
+    case 'bouquet': prop.ellipse(hx, hy - u * 0.35, u * 0.5, u * 0.42, 0, 0, Math.PI * 2); prop.moveTo(hx - u * 0.15, hy); prop.lineTo(hx, hy + u * 0.9); prop.lineTo(hx + u * 0.15, hy); prop.closePath(); break;
+  }
+  P.addPath(prop);
+  if (rim) { ctx.save(); ctx.shadowColor = rim; ctx.shadowBlur = o.blur ?? 14; P.fill(); ctx.restore(); }
+  P.fill();
+  if (spec.prop === 'flashlight') { ctx.fillStyle = 'rgba(255,240,200,0.12)'; ctx.beginPath(); ctx.moveTo(hx, hy + u * 0.7); ctx.lineTo(hx - u * 1.2, hy + u * 3.0); ctx.lineTo(hx + u * 1.2, hy + u * 3.0); ctx.closePath(); ctx.fill(); }
+  if (spec.head === 'blank') { ctx.fillStyle = 'rgba(10,12,24,0.35)'; ctx.beginPath(); ctx.ellipse(0, headY - u * 0.1, headR * 0.5, headR * 0.85, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+
+// The four enemy kinds and the boss: each its own outline, eyes in the threat color.
+function drawEnemy(kind, x, gy, s, t, o = {}) {
+  ctx.save(); ctx.translate(x, gy); ctx.scale(s, s);
+  const pale = o.fill || '#e9e6f3', dark = '#141a30', eye = o.eye || '#ff5a4d';
+  const glowEye = (ex, ey, r) => { ctx.save(); ctx.shadowColor = eye; ctx.shadowBlur = 14; ctx.fillStyle = eye; ctx.beginPath(); ctx.ellipse(ex, ey, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
+  ctx.fillStyle = pale;
+  if (o.rim) { ctx.shadowColor = o.rim; ctx.shadowBlur = 16; }
+  if (kind === 'moth') {
+    const flap = 0.75 + Math.sin(t * 9) * 0.25, y0 = -120 + Math.sin(t * 2.2) * 8;
+    for (const sgn of [-1, 1]) {
+      ctx.save(); ctx.translate(0, y0); ctx.scale(sgn * flap, 1);
+      ctx.beginPath(); ctx.moveTo(4, -6); ctx.bezierCurveTo(40, -70, 110, -70, 96, -10); ctx.bezierCurveTo(90, 12, 40, 14, 4, 6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(4, 6); ctx.bezierCurveTo(50, 20, 80, 50, 52, 70); ctx.bezierCurveTo(30, 78, 12, 40, 4, 16); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath(); ctx.ellipse(0, y0 + 10, 11, 38, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, y0 - 34, 10, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pale; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-4, y0 - 42); ctx.quadraticCurveTo(-18, y0 - 70, -30, y0 - 66); ctx.moveTo(4, y0 - 42); ctx.quadraticCurveTo(18, y0 - 70, 30, y0 - 66); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = dark; for (let i = 0; i < 4; i++) ctx.fillRect(-9, y0 - 4 + i * 11, 18, 3);
+    glowEye(-58 * flap, y0 - 28, 9); glowEye(58 * flap, y0 - 28, 9);
+    ctx.fillStyle = 'rgba(255,240,190,0.25)'; ctx.beginPath(); ctx.ellipse(0, -8, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'hanger') {
+    const sw = Math.sin(t * 1.4) * 0.08;
+    ctx.save(); ctx.translate(0, -250); ctx.rotate(sw);
+    ctx.lineWidth = 7; ctx.strokeStyle = pale; ctx.beginPath(); ctx.ellipse(0, 0, 16, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-6, 14); ctx.lineTo(6, 14); ctx.lineTo(10, 96); ctx.lineTo(-2, 96); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-12, 104, 18, 22, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-36, 112); ctx.quadraticCurveTo(-4, 100, 14, 118); ctx.lineTo(22, 210); ctx.quadraticCurveTo(-6, 226, -38, 206); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-34, 124); ctx.lineTo(-52, 250); ctx.lineTo(-42, 252); ctx.lineTo(-24, 140); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-14, 206); ctx.lineTo(-20, 262); ctx.lineTo(-8, 262); ctx.lineTo(0, 208); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(4, 206); ctx.lineTo(10, 258); ctx.lineTo(22, 256); ctx.lineTo(18, 204); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; glowEye(-18, 102, 4); glowEye(-6, 108, 3);
+    ctx.fillStyle = dark; ctx.fillRect(-20, 116, 14, 2);
+    ctx.restore();
+  } else if (kind === 'billboard') {
+    const lean = -0.08 + Math.sin(t * 0.9) * 0.02;
+    ctx.save(); ctx.rotate(lean);
+    ctx.fillRect(-46, -70, 9, 70); ctx.fillRect(36, -70, 9, 70); ctx.fillRect(-58, -4, 32, 6); ctx.fillRect(26, -4, 32, 6);
+    rr(-82, -210, 164, 140, 8); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = dark; rr(-70, -198, 140, 116, 4); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,190,255,0.25)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 9; i++) { const yy = -194 + ((i * 13 + t * 40) % 112); ctx.beginPath(); ctx.moveTo(-68, yy); ctx.lineTo(68, yy); ctx.stroke(); }
+    ctx.fillStyle = pale; ctx.beginPath(); ctx.moveTo(-50, -140); ctx.quadraticCurveTo(0, -182, 50, -140); ctx.quadraticCurveTo(0, -98, -50, -140); ctx.fill();
+    const look = Math.sin(t * 0.7) * 12; glowEye(look, -140, 15);
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(look, -140, 5, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pale; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-30, -70); ctx.bezierCurveTo(-30, -40, -70, -50, -72, -12); ctx.moveTo(20, -70); ctx.bezierCurveTo(26, -46, 62, -52, 70, -20); ctx.stroke();
+    ctx.fillStyle = pale; ctx.fillRect(-90, -216, 12, 12); ctx.fillRect(78, -216, 12, 12);
+    ctx.restore();
+  } else if (kind === 'gate') {
+    const br = Math.sin(t * 1.8) * 3;
+    ctx.beginPath(); ctx.moveTo(-96, -180 + br); ctx.lineTo(96, -180 + br); ctx.lineTo(80, -40); ctx.lineTo(-80, -40); ctx.closePath(); ctx.fill();
+    ctx.fillRect(-66, -42, 48, 42); ctx.fillRect(18, -42, 48, 42);
+    ctx.beginPath(); ctx.ellipse(-112, -90 + br, 30, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(112, -90 + br, 30, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-128, -170 + br, 32, 80); ctx.fillRect(96, -170 + br, 32, 80);
+    rr(-40, -238 + br, 80, 60, 10); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-40, -232 + br); ctx.lineTo(-62, -262 + br); ctx.lineTo(-24, -238 + br); ctx.moveTo(40, -232 + br); ctx.lineTo(62, -262 + br); ctx.lineTo(24, -238 + br); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(0, -112 + br, 34, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pale; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    const rot = t * 0.6;
+    for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; ctx.beginPath(); ctx.moveTo(0, -112 + br); ctx.lineTo(Math.cos(a) * 52, -112 + br + Math.sin(a) * 52); ctx.stroke(); }
+    ctx.fillStyle = dark; ctx.fillRect(-30, -214 + br, 60, 12);
+    ctx.save(); ctx.shadowColor = eye; ctx.shadowBlur = 16; ctx.fillStyle = eye; ctx.fillRect(-26, -212 + br, 52 * (0.6 + 0.4 * Math.abs(Math.sin(t * 2))), 8); ctx.restore();
+  } else if (kind === 'conductor') {
+    const fl = Math.sin(t * 1.1) * 4;
+    ctx.fillStyle = o.fill || '#121522';
+    ctx.save(); ctx.shadowColor = '#ff9f43'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.moveTo(-44, -268); ctx.quadraticCurveTo(-92, -250, -86, -190); ctx.lineTo(-104, 0); ctx.lineTo(104, 0); ctx.lineTo(86, -190); ctx.quadraticCurveTo(92, -250, 44, -268); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -298, 34, 40, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-58, -326); ctx.lineTo(58, -326); ctx.lineTo(42, -360); ctx.lineTo(-48, -364); ctx.closePath(); ctx.fill();
+    ctx.fillRect(-66, -330, 132, 10);
+    ctx.beginPath(); ctx.moveTo(84, -230); ctx.lineTo(150, -150 + fl); ctx.lineTo(140, -138 + fl); ctx.lineTo(72, -200); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-84, -230); ctx.lineTo(-112, -100); ctx.lineTo(-98, -96); ctx.lineTo(-72, -210); ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-108 + i * 5, -100); ctx.lineTo(-114 + i * 7, -62); ctx.lineTo(-108 + i * 7, -62); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+    ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(150, -146 + fl); ctx.lineTo(150, -118 + fl); ctx.stroke();
+    ctx.save(); ctx.shadowColor = '#ffc94d'; ctx.shadowBlur = 30; ctx.fillStyle = '#ffd37a';
+    rr(136, -118 + fl, 28, 40, 6); ctx.fill(); ctx.restore();
+    const lg = ctx.createRadialGradient(150, -98 + fl, 4, 150, -98 + fl, 130); lg.addColorStop(0, 'rgba(255,200,120,0.22)'); lg.addColorStop(1, 'rgba(255,200,120,0)');
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(150, -98 + fl, 130, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffc94d'; ctx.fillRect(-10, -334, 20, 6);
+    glowEye(-13, -300, 6); glowEye(13, -300, 6);
+    ctx.fillStyle = '#ff9f43'; for (let i = 0; i < 5; i++) ctx.fillRect(-3, -240 + i * 34, 6, 6);
+  }
+  ctx.restore();
+}
+const ENEMY_BOX = { moth: { w: 210, h: 210 }, hanger: { w: 120, h: 270 }, billboard: { w: 190, h: 230 }, gate: { w: 270, h: 270 }, conductor: { w: 260, h: 370 } };
+
+// Item icons: each drawn from lines, never a symbol from a font.
+function drawItemIcon(id, x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 32, s / 32);
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const L = (...p) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.stroke(); };
+  const Ci = (cx, cy, r, fill) => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); fill ? ctx.fill() : ctx.stroke(); };
+  switch (id) {
+    case 'flashlight': ctx.save(); ctx.rotate(-0.6); rr(-4, -2, 8, 16, 2); ctx.stroke(); L(-6, -2, -9, -12, 9, -12, 6, -2); ctx.restore(); break;
+    case 'coffee': rr(-7, -11, 14, 22, 3); ctx.stroke(); L(-7, -5, 7, -5); L(-7, 6, 7, 6); Ci(2, -13, 2); break;
+    case 'umbrella': ctx.beginPath(); ctx.arc(0, -2, 12, Math.PI, 0); ctx.closePath(); ctx.stroke(); L(0, -2, 0, 11); ctx.beginPath(); ctx.arc(-3, 11, 3, 0, Math.PI); ctx.stroke(); break;
+    case 'tag': L(-10, -4, 0, -12, 11, -12, 11, 0, 1, 10, -10, -4); Ci(6, -7, 2); L(-10, -4, -13, 6); break;
+    case 'crosskey': L(0, -13, 0, 5); L(-7, -6, 7, -6); Ci(0, 9, 4); break;
+    case 'timetable': rr(-10, -12, 20, 24, 2); ctx.stroke(); for (let i = 0; i < 4; i++) L(-6, -6 + i * 5, 6, -6 + i * 5); break;
+    case 'lottery': L(-12, -7, 12, -7, 12, 7, -12, 7, -12, -7); for (let i = -9; i < 10; i += 6) L(i, -7, i + 3, -3); L(-4, 1, 4, 1); break;
+    case 'pocketwatch': Ci(0, 3, 10); L(0, 3, 0, -3); L(0, 3, 5, 5); L(0, -7, 0, -11); Ci(0, -13, 2.5); break;
+    case 'sealedticket': rr(-12, -8, 24, 16, 2); ctx.stroke(); Ci(5, 3, 5, true); L(-8, -3, -1, -3); break;
+    case 'nametag': rr(-11, -6, 22, 16, 3); ctx.stroke(); L(-4, -6, -4, -11, 4, -11, 4, -6); Ci(-3, 3, 2.5, true); Ci(3, 5, 1.5, true); break;
+    case 'firstlight': ctx.beginPath(); ctx.arc(0, 6, 8, Math.PI, 0); ctx.stroke(); L(-14, 6, 14, 6); for (let i = 0; i < 5; i++) { const a = Math.PI + (i + 0.5) * Math.PI / 5; L(Math.cos(a) * 11, 6 + Math.sin(a) * 11, Math.cos(a) * 15, 6 + Math.sin(a) * 15); } break;
+    case 'crane': L(-13, 2, -2, -2, 4, -12, 6, -2, 13, -6, 6, 4, -4, 6, -13, 2); L(-2, -2, 6, 4); break;
+    case 'mask': ctx.beginPath(); ctx.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(-4, -3, 3, Math.PI, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(4, -3, 3, Math.PI, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 3, 6, 0.2, Math.PI - 0.2); ctx.stroke(); break;
+    case 'contract': L(-9, -12, 9, -12, 9, 12, -9, 12, -9, -12); L(-5, -6, 5, -6); L(-5, -1, 5, -1); Ci(3, 6, 3.5, true); break;
+    case 'doll': Ci(0, -7, 6); L(-5, -1, -9, 12, 9, 12, 5, -1); L(-2, -8, -2, -6); L(2, -8, 2, -6); break;
+    case 'ticket': rr(-13, -8, 26, 16, 3); ctx.stroke(); L(4, -8, 4, 8); L(-8, -2, 0, -2); L(-8, 3, -2, 3); break;
+    case 'heart': ctx.beginPath(); ctx.moveTo(0, 10); ctx.bezierCurveTo(-16, 0, -10, -14, 0, -6); ctx.bezierCurveTo(10, -14, 16, 0, 0, 10); ctx.fill(); break;
+    case 'moon': ctx.beginPath(); ctx.arc(0, 0, 11, 0.6, Math.PI * 2 - 0.6); ctx.quadraticCurveTo(-2, 0, Math.cos(0.6) * 11, Math.sin(0.6) * 11); ctx.fill(); break;
+    case 'shield': ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(11, -8); ctx.lineTo(9, 5); ctx.quadraticCurveTo(5, 11, 0, 14); ctx.quadraticCurveTo(-5, 11, -9, 5); ctx.lineTo(-11, -8); ctx.closePath(); ctx.fill(); break;
+    case 'sword': L(-10, 10, 9, -9); L(4, -11, 11, -4); L(-11, 4, -4, 11); L(-12, 12, -8, 8); break;
+    case 'eye': ctx.beginPath(); ctx.moveTo(-13, 0); ctx.quadraticCurveTo(0, -12, 13, 0); ctx.quadraticCurveTo(0, 12, -13, 0); ctx.stroke(); Ci(0, 0, 4, true); break;
+    case 'up': L(-9, 2, 0, -7, 9, 2); L(-9, 10, 0, 1, 9, 10); break;
+    case 'speaker': L(-11, -4, -5, -4, 2, -10, 2, 10, -5, 4, -11, 4, -11, -4); if (color !== '#5d6888') { ctx.beginPath(); ctx.arc(4, 0, 6, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(4, 0, 11, -0.9, 0.9); ctx.stroke(); } else { L(7, -5, 13, 5); L(13, -5, 7, 5); } break;
+  }
+  ctx.restore();
+}
+// Map node glyphs, drawn inside the station marker.
+function drawNodeGlyph(type, x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 20, s / 20);
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (type === 'fight') { for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-6 + i * 5, -8); ctx.lineTo(2 + i * 5, 8); ctx.stroke(); } }
+  else if (type === 'elite') { ctx.beginPath(); ctx.moveTo(-9, -2); ctx.lineTo(-12, -11); ctx.lineTo(-4, -6); ctx.lineTo(4, -6); ctx.lineTo(12, -11); ctx.lineTo(9, -2); ctx.quadraticCurveTo(9, 10, 0, 10); ctx.quadraticCurveTo(-9, 10, -9, -2); ctx.fill(); ctx.fillStyle = '#141a30'; ctx.fillRect(-6, -1, 4, 3); ctx.fillRect(2, -1, 4, 3); }
+  else if (type === 'event') { rr(-9, -8, 18, 13, 3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-3, 5); ctx.lineTo(-6, 10); ctx.lineTo(2, 5); ctx.stroke(); for (const dx of [-4, 0, 4]) { ctx.beginPath(); ctx.arc(dx, -1.5, 1.4, 0, 7); ctx.fill(); } }
+  else if (type === 'rest') { rr(-7, -3, 12, 11, 2); ctx.stroke(); ctx.beginPath(); ctx.arc(6, 2, 3, -1.4, 1.4); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-3, -6); ctx.quadraticCurveTo(-5, -9, -3, -12); ctx.moveTo(2, -6); ctx.quadraticCurveTo(0, -9, 2, -12); ctx.stroke(); }
+  else if (type === 'transfer') { ctx.beginPath(); ctx.arc(-4, 0, 6, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(4, 0, 6, 0, 7); ctx.stroke(); }
+  else if (type === 'boss') { ctx.beginPath(); ctx.moveTo(-12, 2); ctx.lineTo(12, 2); ctx.lineTo(8, -8); ctx.lineTo(-9, -9); ctx.closePath(); ctx.fill(); ctx.fillRect(-13, 2, 26, 4); ctx.fillRect(-4, 8, 3, 3); ctx.fillRect(2, 8, 3, 3); }
+  else if (type === 'start') { ctx.beginPath(); ctx.arc(0, 0, 4, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+// ---- Game rules: the run --------------------------------------------------------------------
+let scene, state, cb = null, trans = null;
+const shakeT = { v: 0 };
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  // state.gained: what this run gained or learned, the high the ending shows.
+  state = {
+    t: 0, score: 0, gained: '', mode: 'pick', won: false,
+    hero: null, party: [], items: [], curseOrder: [], tickets: tune.start_tickets,
+    col: 0, lane: 1, map: null, visited: [{ c: 0, l: 1 }],
+    bossStation: tune.boss_station, bossShiftFx: null, luck: 0, kills: 0,
+    flags: {}, queue: [], dungeon: null, ev: null, rw: null, offer: null, swap: null,
+    log: [], floaters: [], stats: { fights: 0, events: 0, transfers: 0, turns: 0 }, offered: new Set(),
+  };
+  cb = null;
+}
+const hero = () => state.hero;
+const has = id => state.items.some(i => i.id === id);
+const members = () => (state.hero ? [state.hero, ...state.party] : []);
+function syn(tag) { let n = 0; for (const m of members()) if (m.tags.includes(tag)) n++; return n; }
+function curseOn(id) { // a curse's downside is on unless Contractors (3) switched the first one off
+  if (syn('계약자') >= 3 && state.curseOrder[0] === id) return false;
+  return true;
+}
+function cursedItems() { return state.items.filter(i => i.rarity === 'curse').length; }
+function sanRatio() { const h = hero(); return h ? h.san / h.maxSan : 1; }
+function sanState() { const r = sanRatio(); return r <= 0 ? 'broken' : r < tune.sanity_panic ? 'panic' : r < tune.sanity_uneasy ? 'uneasy' : 'calm'; }
+function distort() { // how far low sanity warps a choice's numbers: 0 when calm
+  const r = sanRatio(), u = tune.sanity_uneasy;
+  return r >= u ? 0 : clamp((u - r) / u, 0, 1) * tune.distort_max;
+}
+function turnLimit() { return tune.turn_limit + (syn('야근족') >= 2 ? 1 : 0) + (has('timetable') ? 1 : 0); }
+function bossMult(station) { return 1 + Math.max(0, station - tune.boss_min_station) * tune.boss_scale; }
+function stationName(c, l) { return DATA.STATIONS[(c * 7 + l * 11) % DATA.STATIONS.length]; }
+function log(s) { state.log.unshift(s); state.log.length = Math.min(state.log.length, 6); }
+function addFloat(x, y, s, color, o = {}) { (cb && o.combat !== false ? cb.fl : state.floaters).push({ x, y, s, color, t: 0, life: o.life || 1.2, size: o.size || 26, vy: o.vy ?? -40, delay: o.delay || 0 }); }
+
+function makeHero(def) {
+  const h = { kind: 'hero', id: def.id, name: def.name, title: def.title, tags: def.tags.slice(), passive: def.passive, fig: def.fig,
+    hp: def.hp, maxHp: def.hp, san: def.san, maxSan: def.san, die: def.die.slice(), rarity: 'hero' };
+  if (def.passive.id === 'allin') h.die = [1, 8];
+  return h;
+}
+function shiftBoss(n, why) {
+  if (!n) return;
+  const before = state.bossStation;
+  state.bossStation = clamp(state.bossStation + n, Math.max(tune.boss_min_station, state.col + 1), tune.boss_max_station);
+  const d = state.bossStation - before;
+  if (d) { state.bossShiftFx = { d, t: 0 }; log(`${why ? why + ': ' : ''}보스가 ${Math.abs(d)}역 ${d < 0 ? '당겨졌다' : '미뤄졌다'}`); }
+}
+function gainSan(n) { const h = hero(); const b = h.san; h.san = clamp(h.san + n, 0, h.maxSan); return h.san - b; }
+function loseSan(n) { const h = hero(); const b = h.san; h.san = clamp(h.san - n, 0, h.maxSan); if (b > h.san) sfx('san'); if (sanState() !== 'calm') BG.spike = Math.min(1, BG.spike + 0.5); return b - h.san; }
+function heal(n) { const h = hero(); const b = h.hp; h.hp = clamp(h.hp + n, 0, h.maxHp); return h.hp - b; }
+function addItem(def) {
+  const it = Object.assign({}, def); state.items.push(it);
+  if (it.rarity === 'curse') state.curseOrder.push(it.id);
+  return it;
+}
+function addPassenger(def) {
+  const p = { kind: 'passenger', id: def.id, name: def.name, title: def.title, rarity: def.rarity, tags: def.tags.slice(), die: def.die.slice(), curse: def.curse, text: def.text, fig: def.fig };
+  state.party.push(p); if (p.rarity === 'curse') state.curseOrder.push(p.curse.id);
+  return p;
+}
+function rollRarity(floor) {
+  const w = { common: tune.w_common, rare: tune.w_rare, epic: tune.w_epic, legend: tune.w_legend, curse: tune.w_curse };
+  if (floor === 'rare') w.common = 0;
+  if (floor === 'epic') { w.common = 0; w.rare = 0; }
+  const total = Object.values(w).reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (const k of DATA.RARITY_ORDER) { r -= w[k]; if (r < 0) return k; }
+  return 'common';
+}
+function rollItem(rarity) {
+  let pool = DATA.ITEMS.filter(i => i.rarity === rarity && !has(i.id));
+  if (!pool.length) pool = DATA.ITEMS.filter(i => !has(i.id));
+  return pool.length ? pick(pool) : null;
+}
+function rollPassenger(rarity) {
+  const taken = new Set(state.party.map(p => p.id));
+  let pool = DATA.PASSENGERS.filter(p => p.rarity === rarity && !taken.has(p.id) && !state.offered.has(p.id));
+  if (!pool.length) pool = DATA.PASSENGERS.filter(p => !taken.has(p.id) && !state.offered.has(p.id));
+  if (!pool.length) pool = DATA.PASSENGERS.filter(p => !taken.has(p.id));
+  return pool.length ? pick(pool) : null;
+}
+
+// ---- The map: three lines, 26 stations, links where lines meet ---------------------------------
+function genMap() {
+  const N = tune.boss_max_station, cols = [];
+  cols[0] = [{ c: 0, l: 1, type: 'start', next: [0, 1, 2] }];
+  for (let c = 1; c <= N; c++) {
+    cols[c] = [];
+    for (let l = 0; l < 3; l++) {
+      let type;
+      if (c === 1) type = 'event';
+      else if (c === 2) type = 'fight';
+      else if (c === tune.elite_station) type = l === 1 ? 'elite' : (l === 0 ? 'fight' : 'event');
+      else if (c === tune.elite_station - 1) type = l === 2 ? 'rest' : (l === 1 ? 'event' : 'fight');
+      else if (c === 5 && l === 2) type = 'transfer';
+      else {
+        const r = rng() * 100;
+        const eliteOk = c > tune.elite_station + 1;
+        type = r < 38 ? 'fight' : r < 70 ? 'event' : r < 80 ? 'rest' : r < 90 ? 'transfer' : (eliteOk ? 'elite' : 'fight');
+        const prev = cols[c - 1][l];
+        if (prev && prev.type === 'rest' && type === 'rest') type = 'event';
+        if (prev && prev.type === 'transfer' && type === 'transfer') type = 'fight';
+      }
+      if ((c === 12 || c === 17) && l === (c === 12 ? 0 : 1)) type = 'transfer';
+      if ((c === 11 || c === 16) && l === 2) type = 'rest';
+      cols[c].push({ c, l, type, next: [] });
+    }
+  }
+  for (let c = 1; c < N; c++) {
+    let lastDiag = null;
+    for (let l = 0; l < 3; l++) {
+      const n = cols[c][l]; n.next.push(l);
+      if (l < 2 && rng() < 0.38) { n.next.push(l + 1); lastDiag = l; }
+      else if (l > 0 && lastDiag !== l - 1 && rng() < 0.38) n.next.push(l - 1);
+    }
+  }
+  return cols;
+}
+const nodeAt = (c, l) => state.map[c] && (c === 0 ? state.map[0][0] : state.map[c][l]);
+function reachable() { const n = nodeAt(state.col, state.lane); return n ? n.next.map(l => nodeAt(state.col + 1, l)).filter(Boolean) : []; }
+const TYPE_INFO = {
+  fight: { name: '전투', desc: '괴이가 기다린다', color: C.orange },
+  elite: { name: '정예', desc: '위험. 보상이 좋다', color: C.red },
+  event: { name: '이벤트', desc: '무언가 일어난다', color: C.blue },
+  rest: { name: '휴게역', desc: '심야 편의점', color: C.green },
+  transfer: { name: '환승역', desc: '승차권으로 다른 노선', color: C.gold },
+  boss: { name: '보스', desc: '검은 차장', color: C.red },
+  start: { name: '출발', desc: '', color: C.ink },
+};
+
+// ---- Flow: what happens next ---------------------------------------------------------------
+function go(fn) { // every screen change slides through a line-colored wipe, in 2D
+  if (trans) return;
+  trans = { t: 0, dur: tune.transition_time, fired: false, fn, color: LANES[(state && state.lane) ?? 1] };
+  sfx('whoosh');
+}
+function toMap() { state.mode = 'map'; state.ev = null; state.rw = null; state.offer = null; state.swap = null; cb = null; BG.speedTarget = 1; }
+function proceed() { // drain the queue (a fight or an offer a choice set up), then the transfer line, then the map
+  if (state.queue.length) { const f = state.queue.shift(); go(f); return; }
+  if (state.dungeon) { go(dungeonNext); return; }
+  go(toMap);
+}
+function travel(node) {
+  if (!node || trans) return;
+  sfx('select');
+  go(() => {
+    state.col = node.c; state.lane = node.l; state.visited.push({ c: node.c, l: node.l });
+    BG.flash = 1; BG.speedTarget = 0.15; sfx('chime');
+    state.score = state.kills * 10 + state.col * 5;
+    if (state.col >= state.bossStation) { startBossIntro(); return; }
+    enterNode(node);
+  });
+}
+function enterNode(node) {
+  const c = node.c;
+  if (node.type === 'fight') startCombat(groupFor(c));
+  else if (node.type === 'elite') startCombat(c < 12 ? ['gate'] : ['gate', 'moth'], { elite: true });
+  else if (node.type === 'rest') openEvent(restEvent(), stationName(c, node.l));
+  else if (node.type === 'transfer') openEvent(transferEvent(), stationName(c, node.l));
+  else if (c === 1) openEvent(DATA.EVENTS.boarding, stationName(c, node.l));
+  else openEvent(pickEvent(), stationName(c, node.l));
+}
+function groupFor(c) {
+  if (c <= 2) return ['moth'];
+  if (c <= 4) return pick([['hanger'], ['moth', 'moth'], ['billboard']]);
+  if (c <= 9) return pick([['moth', 'hanger'], ['billboard', 'moth'], ['hanger', 'hanger'], ['billboard', 'hanger']]);
+  return pick([['moth', 'billboard', 'hanger'], ['hanger', 'hanger', 'moth'], ['billboard', 'billboard', 'moth'], ['hanger', 'billboard'], ['moth', 'moth', 'hanger']]);
+}
+function pickEvent() {
+  const keys = Object.keys(DATA.EVENTS).filter(k => k !== 'depart' && k !== 'boarding' && !state.flags['ev_' + k]);
+  const k = keys.length ? pick(keys) : pick(Object.keys(DATA.EVENTS).filter(k => k !== 'depart' && k !== 'boarding'));
+  state.flags['ev_' + k] = true;
+  return DATA.EVENTS[k];
+}
+function restEvent() {
+  const half = has('contract') && curseOn('contract') ? 0.5 : 1;
+  return { title: '심야 편의점', text: '승강장 계단 아래, 형광등이 하나만 켜진 편의점. 점원은 졸고 있고, 계산대 위에 "외상 가능" 이라고 적혀 있다.' + (half < 1 ? '\n\n검은 계약서가 주머니 속에서 무겁다. 무엇을 먹어도 반만 넘어간다.' : ''),
+    choices: [
+      { label: '컵라면을 먹는다', fx: [{ hp: Math.round(tune.rest_heal * 100 * half), pct: true }], boss: 1 },
+      { label: '따뜻한 캔커피를 마신다', fx: [{ san: Math.round(hero().maxSan * 0.35 * half) }], boss: 1 },
+      { label: '아무것도 사지 않고 서두른다', fx: [{ san: -2 }, { ticket: 1 }], boss: -1 } ] };
+}
+function transferEvent() {
+  const p = Math.round(clamp(tune.transfer_good + state.luck, 0, 1) * 100);
+  return { title: '환승역', transfer: true,
+    text: `환승 통로 끝에서 다른 노선의 불빛이 새어 나온다. 따뜻한 빛인지 붉은 빛인지는 타 봐야 안다.\n\n긍정 노선일 확률: ${p}%`,
+    choices: [
+      { label: '환승한다', fx: [{ transfer: true }], boss: -1, cost: 1 },
+      { label: '그대로 간다', fx: [], boss: 1 } ] };
+}
+
+// ---- Events: text, choices, numbers that low sanity warps ------------------------------------
+function openEvent(def, signName, o = {}) {
+  state.mode = 'event'; BG.speedTarget = 0.15;
+  state.stats.events++;
+  state.ev = { def, sign: signName || stationName(state.col, state.lane), typed: 0, phase: 'read', result: [], picked: -1, t: 0, dungeon: o.dungeon || null };
+}
+function warp(v) { // a gain shrinks and a loss grows as sanity falls
+  const d = distort(); if (!d) return v;
+  return v > 0 ? Math.max(1, Math.round(v * (1 - d))) : Math.round(v * (1 + d));
+}
+function fxLabel(fx, raw) { // the chip text for one effect, warped unless raw
+  const w = raw ? (v => v) : warp;
+  if (fx.hp != null) return { s: `생명력 ${w(fx.hp) > 0 ? '+' : ''}${w(fx.hp)}${fx.pct ? '%' : ''}`, c: C.red, n: fx.hp };
+  if (fx.san != null) return { s: `정신력 ${w(fx.san) > 0 ? '+' : ''}${w(fx.san)}`, c: C.purple, n: fx.san };
+  if (fx.maxHp != null) return { s: `최대 생명력 ${w(fx.maxHp) > 0 ? '+' : ''}${w(fx.maxHp)}`, c: C.red, n: fx.maxHp };
+  if (fx.ticket != null) return { s: `승차권 +${fx.ticket}`, c: C.gold };
+  if (fx.item) return { s: fx.item === 'curse' ? '저주 아이템' : fx.item === 'rare' ? '희귀 이상 아이템' : '아이템', c: fx.item === 'curse' ? RAR.curse.color : C.gold };
+  if (fx.passenger) return { s: '승객 합류', c: C.green };
+  if (fx.luck != null) return { s: `긍정 노선 확률 +${Math.round(w(Math.round(fx.luck * 100)))}%`, c: C.gold, n: fx.luck };
+  if (fx.fight) return { s: fx.fight === 'elite' ? '정예 전투' : '전투 발생', c: C.orange };
+  if (fx.transfer) return { s: '환승 노선 진입', c: C.gold };
+  if (fx.chance) return { s: `${Math.round(fx.chance.p * 100)}% 확률`, c: C.dim, sub: [fx.chance.a, fx.chance.b] };
+  if (fx.ifTag) return { s: `${fx.ifTag.tag} 있으면`, c: (DATA.SYNERGIES.find(s => s.id === fx.ifTag.tag) || {}).color || C.dim, sub: [fx.ifTag.a, fx.ifTag.b] };
+  return { s: '', c: C.dim };
+}
+function applyFx(list, out) {
+  const h = hero();
+  for (const fx of list) {
+    if (fx.hp != null) { const v = warp(fx.hp); const amt = fx.pct ? Math.round(h.maxHp * v / 100) : v; if (amt >= 0) out.push({ s: `생명력 +${heal(amt)}`, c: C.red }); else { h.hp = Math.max(1, h.hp + amt); out.push({ s: `생명력 ${amt}`, c: C.red }); sfx('hurt'); } }
+    else if (fx.san != null) { const v = warp(fx.san); if (v >= 0) out.push({ s: `정신력 +${gainSan(v)}`, c: C.purple }); else out.push({ s: `정신력 -${loseSan(-v)}`, c: C.purple }); }
+    else if (fx.maxHp != null) { const v = warp(fx.maxHp); h.maxHp = Math.max(5, h.maxHp + v); if (v > 0) heal(v); h.hp = Math.min(h.hp, h.maxHp); out.push({ s: `최대 생명력 ${v > 0 ? '+' : ''}${v}`, c: C.red }); }
+    else if (fx.ticket != null) { state.tickets += fx.ticket; out.push({ s: `승차권 +${fx.ticket}`, c: C.gold }); }
+    else if (fx.item) { const it = rollItem(fx.item === 'curse' ? 'curse' : rollRarity(fx.item === 'rare' ? 'rare' : null)); if (it) { addItem(it); out.push({ s: `아이템: ${it.name} (${RAR[it.rarity].name})`, c: RAR[it.rarity].color, item: it }); sfx('reward'); } }
+    else if (fx.passenger) { const floor = fx.passenger === 'rare' ? 'rare' : null; const p = fx.passenger === 'starter' ? starterPassenger() : rollPassenger(rollRarity(floor)); if (p) { state.queue.push(() => openOffer(p)); out.push({ s: `${p.name}이(가) 말을 건다`, c: C.green }); } }
+    else if (fx.luck != null) { const v = warp(Math.round(fx.luck * 100)); state.luck += v / 100; out.push({ s: `긍정 노선 확률 +${v}%`, c: C.gold }); }
+    else if (fx.fight) { const c = state.col; state.queue.push(() => startCombat(fx.fight === 'elite' ? ['gate'] : groupFor(c + 1), { elite: fx.fight === 'elite' })); out.push({ s: '전투가 시작된다', c: C.orange }); }
+    else if (fx.transfer) { enterTransfer(out); }
+    else if (fx.chance) { const ok = rng() < fx.chance.p; out.push({ s: ok ? '운이 따랐다' : '운이 따르지 않았다', c: C.dim }); applyFx(ok ? fx.chance.a : fx.chance.b, out); }
+    else if (fx.ifTag) { const ok = syn(fx.ifTag.tag) > 0; out.push({ s: ok ? `${fx.ifTag.tag}의 감각이 통했다` : `${fx.ifTag.tag}가 없다`, c: C.dim }); applyFx(ok ? fx.ifTag.a : fx.ifTag.b, out); }
+  }
+}
+function starterPassenger() { // the first minute: a passenger whose tag meets the protagonist's, so a synergy lights up early
+  const tag = hero().tags[0];
+  const pool = DATA.PASSENGERS.filter(p => p.rarity === 'common' && p.tags.includes(tag));
+  return pool.length ? pick(pool) : rollPassenger('common');
+}
+function choose(i) {
+  const ev = state.ev; if (!ev || ev.phase !== 'read' || trans) return;
+  if (ev.typed < ev.def.text.length) { ev.typed = ev.def.text.length; return; }
+  const ch = ev.def.choices[i]; if (!ch) return;
+  if (ch.cost && state.tickets < ch.cost) { sfx('deny'); addFloat(760, 600, '승차권이 부족하다', C.gold, { combat: false }); return; }
+  sfx('select');
+  ev.picked = i; ev.phase = 'result'; ev.rt = 0;
+  const out = [];
+  if (ch.cost) { state.tickets -= ch.cost; out.push({ s: `승차권 -${ch.cost}`, c: C.gold }); }
+  applyFx(ch.fx, out);
+  if (ch.boss) { const b = state.bossStation; shiftBoss(ch.boss); const d = state.bossStation - b; if (d) out.push({ s: `보스 ${Math.abs(d)}역 ${d < 0 ? '당겨짐' : '미뤄짐'}`, c: d < 0 ? C.orange : C.purple, arrow: d < 0 ? 'left' : 'right' }); }
+  if (ch.note) out.push({ s: ch.note, c: C.dim });
+  ev.result = out;
+}
+
+// ---- Passenger offers and swaps -----------------------------------------------------------------
+function openOffer(def, o = {}) { state.mode = 'offer'; state.offered.add(def.id); state.offer = { def, t: 0, from: o.from || 'event' }; BG.speedTarget = 0.15; }
+function acceptOffer() {
+  const of = state.offer; if (!of || trans) return;
+  if (state.party.length < 3) { addPassenger(of.def); sfx('reward'); log(`${of.def.name} 탑승`); proceed(); }
+  else { state.mode = 'swap'; state.swap = { def: of.def, t: 0 }; sfx('select'); }
+}
+function declineOffer() { if (trans) return; sfx('select'); proceed(); }
+function swapOut(i) {
+  const sw = state.swap; if (!sw || trans) return;
+  const p = state.party[i]; if (!p) return;
+  if (p.rarity === 'curse') { sfx('deny'); addFloat(760, 560, '저주받은 승객은 내리지 않는다', RAR.curse.color, { combat: false }); return; }
+  state.party.splice(i, 1); addPassenger(sw.def); sfx('reward'); log(`${p.name} 하차, ${sw.def.name} 탑승`); proceed();
+}
+
+// ---- Transfer lines (thin stand-in: a fight line and a choice line) ---------------------------
+function enterTransfer(out) {
+  state.stats.transfers++;
+  if (has('sealedticket') && rng() < 0.5) { state.tickets += 1; out.push({ s: '봉인된 승차권: 승차권을 돌려받았다', c: C.gold }); }
+  const good = rng() < clamp(tune.transfer_good + state.luck, 0, 1);
+  state.luck = 0;
+  const kind = rng() < 0.5 ? 'fight' : 'choice';
+  state.dungeon = { kind, good, step: 0, steps: 2 };
+  out.push({ s: good ? '긍정 노선: 객차 안이 따뜻하다' : '부정 노선: 창밖이 붉다', c: good ? C.green : C.red });
+}
+function dungeonNext() {
+  const d = state.dungeon;
+  if (d.step >= d.steps) { // the line's end: back on the main line
+    state.dungeon = null;
+    const fin = d.good ? [{ item: d.kind === 'fight' ? 'rare' : 'random' }] : [];
+    openEvent({ title: '본선 복귀', text: d.good ? '지선의 끝, 따뜻한 빛이 출구를 비춘다. 누군가 두고 간 꾸러미가 있다.' : '지선의 끝. 붉은 빛이 꺼지며 본선의 형광등이 다시 보인다. 겨우 빠져나왔다.',
+      choices: [{ label: '본선으로 돌아간다', fx: fin, boss: d.good ? -1 : 1 }] });
+    return;
+  }
+  const c = state.col;
+  if (d.kind === 'fight') {
+    const grp = d.good ? groupFor(Math.max(3, c - 2)) : (d.step === 1 ? (c < 12 ? ['gate'] : ['gate', 'moth']) : groupFor(c + 3));
+    d.step++;
+    startCombat(grp, { elite: !d.good && d.step === 2, floor: d.good ? 'rare' : null });
+  } else {
+    const pool = d.good ? DATA.DUNGEON_EVENTS_GOOD : DATA.DUNGEON_EVENTS_BAD;
+    const ev = pool[d.step % pool.length];
+    d.step++;
+    if (d.step === d.steps) state.queue.push(() => { const p = rollPassenger(rollRarity(d.good ? 'rare' : null)); if (p) openOffer(p); else dungeonNext(); });
+    openEvent(ev, (d.good ? '따뜻한' : '붉은') + ' 지선', { dungeon: d });
+  }
+}
+
+// ---- Combat: dice pools, intents shown, turn limit ---------------------------------------------
+function makeEnemy(kind, i, n, o) {
+  const def = DATA.ENEMIES[kind];
+  const c = state.col;
+  let hp = def.hp * tune.enemy_hp_mult * (o.boss ? o.mult : (1 + c * tune.enemy_growth));
+  hp = Math.round(hp);
+  const span = 560, x0 = 930 - span / 2 + span / (n * 2) + 40;
+  return { kind, def, name: def.name, hp, maxHp: hp, block: 0, str: 0, x: n === 1 ? 960 : x0 + i * (span / n), gy: 478,
+    move: (i + Math.floor(rng() * def.moves.length)) % def.moves.length, intent: null, flash: 0, dead: false, deadT: 0, phase: hash(i + c) * 6,
+    bonus: o.boss ? Math.floor((o.station - tune.boss_min_station) / 4) : Math.floor(c / tune.enemy_dmg_step), roll: null };
+}
+function startCombat(group, o = {}) {
+  state.mode = 'combat'; BG.speedTarget = 0.12; state.stats.fights++;
+  cb = { enemies: group.map((k, i) => makeEnemy(k, i, group.length, o)), dice: [], block: 0, turn: 0, limit: turnLimit(),
+    phase: 'start', sel: -1, fl: [], t: 0, wait: 0.5, actions: [], firstHit: false, o, msg: '', shake: 0, extraTurnBonus: 0 };
+  const h = hero();
+  const startMsgs = [];
+  if (state.party.some(p => p.id === 'faceless') && curseOn('faceless')) { loseSan(4); startMsgs.push('얼굴 없는 승객이 웃는다: 정신력 -4'); }
+  if (has('doll') && curseOn('doll')) { loseSan(3); startMsgs.push('울지 않는 인형: 정신력 -3'); }
+  cb.msg = startMsgs.join(' · ') || (o.boss ? '검은 차장이 객차에 올라탔다' : o.elite ? '정예가 길을 막는다' : '괴이가 나타났다');
+  cb.enemies.forEach(e => chooseIntent(e));
+}
+function chooseIntent(e) {
+  const mv = e.def.moves;
+  let m = mv[e.move % mv.length];
+  if (m.type === 'buff' && cb.enemies.filter(x => !x.dead).length < 2) m = mv.find(x => x.type === 'atk') || m;
+  e.move++;
+  e.intent = m;
+}
+function intentRange(e) { const m = e.intent; if (!m || !m.die) return null; const b = (m.type === 'atk' || m.type === 'multi' || m.type === 'san') ? e.bonus + e.str : e.bonus; return [m.die[0] + b, m.die[1] + b]; }
+function startTurn() {
+  cb.turn++; state.stats.turns++;
+  cb.firstHit = false;
+  if (!(has('doll') && cb.turn > 1)) cb.block = 0;
+  const notes = [];
+  if (cb.turn === 1 && has('flashlight')) { cb.block += 4; notes.push('형광 손전등: 방어 +4'); }
+  if (has('mask') && curseOn('mask')) { loseSan(1); notes.push('웃는 가면: 정신력 -1'); }
+  if (cb.turn > cb.limit && !cb.o.boss) { loseSan(tune.overtime_sanity); notes.push(`막차 지연: 정신력 -${tune.overtime_sanity}`); addFloat(330, 300, `지연 -${tune.overtime_sanity}`, C.purple); }
+  else if (cb.turn > cb.limit && cb.o.boss) { loseSan(tune.overtime_sanity); notes.push(`종점이 멀어진다: 정신력 -${tune.overtime_sanity}`); addFloat(330, 300, `지연 -${tune.overtime_sanity}`, C.purple); }
+  if (notes.length) cb.msg = notes.join(' · ');
+  rollDice();
+}
+function dieSources() {
+  const h = hero(), out = [];
+  for (let i = 0; i < tune.hero_dice; i++) out.push({ owner: 'hero', name: h.name, min: h.die[0], max: h.die[1], color: C.hero });
+  for (const p of state.party) out.push({ owner: p.id, name: p.name, min: p.die[0], max: p.die[1], color: RAR[p.rarity].color });
+  return out;
+}
+function rollOne(src) {
+  let min = src.min, max = src.max; const mods = [];
+  if (syn('퇴마사') >= 3) { min = Math.min(max, min + 1); mods.push('퇴마사 최솟값+1'); }
+  if (has('firstlight')) { max += 1; mods.push('첫차의 빛 최댓값+1'); }
+  let base = randInt(min, max);
+  if (base === 1 && syn('도박꾼') >= 2) { base = randInt(min, max); mods.push('도박꾼: 다시 굴림'); }
+  return { base, min, max, mods };
+}
+function finalValue(d) {
+  let v = d.base; const mods = d.mods.filter(m => !/[+-]\d$/.test(m) || m.includes('최솟값') || m.includes('최댓값'));
+  if (has('mask')) { v += 2; mods.push('웃는 가면 +2'); }
+  if (cb.turn === cb.limit && syn('야근족') >= 3) { v += 2; mods.push('야근족 막판 +2'); }
+  const s = sanState();
+  if (s === 'uneasy' || s === 'panic' || s === 'broken') { v -= 1; mods.push('불안 -1'); }
+  if (s === 'panic' || s === 'broken') { v -= 1; mods.push('공황 -1'); }
+  d.value = Math.max(1, v); d.mods = mods;
+}
+function rollDice() {
+  const srcs = dieSources();
+  const n = srcs.length, slotW = 92, x0 = 660 - (n - 1) * slotW / 2;
+  cb.dice = srcs.map((s, i) => {
+    const r = rollOne(s);
+    const d = Object.assign({}, s, r, { smin: s.min, smax: s.max, i, state: 'rolling', t: 0, dur: tune.roll_time * (0.85 + i * 0.07), sx: 300 + hash(i + cb.turn) * 60, sy: 700 + hash(i * 3 + cb.turn) * 30,
+      tx: x0 + i * slotW, ty: 636, rot0: (hash(i * 7 + cb.turn) - 0.5) * 14, x: 0, y: 0, rot: 0, pop: 0, extra: false, fly: null });
+    finalValue(d); return d;
+  });
+  if (has('pocketwatch') && cb.dice.length) { // the lowest die tries again
+    const low = cb.dice.reduce((a, b) => (b.value < a.value ? b : a));
+    const r = rollOne({ min: low.smin, max: low.smax }); if (r.base > low.base) { low.base = r.base; low.mods = r.mods.concat(['회중시계: 다시 굴림']); finalValue(low); }
+  }
+  cb.phase = 'roll'; cb.sel = -1; sfx('roll', cb.turn);
+}
+function attackValue(d, e) {
+  let v = d.value; const notes = [];
+  if (e.def.kind === '괴이') {
+    if (hero().passive.id === 'afterwork') { v += 1; notes.push('퇴근 후 퇴마 +1'); }
+    if (syn('퇴마사') >= 2) { v += 1; notes.push('퇴마사 +1'); }
+    if (has('crosskey')) { v += 2; notes.push('십자 열쇠고리 +2'); }
+  }
+  if (syn('계약자') >= 2 && cursedItems()) { v += cursedItems(); notes.push(`계약자 +${cursedItems()}`); }
+  if (has('lottery') && d.base === d.max) { v += 3; notes.push('복권 +3'); }
+  if (d.owner === 'hero' && hero().passive.id === 'allin' && d.base === d.max) { v *= 2; notes.push('올인 x2'); }
+  return { v, notes };
+}
+function blockValue(d) {
+  let v = d.value; const notes = [];
+  if (has('umbrella')) { v += 1; notes.push('우산 +1'); }
+  if (syn('몽유병자') >= 2) { const s = sanState(); const b = s === 'calm' ? 0 : s === 'uneasy' ? 1 : 2; if (b) { v += b; notes.push(`몽유병자 +${b}`); } }
+  if (d.owner === 'hero' && hero().passive.id === 'allin' && d.base === d.max) { v *= 2; notes.push('올인 x2'); }
+  return { v, notes };
+}
+function useDie(i, target) { // target: an enemy index, or 'block'
+  if (!cb || cb.phase !== 'player' || trans) return;
+  const d = cb.dice[i]; if (!d || d.state !== 'ready') return;
+  if (target !== 'block') { const e = cb.enemies[target]; if (!e || e.dead) return; }
+  d.state = 'flying'; cb.sel = -1;
+  const tx = target === 'block' ? 372 : cb.enemies[target].x, ty = target === 'block' ? 430 : cb.enemies[target].gy - 110;
+  d.fly = { t: 0, dur: 0.24, fx: d.x, fy: d.y, tx, ty, target };
+  sfx('select');
+}
+function landDie(d) {
+  const tg = d.fly.target;
+  if (tg === 'block') {
+    const { v, notes } = blockValue(d); cb.block += v; sfx('block');
+    addFloat(372, 400, `+${v}`, C.green, { size: 34 }); cb.msg = `${d.name}의 주사위 ${d.value} → 방어 ${v}${notes.length ? ' (' + notes.join(', ') + ')' : ''}`;
+  } else {
+    const e = cb.enemies[tg];
+    if (!e || e.dead) { /* its target fell first: the die comes back */ d.state = 'ready'; d.fly = null; return; }
+    const { v, notes } = attackValue(d, e);
+    let dmg = v; const blocked = Math.min(e.block, dmg); e.block -= blocked; dmg -= blocked;
+    e.hp -= dmg; e.flash = 1; cb.shake = Math.min(14, 4 + dmg * 0.6);
+    sfx(dmg >= 10 ? 'bighit' : 'hit');
+    addFloat(e.x, e.gy - 160, blocked ? `${dmg} (막음 ${blocked})` : `${dmg}`, C.orange, { size: 30 + Math.min(24, dmg * 1.6) });
+    cb.msg = `${d.name}의 주사위 ${d.value} → ${e.name}에게 ${dmg}${notes.length ? ' (' + notes.join(', ') + ')' : ''}`;
+    if (d.owner === 'bride' && curseOn('bride')) { hero().hp = Math.max(1, hero().hp - 1); addFloat(372, 330, '-1', C.red); }
+    if (e.hp <= 0) killEnemy(e);
+  }
+  if (syn('도박꾼') >= 3 && d.value >= 6 && !d.extra) { d.extra = true; d.state = 'ready'; d.fly = null; d.pop = 1; addFloat(d.tx, d.ty - 60, '한 번 더', C.orange, { size: 22 }); return; }
+  d.state = 'used'; d.fly = null;
+}
+function killEnemy(e) {
+  e.dead = true; e.hp = 0; e.deadT = 0; state.kills++;
+  if (has('nametag')) { heal(3); addFloat(372, 340, '+3', C.red); }
+  if (has('contract')) { hero().maxHp += 2; hero().hp += 2; }
+  if (cb.enemies.every(x => x.dead)) winCombat();
+}
+function winCombat() {
+  cb.phase = 'win'; cb.wait = 1.1; sfx('win');
+  const h = hero();
+  if (has('coffee')) gainSan(3);
+  if (h.passive.id === 'afterwork') gainSan(2);
+  if (!cb.o.boss) {
+    if (cb.turn <= tune.fast_win_turns) shiftBoss(-1, `${cb.turn}턴 만의 승리`);
+    else shiftBoss(1, '전투가 길어졌다');
+  }
+}
+function endTurn() {
+  if (!cb || cb.phase !== 'player' || trans) return;
+  if (cb.dice.some(d => d.state === 'flying')) return;
+  cb.phase = 'enemy'; cb.sel = -1; cb.firstHit = false;
+  cb.actions = cb.enemies.filter(e => !e.dead).map(e => ({ e, stage: 'roll', t: 0 }));
+  cb.enemies.forEach(e => { if (!e.dead) e.block = 0; });
+  cb.wait = 0.25;
+}
+function hurtHero(amount) {
+  const h = hero(); let dmg = amount;
+  if (cb.block > 0) { const b = Math.min(cb.block, dmg); cb.block -= b; dmg -= b; if (b) { addFloat(372, 420, `막음 ${b}`, C.green, { size: 22 }); sfx('block'); } }
+  if (dmg <= 0) return;
+  if (syn('몽유병자') >= 3 && !cb.firstHit) { cb.firstHit = true; loseSan(dmg); addFloat(372, 300, `정신 -${dmg}`, C.purple, { size: 30 }); return; }
+  cb.firstHit = true;
+  h.hp -= dmg; sfx('hurt'); cb.shake = Math.min(16, 5 + dmg); addFloat(372, 300, `-${dmg}`, C.red, { size: 34 + Math.min(20, dmg) });
+  if (h.hp <= 0 && has('crane') && !state.flags.crane) { state.flags.crane = true; h.hp = 1; cb.msg = '종이학 천 마리가 대신 찢어졌다'; addFloat(372, 260, '버텼다', C.gold, { size: 28 }); }
+}
+function enemyAct(a) {
+  const e = a.e, m = e.intent, rg = intentRange(e);
+  if (m.type === 'atk') { const v = randInt(rg[0], rg[1]); a.val = v; hurtHero(v); cb.msg = `${e.name}: ${m.name} ${v}`; }
+  else if (m.type === 'multi') { const vals = []; for (let i = 0; i < m.times; i++) { const v = randInt(rg[0], rg[1]); vals.push(v); hurtHero(v); } a.val = vals.join('+'); cb.msg = `${e.name}: ${m.name} ${vals.join(', ')}`; }
+  else if (m.type === 'san') { const v = randInt(rg[0], rg[1]); a.val = v; loseSan(v); addFloat(372, 300, `정신 -${v}`, C.purple, { size: 30 }); cb.msg = `${e.name}: ${m.name}. 정신력 -${v}`; }
+  else if (m.type === 'block') { const v = randInt(m.die[0], m.die[1]) + e.bonus; a.val = v; e.block += v; sfx('block'); addFloat(e.x, e.gy - 140, `방어 ${v}`, C.green, { size: 24 }); cb.msg = `${e.name}: ${m.name}. 방어 ${v}`; }
+  else if (m.type === 'buff') { cb.enemies.forEach(x => { if (!x.dead && x !== e) { x.str += m.amount; addFloat(x.x, x.gy - 150, `강화 +${m.amount}`, C.orange, { size: 22 }); } }); cb.msg = `${e.name}: ${m.name}. 다른 괴이들이 강해진다`; }
+  else if (m.type === 'fortify') { const v = randInt(m.die[0], m.die[1]); e.block += v; e.str += m.amount; addFloat(e.x, e.gy - 200, `방어 ${v} · 강화 +${m.amount}`, C.orange, { size: 24 }); cb.msg = `${e.name}: ${m.name}`; }
+}
+function enemyRolls(m) { return ['atk', 'multi', 'san', 'block', 'fortify'].includes(m.type); }
+function updateCombat(dt) {
+  cb.t += dt;
+  cb.shake = Math.max(0, cb.shake - dt * 40);
+  for (const e of cb.enemies) { e.flash = Math.max(0, e.flash - dt * 4); if (e.dead) e.deadT += dt; }
+  for (const f of cb.fl) f.t += dt;
+  cb.fl = cb.fl.filter(f => f.t < f.life + f.delay);
+  // dice
+  let rolling = false;
+  for (const d of cb.dice) {
+    d.pop = Math.max(0, d.pop - dt * 3);
+    if (d.state === 'rolling') {
+      d.t += dt; rolling = true;
+      const p = clamp(d.t / d.dur, 0, 1), e = ease(p);
+      const bounce = Math.abs(Math.sin(p * Math.PI * 3)) * (1 - p) * 70;
+      d.x = lerp(d.sx, d.tx, e); d.y = lerp(d.sy, d.ty, e) - bounce;
+      d.rot = d.rot0 * Math.pow(1 - p, 2);
+      if (p >= 1) { d.state = 'ready'; d.x = d.tx; d.y = d.ty; d.rot = 0; d.pop = 1; sfx('settle', d.i); }
+    } else if (d.state === 'flying' && d.fly) {
+      d.fly.t += dt; const p = clamp(d.fly.t / d.fly.dur, 0, 1), e = easeInOut(p);
+      d.x = lerp(d.fly.fx, d.fly.tx, e); d.y = lerp(d.fly.fy, d.fly.ty, e) - Math.sin(p * Math.PI) * 60; d.rot += dt * 18;
+      if (p >= 1) landDie(d);
+    } else if (d.state === 'ready') { d.x = lerp(d.x, d.tx, 0.3); d.y = lerp(d.y, d.ty, 0.3); d.rot = lerp(d.rot, 0, 0.3); }
+  }
+  if (cb.phase === 'start') { cb.wait -= dt; if (cb.wait <= 0) startTurn(); return; }
+  if (cb.phase === 'roll' && !rolling) cb.phase = 'player';
+  if (cb.phase === 'player') {
+    if (cb.dice.length && cb.dice.every(d => d.state === 'used') && cb.enemies.some(e => !e.dead)) { cb.autoEnd = (cb.autoEnd || 0) + dt; if (cb.autoEnd > 0.45) { cb.autoEnd = 0; endTurn(); } }
+    else cb.autoEnd = 0;
+  }
+  if (cb.phase === 'enemy') {
+    cb.wait -= dt; if (cb.wait > 0) return;
+    const a = cb.actions[0];
+    if (!a) { // the enemies are done: new intents, then the player's turn
+      if (hero().hp <= 0) { loseCombat(); return; }
+      cb.enemies.forEach(e => { if (!e.dead) chooseIntent(e); });
+      startTurn(); return;
+    }
+    if (a.e.dead) { cb.actions.shift(); return; }
+    a.t += dt;
+    if (a.stage === 'roll') {
+      if (!a.started) { a.started = true; a.e.roll = { t: 0 }; if (enemyRolls(a.e.intent)) sfx('roll', cb.turn + 9); }
+      a.e.roll.t += dt;
+      if (a.t > (enemyRolls(a.e.intent) ? 0.5 : 0.2)) { enemyAct(a); a.stage = 'hold'; a.t = 0; a.e.roll.val = a.val; a.e.roll.done = true; a.e.lunge = 1; }
+    } else if (a.t > 0.45) { a.e.roll = null; cb.actions.shift(); cb.wait = 0.1; if (hero().hp <= 0) { cb.actions = []; } }
+  }
+  for (const e of cb.enemies) e.lunge = Math.max(0, (e.lunge || 0) - dt * 3);
+  if (cb.phase === 'win') { cb.wait -= dt; if (cb.wait <= 0) { cb.phase = 'done'; afterWin(); } }
+  if (cb.phase === 'lose') { cb.wait -= dt; if (cb.wait <= 0) { cb.phase = 'done'; go(() => { scene = 'over'; state.gained = `${state.col}역 ${stationName(state.col, state.lane)}에서 멈췄다`; sfx('lose'); }); } }
+}
+function loseCombat() { cb.phase = 'lose'; cb.wait = 1.2; cb.msg = '눈앞이 형광등처럼 꺼진다'; BG.spike = 1; }
+function afterWin() {
+  if (cb.o.boss) { go(() => { scene = 'results'; state.won = true; state.score = state.kills * 10 + state.col * 5 + 200; state.gained = `${state.bossStation}역에서 검은 차장을 쓰러뜨렸다`; }); return; }
+  go(() => openReward(cb.o));
+}
+
+// ---- Rewards ----------------------------------------------------------------------------------
+function openReward(o = {}) {
+  state.mode = 'reward'; cb = null; BG.speedTarget = 0.15;
+  const floor = o.elite ? 'rare' : (o.floor || null);
+  const cards = []; let passengerUsed = false;
+  for (let i = 0; i < 3; i++) {
+    if (!passengerUsed && rng() < tune.passenger_card) { const p = rollPassenger(rollRarity(floor)); if (p) { passengerUsed = true; state.offered.add(p.id); cards.push({ kind: 'passenger', def: p }); continue; } }
+    let it = null, tries = 0;
+    while (!it && tries++ < 6) { const cand = rollItem(rollRarity(floor)); if (cand && !cards.some(c => c.def.id === cand.id)) it = cand; }
+    if (it) cards.push({ kind: 'item', def: it });
+  }
+  let ticket = false;
+  if (rng() < tune.ticket_drop + (has('tag') ? 0.25 : 0) + (o.elite ? 0.3 : 0)) { state.tickets++; ticket = true; }
+  state.rw = { cards, ticket, t: 0 };
+  sfx('reward');
+}
+function takeReward(i) {
+  const rw = state.rw; if (!rw || trans) return;
+  const c = rw.cards[i]; if (!c) return;
+  if (c.kind === 'item') { addItem(c.def); sfx('reward'); log(`${c.def.name} 획득`); proceed(); }
+  else { state.offer = { def: c.def, t: 0, from: 'reward' }; acceptOffer(); }
+}
+
+// ---- The boss --------------------------------------------------------------------------------
+function startBossIntro() {
+  const st = state.col;
+  openEvent({ title: '검은 차장', boss: true,
+    text: `${st}역. 객차의 불이 한 칸씩 꺼진다. 연결 통로 문이 열리고, 랜턴을 든 차장이 들어온다.\n\n"승차권을 확인하겠습니다." 그는 ${st <= 14 ? '아직 이 열차에 익숙하지 않다. 서두르다 왔다.' : st >= 22 ? '이 노선을 완전히 장악했다. 충분히 기다렸다.' : '천천히, 정확한 시간에 왔다.'}`,
+    choices: [{ label: '승차권을 내밀지 않는다', fx: [], boss: 0 }] }, stationName(st, state.lane));
+  state.queue.push(() => startCombat(['conductor'], { boss: true, elite: true, mult: bossMult(st), station: st }));
+}
+
+// ---- Scenes ------------------------------------------------------------------------------------
+const scenes = {
+  figures: {
+    update(dt) { state.t += dt; },
+    draw() { drawFigures(); },
+  },
+  title: {
+    update(dt) {
+      state.t += dt;
+      if (pressed('Enter') || pressed('Space')) startRun();
+    },
+    draw() { drawTitle(); },
+  },
+  play: {
+    update(dt) { updatePlay(dt); },
+    draw() { drawPlay(); },
+  },
+  over: {
+    update(dt) { state.t += dt; if (pressed('KeyR') || pressed('Enter')) restart(); },
+    draw() { drawEnd(false); },
+  },
+  results: {
+    update(dt) { state.t += dt; if (pressed('Enter') || pressed('KeyR')) restart(); },
+    draw() { drawEnd(true); },
+  },
+};
+function startRun() { if (trans) return; sfx('select'); go(() => { reset(); scene = 'play'; state.mode = 'pick'; }); }
+function restart() { if (trans) return; go(() => { reset(); scene = 'title'; }); }
+function pickHero(i) {
+  if (trans) return; const def = DATA.HEROES[i]; if (!def) return;
+  sfx('select');
+  go(() => {
+    state.hero = makeHero(def); state.map = genMap();
+    openEvent(DATA.EVENTS.depart, '자정');
+    state.ev.depart = true;
+  });
+}
+const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
+const digit = () => { for (let i = 0; i < DIGITS.length; i++) if (pressed(DIGITS[i]) || pressed('Numpad' + (i + 1))) return i; return -1; };
+function updatePlay(dt) {
+  state.t += dt;
+  for (const f of state.floaters) f.t += dt;
+  state.floaters = state.floaters.filter(f => f.t < f.life + f.delay);
+  if (state.bossShiftFx) { state.bossShiftFx.t += dt; if (state.bossShiftFx.t > 2.2) state.bossShiftFx = null; }
+  const k = digit();
+  const m = state.mode;
+  if (m === 'pick') { if (k >= 0) pickHero(k); }
+  else if (m === 'map') { const r = reachable(); if (k >= 0 && r[k]) travel(r[k]); }
+  else if (m === 'event') {
+    const ev = state.ev; ev.t += dt;
+    if (ev.phase === 'read') { ev.typed = Math.min(ev.def.text.length, ev.typed + tune.text_speed * dt); if (k >= 0) choose(k); if (pressed('Enter') || pressed('Space')) { if (ev.typed < ev.def.text.length) ev.typed = ev.def.text.length; else if (ev.def.choices.length === 1) choose(0); } }
+    else { ev.rt += dt; if (k === 0 || pressed('Enter') || pressed('Space')) eventContinue(); }
+  }
+  else if (m === 'offer') { state.offer.t += dt; if (k === 0 || pressed('Enter')) acceptOffer(); else if (k === 1 || pressed('Escape')) declineOffer(); }
+  else if (m === 'swap') { state.swap.t += dt; if (k >= 0 && k < 3) swapOut(k); else if (pressed('Escape') || k === 3) { sfx('select'); proceed(); } }
+  else if (m === 'reward') { state.rw.t += dt; if (k >= 0 && k < state.rw.cards.length) takeReward(k); else if (pressed('Escape') || k === state.rw.cards.length) { sfx('select'); proceed(); } }
+  else if (m === 'combat' && cb) {
+    updateCombat(dt);
+    if (cb && cb.phase === 'player') {
+      if (k >= 0 && cb.dice[k] && cb.dice[k].state === 'ready') { cb.sel = k; sfx('select'); }
+      const tgtKeys = ['KeyQ', 'KeyW', 'KeyE'];
+      tgtKeys.forEach((key, ti) => {
+        if (!pressed(key)) return;
+        const alive = cb.enemies.map((e, i) => i).filter(i => !cb.enemies[i].dead);
+        const ei = alive[ti]; if (ei == null) return;
+        const di = cb.sel >= 0 ? cb.sel : cb.dice.findIndex(d => d.state === 'ready');
+        if (di >= 0) useDie(di, ei);
+      });
+      if (pressed('KeyS')) { const di = cb.sel >= 0 ? cb.sel : cb.dice.findIndex(d => d.state === 'ready'); if (di >= 0) useDie(di, 'block'); }
+      if (pressed('Space')) endTurn();
+    }
+  }
+  // sanity drives the background's tearing; the train clacks while moving
+  const ss = state.hero ? sanState() : 'calm';
+  BG.glitch = ss === 'calm' ? 0 : ss === 'uneasy' ? 0.12 : ss === 'panic' ? 0.32 : 0.5;
+  if (ss !== 'calm' && hash(Math.floor(state.t * 3) + 0.5) > (ss === 'uneasy' ? 0.97 : 0.9) && !state.flags.spikeLock) { BG.spike = 0.7; state.flags.spikeLock = true; sfx('glitch'); }
+  if (Math.floor(state.t * 3) !== Math.floor((state.t - dt) * 3)) state.flags.spikeLock = false;
+}
+function eventContinue() {
+  const ev = state.ev; if (!ev || trans) return;
+  if (ev.rt < 0.25) return;
+  sfx('select');
+  if (ev.depart) { go(() => { toMap(); BG.flash = 1; }); return; }
+  proceed();
+}
+
+// ---- Drawing: shared HUD ------------------------------------------------------------------------
+function drawTopBar() {
+  const h = hero(); if (!h) return;
+  ctx.fillStyle = 'rgba(6,9,20,0.92)'; ctx.fillRect(0, 0, W, 64);
+  ctx.fillStyle = hexA(LANES[state.lane], 0.9); ctx.fillRect(0, 63, W, 2);
+  // health and sanity
+  drawItemIcon('heart', 26, 20, 20, C.red);
+  bar(44, 14, 190, 12, h.hp, h.maxHp, C.red);
+  txt(`${Math.max(0, h.hp)} / ${h.maxHp}`, 244, 20, { size: 16, w: 700, mono: true });
+  drawItemIcon('moon', 26, 45, 20, C.purple);
+  const ss = sanState();
+  bar(44, 39, 190, 12, h.san, h.maxSan, C.purple);
+  txt(`${h.san} / ${h.maxSan}`, 244, 45, { size: 16, w: 700, mono: true, color: ss === 'calm' ? C.ink : C.purple });
+  region('hud-hp', 10, 6, 320, 26, { tip: { title: `생명력 ${h.hp}/${h.maxHp}`, body: '0이 되면 막차에서 내리지 못한다. 런이 끝난다.' } });
+  region('hud-san', 10, 33, 320, 26, { tip: { title: `정신력 ${h.san}/${h.maxSan}`, body: `낮아져도 죽지 않는다. ${Math.round(tune.sanity_uneasy * 100)}% 아래: 주사위 -1, 선택지의 좋은 숫자가 줄고 나쁜 숫자가 커진다. ${Math.round(tune.sanity_panic * 100)}% 아래: 주사위 -1 더.` } });
+  if (ss !== 'calm') { const lab = ss === 'uneasy' ? '불안' : ss === 'panic' ? '공황' : '붕괴'; const jit = Math.sin(state.t * 30) > 0.85 ? 2 : 0; chip(330 + jit, 45, lab, C.purple, { size: 14, h: 24 }); }
+  // station and boss
+  txt(`${state.col}`, 462, 30, { size: 30, w: 700, mono: true, align: 'right', color: C.ink });
+  txt('역', 468, 34, { size: 15, color: C.dim });
+  txt(state.col === 0 ? '자정' : stationName(state.col, state.lane), 494, 31, { size: 20, w: 700 });
+  // the boss gauge: where he waits on the line
+  const gx = 640, gw = 170, gy = 31;
+  ctx.strokeStyle = C.line2; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.stroke();
+  const pos = v => gx + gw * clamp(v / tune.boss_max_station, 0, 1);
+  ctx.strokeStyle = LANES[state.lane]; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(pos(state.col), gy); ctx.stroke();
+  ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(pos(state.col), gy, 6, 0, 7); ctx.fill();
+  const bx = pos(state.bossStation);
+  ctx.save(); ctx.shadowColor = C.red; ctx.shadowBlur = 12; ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(bx, gy, 8, 0, 7); ctx.fill(); ctx.restore();
+  drawNodeGlyph('boss', bx, gy, 11, '#160c12');
+  txt(`보스 ${state.bossStation}역`, gx + gw + 14, gy - 8, { size: 15, w: 700, color: C.red });
+  txt(`${Math.max(0, state.bossStation - state.col)}역 남음 · 위험도 x${bossMult(state.bossStation).toFixed(2)}`, gx + gw + 14, gy + 11, { size: 13, color: C.dim });
+  if (state.bossShiftFx) { const f = state.bossShiftFx, a = clamp(2.2 - f.t, 0, 1); ctx.globalAlpha = a; chip(bx - 30, gy + 26 + f.t * 4, `${Math.abs(f.d)}역 ${f.d < 0 ? '당겨짐' : '미뤄짐'}`, f.d < 0 ? C.orange : C.purple, { size: 13, h: 22, arrow: f.d < 0 ? 'left' : 'right' }); ctx.globalAlpha = 1; }
+  region('hud-boss', gx - 10, 4, gw + 190, 56, { tip: { title: `검은 차장: ${state.bossStation}역`, body: `선택과 전투가 그가 오는 역을 당기거나 미룬다. 빨리 만나면 약하고, 늦을수록 강하다 (지금 위험도 x${bossMult(state.bossStation).toFixed(2)}). ${tune.fast_win_turns}턴 안에 이긴 전투는 그를 1역 당기고, 더 길어진 전투는 1역 미룬다.` } });
+  // tickets and items
+  let x = 1024;
+  drawItemIcon('ticket', x, 32, 26, C.gold); txt(`${state.tickets}`, x + 18, 33, { size: 18, w: 700, mono: true, color: C.gold });
+  region('hud-ticket', x - 16, 10, 50, 44, { tip: { title: `승차권 ${state.tickets}장`, body: '환승역에서 다른 노선으로 갈아탈 때 1장을 낸다. 선택지와 전투에서 얻는다.' } });
+  x += 60;
+  const shown = state.items.length > 4 ? 3 : 4;
+  for (const [k, it] of state.items.entries()) {
+    if (k >= shown) { // the rest: one chip that lists them on hover
+      const rest = state.items.slice(shown);
+      rr(x - 17, 15, 34, 34, 8); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill(); ctx.strokeStyle = C.line2; ctx.lineWidth = 1.4; ctx.stroke();
+      txt(`+${rest.length}`, x, 33, { size: 14, w: 700, mono: true, align: 'center', color: C.dim });
+      region('items-more', x - 17, 15, 34, 34, { tip: { title: `아이템 ${rest.length}개 더`, body: rest.map(r => `${r.name} (${RAR[r.rarity].name}): ${r.text}${r.curse ? ` / 단점: ${r.curse}` : ''}`).join('\n') } });
+      break;
+    }
+    const col = RAR[it.rarity].color;
+    rr(x - 17, 15, 34, 34, 8); ctx.fillStyle = hexA(col, 0.14); ctx.fill(); ctx.strokeStyle = hexA(col, 0.8); ctx.lineWidth = 1.4; ctx.stroke();
+    drawItemIcon(it.id, x, 32, 22, col);
+    region('item-' + it.id, x - 17, 15, 34, 34, { tip: { title: `${it.name} · ${RAR[it.rarity].name}`, body: it.text + (it.curse ? `\n단점: ${it.curse}${curseOn(it.id) ? '' : ' (계약자가 꺼 둠)'}` : ''), color: col } });
+    x += 38;
+  }
+  // mute
+  drawItemIcon('speaker', 1252, 32, 24, muted ? C.faint : C.dim);
+  region('mute', 1232, 12, 44, 40, { on: () => setMuted(!muted) });
+}
+function drawParty() {
+  const x = 12, w = 226; let y = 76;
+  const h = hero(); if (!h) return;
+  // the protagonist
+  panel(x, y, w, 118, { fill: C.panel2, stroke: hexA(C.hero, 0.5) });
+  ctx.save(); rr(x + 6, y + 6, 70, 106, 10); ctx.clip(); ctx.fillStyle = 'rgba(61,220,151,0.08)'; ctx.fillRect(x, y, 80, 118);
+  drawPerson(h.fig, x + 41, y + 150, 150, C.hero, hexA(C.green, 0.6), { t: state.t, blur: 8 }); ctx.restore();
+  txt(h.name, x + 86, y + 20, { size: 18, w: 700 });
+  txt(h.title, x + 86, y + 42, { size: 13, color: C.dim });
+  drawDieMini(x + 98, y + 70, 20, C.hero); txt(`${h.die[0]}~${h.die[1]} x${tune.hero_dice}`, x + 114, y + 71, { size: 14, w: 700, mono: true });
+  let tx = x + 86; for (const t of h.tags) { const s = DATA.SYNERGIES.find(q => q.id === t); tx += chip(tx, y + 98, t, s.color, { size: 12, h: 22 }) + 4; }
+  region('party-hero', x, y, w, 118, { tip: { title: `${h.name} · ${h.title}`, body: `패시브 ${h.passive.name}: ${h.passive.text}\n주사위 ${h.die[0]}~${h.die[1]}, 매 턴 ${tune.hero_dice}개.`, color: C.hero } });
+  y += 126;
+  for (let i = 0; i < 3; i++) {
+    const p = state.party[i];
+    if (!p) {
+      ctx.setLineDash([5, 6]); rr(x, y, w, 76, 12); ctx.strokeStyle = C.line2; ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
+      txt('빈 좌석', x + w / 2, y + 38, { size: 15, color: C.faint, align: 'center' });
+    } else {
+      const col = RAR[p.rarity].color;
+      const swapSel = state.mode === 'swap';
+      const hov = swapSel && isHover('party-' + i);
+      panel(x, y, w, 76, { fill: hov ? hexA(col, 0.18) : C.panel, stroke: hexA(col, swapSel ? 0.9 : 0.45), lw: swapSel ? 2 : 1.5 });
+      ctx.fillStyle = col; rr(x, y, 5, 76, 2); ctx.fill();
+      ctx.save(); rr(x + 8, y + 5, 50, 66, 8); ctx.clip(); drawPerson(p.fig, x + 33, y + 100, 104, C.pass, null, { t: state.t, phase: i }); ctx.restore();
+      txt(p.name, x + 66, y + 18, { size: 15, w: 700 });
+      drawDieMini(x + 76, y + 42, 16, col); txt(`${p.die[0]}~${p.die[1]}`, x + 89, y + 43, { size: 13, w: 700, mono: true });
+      txt(RAR[p.rarity].name, x + w - 10, y + 18, { size: 12, color: col, align: 'right', w: 700 });
+      let tx2 = x + 126; for (const t of p.tags) { const s = DATA.SYNERGIES.find(q => q.id === t); tx2 += chip(tx2 - 10, y + 43, t, s.color, { size: 11, h: 20 }) - 4; }
+      if (p.curse) txt(p.curse.text.slice(0, 15) + (p.curse.text.length > 15 ? '…' : ''), x + 66, y + 64, { size: 11, color: curseOn(p.curse.id) ? RAR.curse.color : C.faint });
+      region('party-' + i, x, y, w, 76, { on: swapSel ? () => swapOut(i) : null,
+        tip: { title: `${p.name} · ${p.title}`, body: `${p.text}\n주사위 ${p.die[0]}~${p.die[1]} · 태그 ${p.tags.join(', ')}${p.curse ? `\n저주: ${p.curse.text}` : ''}`, color: col } });
+    }
+    y += 84;
+  }
+  // synergies
+  y += 4;
+  panel(x, y, w, H - y - 12, { fill: C.panel });
+  txt('시너지', x + 14, y + 18, { size: 14, w: 700, color: C.dim });
+  y += 34;
+  for (const s of DATA.SYNERGIES) {
+    const n = syn(s.id), on = n >= 2;
+    const tier = s.tiers.filter(t => n >= t.n).pop();
+    if (on) { rr(x + 6, y - 2, w - 12, 34, 8); ctx.fillStyle = hexA(s.color, 0.13); ctx.fill(); }
+    txt(s.id, x + 16, y + 9, { size: 14, w: 700, color: on ? s.color : C.faint });
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(x + 98 + k * 13, y + 9, 4, 0, 7); ctx.fillStyle = k < n ? s.color : 'rgba(255,255,255,0.1)'; ctx.fill(); if (k === 1 || k === 2) { ctx.fillStyle = C.line2; ctx.fillRect(x + 98 + k * 13 + 6, y + 15, 1, 0); } }
+    txt(on ? `${tier.n}` : `${n}/2`, x + w - 14, y + 9, { size: 12, w: 700, color: on ? s.color : C.faint, align: 'right', mono: true });
+    if (on) txt(tier.text.length > 17 ? tier.text.slice(0, 17) + '…' : tier.text, x + 16, y + 26, { size: 11, color: C.ink });
+    region('syn-' + s.id, x, y - 4, w, on ? 38 : 26, { tip: { title: `${s.id} (${n}명)`, body: s.tiers.map(t => `${t.n}명: ${t.text}${n >= t.n ? '  (켜짐)' : ''}`).join('\n') + '\n주인공도 인원에 들어간다.', color: s.color } });
+    y += on ? 40 : 28;
+  }
+}
+function drawDieMini(x, y, s, color) {
+  rr(x - s / 2, y - s / 2, s, s, s * 0.22); ctx.fillStyle = hexA(color, 0.18); ctx.fill(); ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = color; for (const [dx, dy] of [[-0.22, -0.22], [0.22, 0.22], [0, 0]]) { ctx.beginPath(); ctx.arc(x + dx * s, y + dy * s, s * 0.08, 0, 7); ctx.fill(); }
+}
+function drawFloaters(list) {
+  for (const f of list) {
+    const t = f.t - f.delay; if (t < 0) continue;
+    const a = clamp(1 - (t - f.life * 0.6) / (f.life * 0.4), 0, 1), pop = 1 + Math.max(0, 0.35 - t) * 1.6;
+    ctx.globalAlpha = a;
+    ctx.save(); ctx.translate(f.x, f.y + f.vy * t); ctx.scale(pop, pop);
+    ctx.font = `700 ${f.size}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(5,7,15,0.85)'; ctx.strokeText(f.s, 0, 0);
+    ctx.fillStyle = f.color; ctx.fillText(f.s, 0, 0);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+}
+let tipShown = null;
+function drawTooltip() {
+  const h = hitAt(ptr.x, ptr.y, r => r.tip);
+  const show = h && !trans && ((ptr.type === 'mouse' && ptr.hoverT > 0.3) || (ptr.down && ptr.held > 0.35));
+  if (!show) return;
+  const tp = h.tip, wMax = 330;
+  const lines = wrap(tp.body || '', wMax - 28, 15);
+  const bh = 46 + lines.length * 22;
+  let x = ptr.x + 18, y = ptr.y + 18;
+  if (x + wMax > W - 8) x = ptr.x - wMax - 18;
+  if (y + bh > H - 8) y = H - bh - 8;
+  panel(x, y, wMax, bh, { fill: 'rgba(8,11,24,0.97)', stroke: hexA(tp.color || C.ink, 0.6) });
+  txt(tp.title, x + 14, y + 22, { size: 16, w: 700, color: tp.color || C.ink });
+  lines.forEach((l, i) => txt(l, x + 14, y + 48 + i * 22, { size: 15, color: C.dim }));
+}
+
+// ---- Drawing: screens -----------------------------------------------------------------------
+function drawTitle() {
+  const t = state.t;
+  // a line diagram drawn across the screen: three lines that meet at 03:00
+  ctx.lineCap = 'round';
+  LANES.forEach((c, i) => {
+    ctx.strokeStyle = hexA(c, 0.55); ctx.lineWidth = 8;
+    ctx.beginPath(); const y = 520 + i * 26;
+    ctx.moveTo(-20, y); ctx.lineTo(380 + i * 30, y); ctx.lineTo(470 + i * 30, y - 90 + i * 0); ctx.lineTo(W + 20, y - 90); ctx.stroke();
+  });
+  for (let k = 0; k < 9; k++) { const x = 90 + k * 140, y = k < 3 ? 546 : 456; ctx.fillStyle = C.deep; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 3; ctx.stroke(); }
+  const trainX = ((t * 120) % (W + 300)) - 150;
+  drawTrain(trainX, 456 - (trainX > 470 ? 0 : 0), 1.1);
+  txt('LAST TRAIN · 03:00', W / 2, 168, { size: 18, w: 600, color: C.dim, align: 'center', mono: true });
+  txt(TITLE, W / 2, 238, { size: 84, w: 700, align: 'center', glow: hexA(C.green, 0.45), blur: 26 });
+  txt('종착역까지, 내리지 마십시오.', W / 2, 308, { size: 22, color: C.dim, align: 'center' });
+  const bh = isHover('start');
+  panel(W / 2 - 130, 352, 260, 72, { fill: bh ? hexA(C.green, 0.25) : 'rgba(61,220,151,0.12)', glow: C.green, blur: bh ? 26 : 14, r: 36 });
+  txt('탑승하기', W / 2, 389, { size: 26, w: 700, align: 'center', color: C.green });
+  region('start', W / 2 - 130, 352, 260, 72, { on: startRun });
+  CONTROLS.forEach((c, i) => txt(c, W / 2, 620 + i * 28, { size: 16, color: C.dim, align: 'center' }));
+}
+function drawTrain(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  for (let k = 0; k < 2; k++) {
+    const ox = -k * 92;
+    rr(ox - 44, -26, 88, 40, 10); ctx.fillStyle = '#dfe7f7'; ctx.fill();
+    ctx.fillStyle = C.deep; for (let w = 0; w < 3; w++) { rr(ox - 34 + w * 24, -18, 18, 14, 3); ctx.fill(); }
+    ctx.fillStyle = LANES[1]; ctx.fillRect(ox - 44, 2, 88, 5);
+  }
+  ctx.save(); ctx.shadowColor = '#ffe2a0'; ctx.shadowBlur = 20; ctx.fillStyle = '#ffe9b8'; ctx.beginPath(); ctx.arc(42, -2, 4, 0, 7); ctx.fill(); ctx.restore();
+  ctx.restore();
+}
+function drawPlay() {
+  const m = state.mode;
+  if (m === 'pick') { drawPick(); return; }
+  if (m === 'combat' && cb) { drawCombat(); }
+  else if (m === 'map') drawMap();
+  else if (m === 'event') drawEvent();
+  else if (m === 'reward') drawReward();
+  else if (m === 'offer') drawOffer();
+  else if (m === 'swap') drawSwap();
+  drawParty();
+  drawTopBar();
+  drawFloaters(state.floaters);
+}
+function drawPick() {
+  txt('누가 막차에 올랐나', W / 2, 70, { size: 34, w: 700, align: 'center' });
+  txt('주인공은 패시브를 하나씩 가진다. 나머지 셋은 아직 비어 있다.', W / 2, 112, { size: 18, color: C.dim, align: 'center' });
+  DATA.HEROES.forEach((d, i) => {
+    const x = 150 + i * 510, y = 150, w = 470, hh = 520, id = 'hero-' + i, hov = isHover(id);
+    panel(x, y, w, hh, { fill: hov ? 'rgba(20,30,56,0.95)' : C.panel, glow: hov ? C.green : null, stroke: C.line2, r: 18 });
+    ctx.save(); rr(x, y, 200, hh, 18); ctx.clip();
+    ctx.fillStyle = hexA(LANES[i], 0.1); ctx.fillRect(x, y, 200, hh);
+    drawPerson(d.fig, x + 100, y + 470, 360, C.hero, hexA(LANES[i], 0.7), { t: state.t, phase: i * 2, blur: 20 });
+    ctx.restore();
+    txt(`${i + 1}`, x + 22, y + 30, { size: 18, w: 700, mono: true, color: C.dim });
+    const tx = x + 220;
+    txt(d.title, tx, y + 44, { size: 16, color: C.dim });
+    txt(d.name, tx, y + 80, { size: 34, w: 700 });
+    let cx2 = tx; for (const t of d.tags) { const s = DATA.SYNERGIES.find(q => q.id === t); cx2 += chip(cx2, y + 124, t, s.color, { size: 14 }) + 6; }
+    const dieR = d.passive.id === 'allin' ? [1, 8] : d.die;
+    txt('생명력', tx, y + 170, { size: 15, color: C.dim }); txt(`${d.hp}`, tx + 230, y + 170, { size: 18, w: 700, mono: true, align: 'right', color: C.red });
+    txt('정신력', tx, y + 198, { size: 15, color: C.dim }); txt(`${d.san}`, tx + 230, y + 198, { size: 18, w: 700, mono: true, align: 'right', color: C.purple });
+    txt('주사위', tx, y + 226, { size: 15, color: C.dim }); txt(`${dieR[0]}~${dieR[1]} x${tune.hero_dice}`, tx + 230, y + 226, { size: 18, w: 700, mono: true, align: 'right' });
+    ctx.fillStyle = C.line; ctx.fillRect(tx, y + 252, 230, 1);
+    txt('패시브', tx, y + 276, { size: 14, color: C.green, w: 700 });
+    txt(d.passive.name, tx, y + 302, { size: 19, w: 700 });
+    wrap(d.passive.text, 230, 15).forEach((l, k) => txt(l, tx, y + 332 + k * 23, { size: 15, color: C.dim }));
+    panel(tx, y + hh - 76, 230, 54, { fill: hov ? hexA(C.green, 0.22) : hexA(C.green, 0.1), stroke: hexA(C.green, 0.6), r: 27 });
+    txt('이 사람으로', tx + 115, y + hh - 48, { size: 18, w: 700, color: C.green, align: 'center' });
+    region(id, x, y, w, hh, { on: () => pickHero(i) });
+  });
+}
+function mapX(c) { const start = Math.max(0, state.col - 1); return 320 + (c - start) * 84; }
+const LANE_Y = [196, 300, 404];
+function drawMap() {
+  const start = Math.max(0, state.col - 1), end = Math.min(tune.boss_max_station, start + 10);
+  panel(250, 76, 1018, 426, { fill: 'rgba(8,12,26,0.82)' });
+  txt('노선도', 274, 104, { size: 18, w: 700 });
+  txt(`앞쪽 ${tune.map_reveal}역까지 정체가 보인다`, 352, 105, { size: 14, color: C.dim });
+  // legend
+  let lx = 760; for (const k of ['fight', 'elite', 'event', 'rest', 'transfer']) { const ti = TYPE_INFO[k]; ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(lx, 104, 11, 0, 7); ctx.fill(); drawNodeGlyph(k, lx, 104, 13, '#141a30'); txt(ti.name, lx + 16, 105, { size: 13, color: C.dim }); lx += 30 + textW(ti.name, 13) + 14; }
+  const reach = reachable();
+  // links
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let c = start; c < end; c++) {
+    for (const n of state.map[c]) {
+      for (const l2 of n.next) {
+        const x1 = mapX(c), y1 = c === 0 ? LANE_Y[1] : LANE_Y[n.l], x2 = mapX(c + 1), y2 = LANE_Y[l2];
+        const traveled = state.visited.some((v, k) => v.c === c && v.l === n.l && state.visited[k + 1] && state.visited[k + 1].c === c + 1 && state.visited[k + 1].l === l2);
+        const isNext = c === state.col && n.l === state.lane;
+        const beyondBoss = c + 1 > state.bossStation;
+        ctx.strokeStyle = hexA(LANES[c === 0 ? l2 : n.l], beyondBoss ? 0.08 : traveled ? 0.95 : isNext ? 0.8 : 0.3);
+        ctx.lineWidth = traveled ? 9 : isNext ? 8 : 6;
+        ctx.beginPath(); ctx.moveTo(x1, y1);
+        if (y1 === y2) ctx.lineTo(x2, y2); else { const mx = (x1 + x2) / 2; ctx.lineTo(mx - 18, y1); ctx.lineTo(mx + 18, y2); ctx.lineTo(x2, y2); }
+        ctx.stroke();
+      }
+    }
+  }
+  // stations
+  for (let c = start; c <= end; c++) {
+    const visible = c - state.col <= tune.map_reveal;
+    const beyondBoss = c > state.bossStation;
+    if (c === state.bossStation) continue;
+    for (const n of state.map[c]) {
+      const x = mapX(c), y = c === 0 ? LANE_Y[1] : LANE_Y[n.l];
+      if (c === 0 && n.l !== 1) continue;
+      const isReach = reach.includes(n), here = c === state.col && n.l === state.lane;
+      const hov = isReach && isHover('node-' + c + '-' + n.l);
+      ctx.globalAlpha = beyondBoss ? 0.25 : 1;
+      const r = visible ? (isReach ? 17 : 14) : 8;
+      if (isReach) { ctx.save(); ctx.shadowColor = LANES[n.l]; ctx.shadowBlur = 16 + Math.sin(state.t * 4) * 6; }
+      ctx.fillStyle = visible ? C.ink : C.deep; ctx.beginPath(); ctx.arc(x, y, r + (hov ? 3 : 0), 0, 7); ctx.fill();
+      if (isReach) ctx.restore();
+      ctx.strokeStyle = n.type === 'transfer' && visible ? C.gold : LANES[n.l]; ctx.lineWidth = visible ? 4 : 3; ctx.stroke();
+      if (visible && n.type === 'transfer') { ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 7); ctx.strokeStyle = hexA(C.gold, 0.7); ctx.lineWidth = 2; ctx.stroke(); }
+      if (visible && c > 0) drawNodeGlyph(n.type, x, y, r * 0.95, n.type === 'elite' ? '#b8233a' : '#141a30');
+      if (isReach) region('node-' + c + '-' + n.l, x - 32, y - 32, 64, 64, { on: () => travel(n), tip: { title: `${stationName(c, n.l)} · ${TYPE_INFO[n.type].name}`, body: TYPE_INFO[n.type].desc, color: TYPE_INFO[n.type].color } });
+      ctx.globalAlpha = 1;
+      if (here) {
+        drawTrain(x, y - 38, 0.55);
+        txt('현재', x, y + 34, { size: 13, w: 700, align: 'center', color: C.green });
+      }
+    }
+    // station numbers along the top of the line map
+    ctx.globalAlpha = beyondBoss ? 0.3 : 1;
+    txt(`${c}`, mapX(c), 146, { size: 14, w: 700, align: 'center', mono: true, color: c === state.col ? C.green : C.faint });
+    ctx.globalAlpha = 1;
+  }
+  // the boss marker, wherever the run has moved him
+  if (state.bossStation <= end) {
+    const bx = mapX(state.bossStation), pul = Math.sin(state.t * 3) * 0.5 + 0.5;
+    rr(bx - 34, LANE_Y[0] - 40, 68, LANE_Y[2] - LANE_Y[0] + 80, 34); ctx.fillStyle = hexA(C.red, 0.1 + pul * 0.06); ctx.fill();
+    ctx.save(); ctx.shadowColor = C.red; ctx.shadowBlur = 20; ctx.strokeStyle = C.red; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); rr(bx - 34, LANE_Y[0] - 40, 68, LANE_Y[2] - LANE_Y[0] + 80, 34); ctx.clip();
+    drawEnemy('conductor', bx, LANE_Y[2] + 40, 0.5, state.t, { fill: '#160d14' }); ctx.restore();
+    txt('검은 차장', bx, LANE_Y[2] + 64, { size: 14, w: 700, align: 'center', color: C.red });
+    txt(`${state.bossStation}`, bx, 146, { size: 14, w: 700, align: 'center', mono: true, color: C.red });
+  } else {
+    const ex = 1236; tri(ex, LANE_Y[1], 10, 'right', C.red);
+    txt(`보스 ${state.bossStation}역`, ex - 18, LANE_Y[1] - 26, { size: 14, w: 700, align: 'right', color: C.red });
+  }
+  // destination cards: the stations reachable next, big enough for a thumb
+  txt('다음 역을 고르세요', 262, 524, { size: 16, w: 700, color: C.dim });
+  const n = reach.length, cw = Math.min(330, (1000 - (n - 1) * 14) / Math.max(1, n));
+  reach.forEach((node, i) => {
+    const x = 262 + i * (cw + 14), y = 542, hh = 160, id = 'dest-' + i, hov = isHover(id);
+    const boss = node.c >= state.bossStation;
+    const ti = boss ? TYPE_INFO.boss : TYPE_INFO[node.type];
+    panel(x, y, cw, hh, { fill: hov ? 'rgba(22,32,60,0.96)' : C.panel2, glow: hov ? LANES[node.l] : null, stroke: hexA(LANES[node.l], 0.5), r: 16 });
+    ctx.fillStyle = LANES[node.l]; rr(x, y, 8, hh, 4); ctx.fill();
+    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(x + 50, y + 52, 24, 0, 7); ctx.fill(); ctx.strokeStyle = LANES[node.l]; ctx.lineWidth = 5; ctx.stroke();
+    drawNodeGlyph(boss ? 'boss' : node.type, x + 50, y + 52, 22, node.type === 'elite' || boss ? '#b8233a' : '#141a30');
+    txt(`${node.c}역`, x + 88, y + 36, { size: 14, w: 700, mono: true, color: C.dim });
+    txt(stationName(node.c, node.l), x + 88, y + 62, { size: 24, w: 700 });
+    txt(ti.name, x + 24, y + 108, { size: 18, w: 700, color: ti.color });
+    txt(ti.desc, x + 24 + textW(ti.name, 18, 700) + 10, y + 109, { size: 15, color: C.dim });
+    txt(`${i + 1}`, x + cw - 20, y + 26, { size: 16, w: 700, mono: true, color: C.faint, align: 'right' });
+    if (node.l !== state.lane) txt(`${['초록', '파랑', '노랑'][node.l]} 선으로 갈아탐`, x + 24, y + 138, { size: 13, color: hexA(LANES[node.l], 0.9) });
+    region(id, x, y, cw, hh, { on: () => travel(node) });
+  });
+  if (state.log[0]) txt(state.log[0], 1250, 524, { size: 14, color: C.dim, align: 'right' });
+}
+function signPanel(name, num, title, color) {
+  panel(262, 78, 1004, 88, { fill: '#0c1124', stroke: hexA(color, 0.6), r: 12 });
+  ctx.fillStyle = color; ctx.fillRect(262, 152, 1004, 6);
+  ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(312, 118, 26, 0, 7); ctx.fill(); ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.stroke();
+  txt(`${num}`, 312, 119, { size: 20, w: 700, align: 'center', mono: true, color: '#141a30' });
+  txt(name, 356, 116, { size: 34, w: 700 });
+  txt(title, 1240, 118, { size: 22, w: 700, align: 'right', color });
+}
+function drawEvent() {
+  const ev = state.ev, def = ev.def, color = def.boss ? C.red : ev.dungeon ? (ev.dungeon.good ? C.green : C.red) : LANES[state.lane];
+  signPanel(ev.sign, state.col, def.title, color);
+  // the story text, typed at the reader's speed
+  panel(262, 176, 1004, 230, { fill: 'rgba(8,12,26,0.86)' });
+  const lines = wrap(def.text, 950, 21);
+  let left = Math.floor(ev.typed);
+  lines.forEach((l, i) => { if (left <= 0) return; const s = l.slice(0, left); left -= l.length + 1; txt(s, 290, 214 + i * 33, { size: 21, color: C.ink }); });
+  region('skip-text', 262, 176, 1004, 230, { on: () => { if (ev.typed < def.text.length) ev.typed = def.text.length; } });
+  const ready = ev.typed >= def.text.length;
+  if (ev.phase === 'read') {
+    def.choices.forEach((ch, i) => {
+      const y = 418 + i * 98, id = 'choice-' + i, hov = isHover(id) && ready;
+      const lacks = ch.cost && state.tickets < ch.cost;
+      ctx.globalAlpha = ready ? (lacks ? 0.45 : 1) : 0.25;
+      panel(262, y, 1004, 86, { fill: hov ? 'rgba(24,34,64,0.97)' : C.panel2, glow: hov ? color : null, stroke: C.line2, r: 14 });
+      rr(278, y + 24, 38, 38, 10); ctx.fillStyle = hexA(color, 0.18); ctx.fill();
+      txt(`${i + 1}`, 297, y + 44, { size: 18, w: 700, mono: true, align: 'center', color });
+      const bare = !ch.fx.length && !ch.boss;
+      txt(ch.label + (ch.cost ? `  (승차권 ${ch.cost})` : ''), 332, bare ? y + 43 : y + 28, { size: 21, w: 700 });
+      let cx = 332; const cy = y + 62;
+      const chips = ch.fx.map(fx => fxLabel(fx));
+      for (const c of chips) {
+        if (c.sub) { cx += chip(cx, cy, c.s, c.c, { size: 13, h: 24 }) + 6; for (const [k, sub] of c.sub.entries()) { txt(k === 0 ? '성공' : '실패', cx, cy + 1, { size: 12, color: C.faint }); cx += 32; for (const s2 of sub) { const l2 = fxLabel(s2); cx += drawWarpChip(cx, cy, l2, s2) + 4; } cx += 6; } continue; }
+        const fxRaw = ch.fx[chips.indexOf(c)];
+        cx += drawWarpChip(cx, cy, c, fxRaw) + 6;
+      }
+      if (ch.boss) { const d = ch.boss; cx += chip(cx, cy, `보스 ${Math.abs(d)}역 ${d < 0 ? '당김' : '미룸'}`, d < 0 ? C.orange : C.purple, { size: 13, h: 24, arrow: d < 0 ? 'left' : 'right' }) + 6; }
+      ctx.globalAlpha = 1;
+      if (ready) region(id, 262, y, 1004, 86, { on: () => choose(i) });
+    });
+  } else {
+    const ch = def.choices[ev.picked];
+    panel(262, 418, 1004, 290, { fill: C.panel2, stroke: hexA(color, 0.5), r: 14 });
+    txt(ch.label, 290, 448, { size: 20, w: 700, color });
+    ev.result.forEach((r, i) => {
+      const a = clamp((ev.rt - i * 0.18) * 4, 0, 1); ctx.globalAlpha = a;
+      if (r.item) { drawItemIcon(r.item.id, 304, 490 + i * 36, 22, r.c); txt(r.s, 324, 490 + i * 36, { size: 19, w: 700, color: r.c }); }
+      else if (r.arrow) { tri(300, 490 + i * 36, 7, r.arrow, r.c); txt(r.s, 316, 490 + i * 36, { size: 19, w: 700, color: r.c }); }
+      else txt(r.s, 292, 490 + i * 36, { size: 19, w: 700, color: r.c });
+      ctx.globalAlpha = 1;
+    });
+    const hov = isHover('continue');
+    panel(1066, 632, 184, 62, { fill: hov ? hexA(color, 0.3) : hexA(color, 0.14), glow: color, blur: hov ? 22 : 10, r: 31 });
+    txt('계속', 1158, 664, { size: 21, w: 700, align: 'center', color });
+    region('continue', 262, 418, 1004, 290, { on: eventContinue });
+  }
+}
+function drawWarpChip(x, y, lab, fx) { // a number warped by low sanity flickers to its true value now and then
+  let s = lab.s, c = lab.c;
+  if (lab.n != null && distort() > 0) {
+    const raw = fxLabel(fx, true);
+    const tick = Math.floor(state.t * 7), g = hash(tick + x * 0.01);
+    if (raw.s !== s && g > 0.86) { s = raw.s; c = '#ffffff'; x += (g - 0.93) * 30; }
+    const w = chip(x, y, s, c, { size: 13, h: 24 });
+    ctx.fillStyle = hexA(C.purple, 0.5); ctx.fillRect(x + 4, y + 12, w - 8, 1.5);
+    return w;
+  }
+  return chip(x, y, s, c, { size: 13, h: 24 });
+}
+function drawDie(d, x, y, s, sel) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(d.rot || 0);
+  const k = 1 + (d.pop || 0) * 0.18 + (sel ? 0.08 : 0); ctx.scale(k, k);
+  const col = d.color;
+  if (sel) { ctx.shadowColor = col; ctx.shadowBlur = 24; }
+  rr(-s / 2, -s / 2, s, s, s * 0.2); ctx.fillStyle = d.owner === 'hero' ? '#eef6f2' : '#e3e8f5'; ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 4; ctx.strokeStyle = col; ctx.stroke();
+  // the face: pips while tumbling, the final number once it lands
+  let face = d.value;
+  if (d.state === 'rolling') face = 1 + Math.floor(hash(d.i * 13 + Math.floor(d.t / 0.06)) * 6);
+  const pip = (px, py) => { ctx.beginPath(); ctx.arc(px * s, py * s, s * 0.075, 0, 7); ctx.fill(); };
+  ctx.fillStyle = '#141a30';
+  if (d.state === 'rolling' || face <= 6 && !d.mods.length) {
+    const P = { 1: [[0, 0]], 2: [[-0.22, -0.22], [0.22, 0.22]], 3: [[-0.22, -0.22], [0, 0], [0.22, 0.22]], 4: [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]], 5: [[-0.22, -0.22], [0.22, -0.22], [0, 0], [-0.22, 0.22], [0.22, 0.22]], 6: [[-0.22, -0.24], [0.22, -0.24], [-0.22, 0], [0.22, 0], [-0.22, 0.24], [0.22, 0.24]] };
+    (P[clamp(face, 1, 6)] || P[1]).forEach(([a, b]) => pip(a, b));
+  } else {
+    ctx.font = `700 ${s * 0.56}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(face), 0, s * 0.02);
+  }
+  ctx.restore();
+}
+function drawCombat() {
+  const sx = cb.shake ? (hash(cb.t * 60) - 0.5) * cb.shake : 0, sy = cb.shake ? (hash(cb.t * 60 + 9) - 0.5) * cb.shake : 0;
+  ctx.save(); ctx.translate(sx, sy);
+  // the platform floor
+  const gy = 478;
+  ctx.fillStyle = 'rgba(10,14,30,0.6)'; ctx.fillRect(250, gy, 1030, 4);
+  ctx.fillStyle = hexA(LANES[state.lane], 0.35); ctx.fillRect(250, gy + 4, 1030, 2);
+  // turn and boss rule
+  const tl = cb.limit, over = cb.turn > tl;
+  panel(640, 84, 260, 44, { fill: over ? hexA(C.purple, 0.2) : C.panel2, stroke: over ? C.purple : C.line2, r: 22 });
+  txt(over ? `턴 ${cb.turn} · 지연 중` : `턴 ${cb.turn} / ${tl}`, 770, 106, { size: 19, w: 700, align: 'center', mono: !over, color: over ? C.purple : C.ink });
+  region('turns', 640, 84, 260, 44, { tip: { title: '턴 제한', body: `${tl}턴을 넘기면 매 턴 정신력 -${tune.overtime_sanity}. ${tune.fast_win_turns}턴 안에 이기면 보스가 1역 당겨지고, 더 걸리면 1역 미뤄진다.` } });
+  if (!cb.o.boss) {
+    const fast = cb.turn <= tune.fast_win_turns;
+    chip(916, 106, fast ? `${tune.fast_win_turns}턴 안 승리: 보스 1역 당김` : '보스 1역 미뤄짐', fast ? C.orange : C.purple, { size: 13, h: 26, arrow: fast ? 'left' : 'right' });
+  } else chip(916, 106, `위험도 x${cb.o.mult.toFixed(2)}`, C.red, { size: 13, h: 26 });
+  // the party: the protagonist in front, passengers behind
+  state.party.forEach((p, i) => drawPerson(p.fig, [300, 452, 336][i], gy, [124, 118, 112][i], hexA(C.pass, [0.32, 0.3, 0.22][i]), null, { t: state.t, phase: i }));
+  const h = hero();
+  const heroHurt = cb.fl.some(f => f.color === C.red && f.t < 0.2);
+  drawPerson(h.fig, 372, gy, 210, heroHurt ? '#ffd5da' : C.hero, hexA(C.green, 0.6), { t: state.t, blur: 18 });
+  // block
+  const selDie = cb.sel >= 0 ? cb.dice[cb.sel] : null;
+  const dragging = ptr.down && ptr.moved && ptr.downHit && ptr.downHit.die != null;
+  const aiming = cb.phase === 'player' && (selDie || dragging);
+  const aimDie = dragging ? cb.dice[ptr.downHit.die] : selDie;
+  if (aiming) { const hb = isHover('block'); rr(286, 222, 172, 256, 20); ctx.fillStyle = hexA(C.green, hb ? 0.2 : 0.08); ctx.fill(); ctx.setLineDash([8, 6]); ctx.strokeStyle = hexA(C.green, 0.8); ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); txt('방어', 372, 242, { size: 16, w: 700, align: 'center', color: C.green }); }
+  if (aiming && aimDie) { const bv = blockValue(aimDie).v; panel(334, 300, 76, 60, { fill: 'rgba(8,11,24,0.9)', stroke: hexA(C.green, 0.7), r: 14 }); txt(`+${bv}`, 372, 331, { size: 36, w: 700, mono: true, align: 'center', color: C.green }); }
+  if (cb.block > 0 || aiming) {
+    drawItemIcon('shield', 372, 512, 40, cb.block ? C.green : hexA(C.green, 0.3));
+    txt(`${cb.block}`, 372, 512, { size: 18, w: 700, mono: true, align: 'center', color: '#0b1a14' });
+  }
+  region('block', 286, 222, 172, 308, { target: 'block', on: () => { if (cb.sel >= 0) useDie(cb.sel, 'block'); }, tip: { title: `방어 ${cb.block}`, body: '주사위를 여기에 쓰면 그 수만큼 이번 적 턴의 피해를 막는다. 다음 턴이 되면 사라진다.', color: C.green } });
+  // enemies
+  cb.enemies.forEach((e, i) => {
+    const box = ENEMY_BOX[e.kind];
+    const s = e.kind === 'conductor' ? 0.8 : e.kind === 'gate' ? 0.82 : 0.86;
+    if (e.dead) { const a = clamp(1 - e.deadT * 1.5, 0, 1); if (a <= 0) return; ctx.globalAlpha = a; }
+    const lx = e.lunge ? -Math.sin(e.lunge * Math.PI) * 30 : 0;
+    const tgt = aiming && !e.dead, hov = tgt && isHover('enemy-' + i);
+    if (tgt) { ctx.save(); ctx.globalAlpha = 0.18 + (hov ? 0.2 : 0) + Math.sin(state.t * 5) * 0.05; ctx.fillStyle = C.orange; ctx.beginPath(); ctx.ellipse(e.x, e.gy, box.w * s * 0.55, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    drawEnemy(e.kind, e.x + lx, e.gy, s, state.t + e.phase, { fill: e.flash > 0 ? '#ffffff' : (e.kind === 'conductor' ? '#121522' : undefined), rim: hov ? C.orange : null });
+    if (e.dead) { ctx.globalAlpha = 1; return; }
+    // health, block
+    const bw = 150, bx = e.x - bw / 2, by = e.gy + 30;
+    txt(e.name, e.x, e.gy + 15, { size: 14, w: 700, align: 'center', color: C.dim });
+    bar(bx, by, bw, 12, e.hp, e.maxHp, C.red);
+    txt(`${e.hp}/${e.maxHp}`, e.x, by + 27, { size: 15, w: 700, align: 'center', mono: true });
+    if (e.block > 0) { drawItemIcon('shield', bx - 18, by + 6, 30, C.green); txt(`${e.block}`, bx - 18, by + 7, { size: 13, w: 700, mono: true, align: 'center', color: '#0b1a14' }); }
+    if (e.str) chip(e.x + bw / 2 - 4, by + 27, `+${e.str}`, C.orange, { size: 12, h: 20 });
+    // intent above the head: what it will do, and for how much
+    const top = e.gy - box.h * s - 30;
+    if (e.intent && cb.phase !== 'win') {
+      const m = e.intent, rg = intentRange(e);
+      let icon = 'sword', col = C.orange, label = '';
+      if (m.type === 'atk') label = `${rg[0]}~${rg[1]}`;
+      else if (m.type === 'multi') label = `${rg[0]}~${rg[1]} x${m.times}`;
+      else if (m.type === 'san') { icon = 'eye'; col = C.purple; label = `정신 ${rg[0]}~${rg[1]}`; }
+      else if (m.type === 'block') { icon = 'shield'; col = C.green; label = `방어 ${m.die[0] + e.bonus}~${m.die[1] + e.bonus}`; }
+      else if (m.type === 'buff') { icon = 'up'; col = C.gold; label = '강화'; }
+      else if (m.type === 'fortify') { icon = 'up'; col = C.gold; label = `방어+강화`; }
+      const lw = textW(label, 18, 700, true) + 48;
+      panel(e.x - lw / 2, top - 20, lw, 40, { fill: 'rgba(8,11,24,0.92)', stroke: hexA(col, 0.8), r: 20 });
+      drawItemIcon(icon, e.x - lw / 2 + 22, top, 22, col);
+      txt(label, e.x - lw / 2 + 38, top + 1, { size: 18, w: 700, mono: true, color: col });
+      region('intent-' + i, e.x - lw / 2, top - 20, lw, 40, { tip: { title: `${e.name}: ${m.name}`, body: intentText(e), color: col } });
+      if (e.roll) { // the enemy's own die, rolling above its intent
+        const rt = e.roll.t, rx = e.x + lw / 2 + 30, ry = top;
+        const fake = { value: e.roll.done ? e.roll.val : 1 + Math.floor(hash(i * 5 + Math.floor(rt / 0.06)) * 6), state: e.roll.done ? 'ready' : 'rolling', i: 40 + i, t: rt, rot: e.roll.done ? 0 : rt * 14, pop: e.roll.done ? 0.5 : 0, owner: 'enemy', color: col, mods: [] };
+        if (typeof fake.value === 'string') fake.mods = ['x'];
+        if (enemyRolls(m)) drawDie(fake, rx, ry, 42, false);
+      }
+    }
+    if (tgt && aimDie) { // what the held die would do here, every bonus counted
+      const pv = attackValue(aimDie, e).v, through = Math.max(0, pv - e.block);
+      const cy = e.gy - box.h * s * 0.5, sub = pv !== aimDie.value ? `주사위 ${aimDie.value} → ${pv}` : '';
+      const pw = Math.max(76, sub ? textW(sub, 14, 700) + 24 : 0), ph = sub ? 84 : 62;
+      panel(e.x - pw / 2, cy - 32, pw, ph, { fill: 'rgba(8,11,24,0.9)', stroke: hexA(C.orange, hov ? 1 : 0.6), lw: hov ? 2.5 : 1.5, r: 14 });
+      txt(`${through}`, e.x, cy, { size: hov ? 44 : 38, w: 700, mono: true, align: 'center', color: C.orange });
+      if (sub) txt(sub, e.x, cy + 36, { size: 14, w: 700, align: 'center', color: C.gold });
+    }
+    region('enemy-' + i, e.x - box.w * s / 2, e.gy - box.h * s, box.w * s, box.h * s + 70, { target: i, on: () => { if (cb.sel >= 0) useDie(cb.sel, i); },
+      tip: { title: `${e.name} · ${e.def.kind}`, body: `체력 ${e.hp}/${e.maxHp}${e.block ? `, 방어 ${e.block}` : ''}${e.str ? `, 강화 +${e.str}` : ''}\n다음 행동: ${intentText(e)}${e.def.kind === '괴이' ? '\n괴이 계열: 퇴마 효과가 통한다.' : '\n사물: 퇴마 효과가 통하지 않는다.'}`, color: C.orange } });
+  });
+  ctx.restore();
+  // the dice tray
+  panel(290, 574, 740, 132, { fill: 'rgba(9,13,28,0.9)', stroke: C.line2, r: 18 });
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth = 1; for (let k = 0; k < 14; k++) { ctx.beginPath(); ctx.moveTo(300 + k * 54, 580); ctx.lineTo(300 + k * 54 - 40, 700); ctx.stroke(); }
+  for (const d of cb.dice) {
+    if (d.state === 'used') { rr(d.tx - 34, d.ty - 34, 68, 68, 14); ctx.setLineDash([5, 5]); ctx.strokeStyle = C.line2; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
+  }
+  for (const d of cb.dice) {
+    if (d.state === 'used') continue;
+    const sel = cb.sel === d.i;
+    let x = d.x, y = d.y;
+    if (dragging && ptr.downHit.die === d.i) { x = ptr.x; y = ptr.y; }
+    const spent = cb.phase !== 'player' && cb.phase !== 'roll' && d.state === 'ready'; // left unused: gone with the turn
+    if (spent) ctx.globalAlpha = 0.3;
+    drawDie(d, x, y, 70, sel);
+    ctx.globalAlpha = 1;
+    if (d.state === 'ready') {
+      txt(d.name.length > 5 ? d.name.slice(0, 5) : d.name, d.tx, d.ty + 50, { size: 12, align: 'center', color: C.dim });
+      if (d.mods.length && d.pop > 0) d.mods.forEach((m, k) => txt(m, d.tx, d.ty - 52 - k * 18, { size: 13, w: 700, align: 'center', color: C.gold }));
+      region('die-' + d.i, d.tx - 40, d.ty - 40, 80, 92, { die: d.i, press: () => { if (cb.phase === 'player') { cb.sel = d.i; sfx('select'); } },
+        tip: { title: `${d.name}의 주사위: ${d.value}`, body: `범위 ${d.min}~${d.max}, 굴린 눈 ${d.base}${d.mods.length ? '\n' + d.mods.join('\n') : ''}`, color: d.color } });
+    }
+  }
+  // aim line from the selected die
+  if (selDie && selDie.state === 'ready' && !dragging) {
+    const hh = hitAt(ptr.x, ptr.y, r => r.target != null);
+    if (hh && ptr.type === 'mouse') { ctx.strokeStyle = hexA(hh.target === 'block' ? C.green : C.orange, 0.7); ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(selDie.x, selDie.y - 40); ctx.quadraticCurveTo((selDie.x + ptr.x) / 2, Math.min(selDie.y, ptr.y) - 120, ptr.x, ptr.y); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  // end turn
+  const canEnd = cb.phase === 'player', hov = canEnd && isHover('endturn');
+  ctx.globalAlpha = canEnd ? 1 : 0.4;
+  panel(1050, 586, 206, 108, { fill: hov ? hexA(C.orange, 0.28) : hexA(C.orange, 0.12), glow: canEnd ? C.orange : null, blur: hov ? 24 : 10, r: 20 });
+  txt('턴 종료', 1153, 630, { size: 24, w: 700, align: 'center', color: C.orange });
+  txt('Space', 1153, 664, { size: 13, align: 'center', color: C.dim, mono: true });
+  ctx.globalAlpha = 1;
+  region('endturn', 1050, 586, 206, 108, { on: endTurn });
+  // the line of what just happened
+  const msg = cb.phase === 'player' && cb.sel < 0 && cb.turn === 1 && state.stats.fights === 1 && cb.dice.every(d => d.state !== 'used') ? '주사위를 탭하고, 공격할 적이나 주인공(방어)을 탭하세요' : cb.msg;
+  if (msg) txt(msg, 660, 556, { size: textW(msg, 17, 700) > 720 ? 15 : 17, w: 700, align: 'center', color: C.ink });
+  drawFloaters(cb.fl);
+  if (cb.phase === 'win') { const a = clamp((1.1 - cb.wait) * 3, 0, 1); ctx.globalAlpha = a; txt(cb.o.boss ? '검은 차장이 쓰러졌다' : '괴이가 흩어졌다', 760, 230, { size: 40, w: 700, align: 'center', glow: C.green }); ctx.globalAlpha = 1; }
+  if (cb.phase === 'lose' || cb.phase === 'done' && hero().hp <= 0) { ctx.fillStyle = `rgba(0,0,0,${clamp((1.2 - cb.wait), 0, 0.7)})`; ctx.fillRect(0, 0, W, H); }
+}
+function intentText(e) {
+  const m = e.intent, rg = intentRange(e);
+  if (!m) return '';
+  if (m.type === 'atk') return `${m.name}: 주사위 ${rg[0]}~${rg[1]}만큼 공격`;
+  if (m.type === 'multi') return `${m.name}: ${rg[0]}~${rg[1]}로 ${m.times}번 공격`;
+  if (m.type === 'san') return `${m.name}: 정신력을 ${rg[0]}~${rg[1]} 깎는다 (방어로 막을 수 없다)`;
+  if (m.type === 'block') return `${m.name}: 방어 ${m.die[0] + e.bonus}~${m.die[1] + e.bonus}`;
+  if (m.type === 'buff') return `${m.name}: 다른 괴이들의 공격 +${m.amount}`;
+  if (m.type === 'fortify') return `${m.name}: 방어 ${m.die[0]}~${m.die[1]}, 공격 +${m.amount}`;
+  return m.name;
+}
+function drawCard(x, y, w, h, c, id, keyN) {
+  const def = c.def, col = RAR[def.rarity].color, hov = isHover(id);
+  const lift = hov ? -8 : 0;
+  y += lift;
+  panel(x, y, w, h, { fill: hov ? 'rgba(24,32,60,0.98)' : C.panel2, glow: hov || def.rarity === 'legend' || def.rarity === 'curse' ? col : null, blur: hov ? 26 : 12, stroke: hexA(col, 0.6), r: 18 });
+  ctx.fillStyle = col; rr(x + 18, y + 18, 64, 26, 13); ctx.fill();
+  txt(RAR[def.rarity].name, x + 50, y + 32, { size: 14, w: 700, align: 'center', color: '#0b0e1a' });
+  txt(c.kind === 'item' ? '아이템' : '승객', x + w - 20, y + 32, { size: 14, color: C.dim, align: 'right' });
+  if (keyN) txt(`${keyN}`, x + w - 20, y + h - 22, { size: 15, w: 700, mono: true, align: 'right', color: C.faint });
+  if (c.kind === 'item') {
+    ctx.save(); rr(x + 12, y + 54, w - 24, 150, 12); ctx.fillStyle = hexA(col, 0.06); ctx.fill(); ctx.shadowColor = col; ctx.shadowBlur = 20; drawItemIcon(def.id, x + w / 2, y + 129, 84, col); ctx.restore();
+  } else { // a bust: head and shoulders fill the window
+    ctx.save(); rr(x + 12, y + 54, w - 24, 150, 12); ctx.clip(); ctx.fillStyle = hexA(col, 0.08); ctx.fillRect(x, y + 54, w, 150);
+    drawPerson(def.fig, x + w / 2, y + 66 + 230, 230, C.pass, hexA(col, 0.6), { t: state.t }); ctx.restore();
+  }
+  txt(def.name, x + w / 2, y + 230, { size: 22, w: 700, align: 'center' });
+  let yy = y + 262;
+  if (c.kind === 'passenger') {
+    txt(`주사위 ${def.die[0]}~${def.die[1]}`, x + w / 2, yy, { size: 16, w: 700, mono: true, align: 'center' });
+    yy += 28; let total = def.tags.reduce((a, t) => a + textW(t, 13, 700) + 26, 0); let tx = x + (w - total) / 2;
+    for (const t of def.tags) { const s = DATA.SYNERGIES.find(q => q.id === t); tx += chip(tx, yy, t, s.color, { size: 13, h: 24 }) + 6; }
+    yy += 26;
+    const body = def.curse ? `단점: ${def.curse.text}` : def.text;
+    wrap(body, w - 36, 14).slice(0, 3).forEach((l, k) => txt(l, x + w / 2, yy + k * 20, { size: 14, align: 'center', color: def.curse ? RAR.curse.color : C.dim }));
+  } else {
+    wrap(def.text, w - 36, 16).slice(0, 3).forEach((l, k) => txt(l, x + w / 2, yy + k * 23, { size: 16, align: 'center', color: C.ink }));
+    if (def.curse) wrap('단점: ' + def.curse, w - 36, 14).forEach((l, k) => txt(l, x + w / 2, yy + 76 + k * 20, { size: 14, align: 'center', color: RAR.curse.color }));
+  }
+  return { x, y: y - lift, w, h };
+}
+function drawReward() {
+  const rw = state.rw;
+  txt('전리품', 760, 108, { size: 34, w: 700, align: 'center', glow: hexA(C.gold, 0.4) });
+  txt('하나를 가져가거나 건너뛴다', 760, 146, { size: 17, color: C.dim, align: 'center' });
+  if (rw.ticket) { drawItemIcon('ticket', 1100, 108, 28, C.gold); txt('승차권 +1', 1122, 109, { size: 17, w: 700, color: C.gold }); }
+  const n = rw.cards.length, cw = 290, gap = 26, x0 = 760 - (n * cw + (n - 1) * gap) / 2;
+  rw.cards.forEach((c, i) => {
+    const a = clamp((rw.t - i * 0.1) * 4, 0, 1); ctx.globalAlpha = a;
+    const x = x0 + i * (cw + gap), y = 176 + (1 - a) * 30;
+    drawCard(x, y, cw, 380, c, 'card-' + i, i + 1);
+    region('card-' + i, x, y, cw, 380, { on: () => takeReward(i) });
+    ctx.globalAlpha = 1;
+  });
+  const hov = isHover('skip');
+  panel(660, 610, 200, 60, { fill: hov ? 'rgba(40,50,80,0.9)' : C.panel2, stroke: C.line2, r: 30 });
+  txt('건너뛰기', 760, 640, { size: 19, w: 700, align: 'center', color: C.dim });
+  region('skip', 660, 610, 200, 60, { on: () => { sfx('select'); proceed(); } });
+}
+function drawOffer() {
+  const of = state.offer, def = of.def, col = RAR[def.rarity].color;
+  const a = clamp(of.t * 3, 0, 1); ctx.globalAlpha = a;
+  txt('새 승객', 760, 108, { size: 34, w: 700, align: 'center', glow: hexA(col, 0.5) });
+  txt(state.party.length < 3 ? '빈 좌석에 태울 수 있다' : '좌석이 가득 찼다. 태우려면 한 명을 내리게 해야 한다', 760, 146, { size: 17, color: C.dim, align: 'center' });
+  drawCard(470, 176, 300, 400, { kind: 'passenger', def }, 'offer-card');
+  // what it would change: synergy counts with this passenger aboard
+  const tx = 800; txt('시너지 변화', tx, 200, { size: 16, w: 700, color: C.dim });
+  let y = 236;
+  for (const s of DATA.SYNERGIES) {
+    if (!def.tags.includes(s.id)) continue;
+    const n0 = syn(s.id), n1 = n0 + 1, t1 = s.tiers.filter(t => n1 >= t.n).pop();
+    chip(tx, y, s.id, s.color, { size: 14 });
+    txt(`${n0} → ${n1}`, tx + 92, y + 1, { size: 17, w: 700, mono: true, color: n1 >= 2 ? s.color : C.ink });
+    if (t1) wrap(t1.text, 300, 15).forEach((l, k) => txt(l, tx, y + 30 + k * 21, { size: 15, color: C.ink }));
+    y += t1 ? 84 : 46;
+  }
+  txt(def.title, tx, y + 10, { size: 15, color: C.dim });
+  wrap(def.text, 330, 15).forEach((l, k) => txt(l, tx, y + 36 + k * 21, { size: 15, color: C.dim }));
+  ctx.globalAlpha = 1;
+  const hA = isHover('accept'), hD = isHover('decline');
+  panel(560, 604, 220, 64, { fill: hA ? hexA(C.green, 0.3) : hexA(C.green, 0.13), glow: C.green, blur: hA ? 24 : 10, r: 32 });
+  txt('태운다', 670, 637, { size: 21, w: 700, align: 'center', color: C.green }); txt('1', 760, 637, { size: 13, mono: true, color: C.faint, align: 'right' });
+  panel(800, 604, 220, 64, { fill: hD ? 'rgba(40,50,80,0.9)' : C.panel2, stroke: C.line2, r: 32 });
+  txt('보낸다', 910, 637, { size: 21, w: 700, align: 'center', color: C.dim }); txt('2', 1000, 637, { size: 13, mono: true, color: C.faint, align: 'right' });
+  region('accept', 560, 604, 220, 64, { on: acceptOffer });
+  region('decline', 800, 604, 220, 64, { on: declineOffer });
+}
+function drawSwap() {
+  const sw = state.swap, def = sw.def;
+  txt('누구를 내리게 할까', 760, 108, { size: 34, w: 700, align: 'center' });
+  txt(`${def.name}이(가) 탈 자리가 없다. 왼쪽 승객 목록에서 한 명을 탭한다. 저주받은 승객은 내리지 않는다.`, 760, 146, { size: 17, color: C.dim, align: 'center' });
+  drawCard(610, 176, 300, 400, { kind: 'passenger', def }, 'swap-card');
+  // an arrow toward the party list
+  const t = (state.t * 1.5) % 1; ctx.globalAlpha = 1 - t; tri(560 - t * 40, 370, 14, 'left', C.green); ctx.globalAlpha = 1;
+  const hov = isHover('cancel');
+  panel(660, 610, 200, 60, { fill: hov ? 'rgba(40,50,80,0.9)' : C.panel2, stroke: C.line2, r: 30 });
+  txt('태우지 않는다', 760, 640, { size: 18, w: 700, align: 'center', color: C.dim });
+  region('cancel', 660, 610, 200, 60, { on: () => { sfx('select'); proceed(); } });
+}
+function drawEnd(won) {
+  const col = won ? C.green : C.red;
+  ctx.fillStyle = 'rgba(4,6,14,0.72)'; ctx.fillRect(0, 0, W, H);
+  txt(won ? '구간 돌파' : '막차에서 내리지 못했다', W / 2, 190, { size: 58, w: 700, align: 'center', glow: hexA(col, 0.6), blur: 30 });
+  txt(state.gained, W / 2, 262, { size: 22, color: C.dim, align: 'center' });
+  const stats = [
+    ['도달한 역', `${state.col}`], ['보스가 기다린 역', `${state.bossStation}`], ['쓰러뜨린 괴이', `${state.kills}`],
+    ['함께 탄 승객', `${state.party.length}`], ['모은 아이템', `${state.items.length}`], ['점수', `${state.score}`]];
+  stats.forEach(([k, v], i) => { const x = W / 2 - 330 + (i % 3) * 230, y = 330 + Math.floor(i / 3) * 90; panel(x, y, 200, 70, { fill: C.panel2, stroke: C.line2 }); txt(k, x + 100, y + 22, { size: 14, color: C.dim, align: 'center' }); txt(v, x + 100, y + 48, { size: 24, w: 700, mono: true, align: 'center' }); });
+  const hov = isHover('again');
+  panel(W / 2 - 130, 548, 260, 68, { fill: hov ? hexA(col, 0.3) : hexA(col, 0.13), glow: col, blur: hov ? 26 : 12, r: 34 });
+  txt('다시 탑승', W / 2, 583, { size: 24, w: 700, align: 'center', color: col });
+  txt('Enter / R', W / 2, 640, { size: 14, color: C.faint, align: 'center', mono: true });
+  region('again', W / 2 - 130, 548, 260, 68, { on: restart });
+}
+function drawFigures() {
+  txt('figures: 등장하는 모든 형체', 24, 26, { size: 18, w: 700, color: C.dim });
+  const kinds = ['moth', 'hanger', 'billboard', 'gate', 'conductor'];
+  kinds.forEach((k, i) => {
+    const x = 130 + i * 250, gy = 300, s = k === 'conductor' ? 0.62 : 0.8;
+    drawEnemy(k, x, gy, s, state.t + i, k === 'conductor' ? {} : {});
+    txt(DATA.ENEMIES[k].name, x, gy + 22, { size: 15, w: 700, align: 'center' });
+  });
+  const people = DATA.HEROES.map(h => ({ name: h.name, fig: h.fig, c: C.hero })).concat(DATA.PASSENGERS.map(p => ({ name: p.name, fig: p.fig, c: C.pass })));
+  people.forEach((p, i) => {
+    const row = Math.floor(i / 8), col = i % 8;
+    const x = 90 + col * 156, gy = 470 + row * 200;
+    drawPerson(p.fig, x, gy, 140, p.c, null, { t: state.t, phase: i });
+    txt(p.name, x, gy + 18, { size: 14, w: 700, align: 'center', color: C.dim });
+  });
+}
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function handlePointer(dt) {
+  for (const ev of pq.splice(0)) {
+    if (ev.type) ptr.type = ev.type;
+    ptr.x = ev.x; ptr.y = ev.y;
+    if (ev.k === 'down') {
+      ptr.down = true; ptr.downAt = { x: ev.x, y: ev.y }; ptr.moved = false; ptr.held = 0; ptr.long = false;
+      ptr.downHit = trans ? null : hitAt(ev.x, ev.y, r => r.on || r.press || r.die != null);
+      if (ptr.downHit && ptr.downHit.press) ptr.downHit.press();
+    } else if (ev.k === 'move') {
+      if (ptr.down && ptr.downAt && Math.hypot(ev.x - ptr.downAt.x, ev.y - ptr.downAt.y) > 14) ptr.moved = true;
+    } else if (ev.k === 'up') {
+      if (!ptr.down) continue;
+      ptr.down = false;
+      const dh = ptr.downHit; ptr.downHit = null;
+      if (ev.cancel || trans || ptr.long) continue;
+      const up = hitAt(ev.x, ev.y, r => r.on || r.target != null);
+      if (dh && dh.die != null && ptr.moved) { // a die dragged onto a target
+        const tg = hitAt(ev.x, ev.y, r => r.target != null);
+        if (tg && cb) useDie(dh.die, tg.target);
+        continue;
+      }
+      if (dh && up && dh.id === up.id && up.on) up.on();
+    }
+  }
+  if (ptr.down) { ptr.held += dt; if (!ptr.moved && ptr.held > 0.35 && ptr.type !== 'mouse') { const h = hitAt(ptr.x, ptr.y, r => r.tip); if (h) ptr.long = true; } }
+  const hv = hitAt(ptr.x, ptr.y, r => r.tip);
+  const id = hv ? hv.id : null;
+  if (id === ptr.hoverId) ptr.hoverT += dt; else { ptr.hoverId = id; ptr.hoverT = 0; }
+}
+function step() {
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
+  handlePointer(STEP);
+  BG.update(STEP);
+  if (trans) {
+    trans.t += STEP;
+    if (!trans.fired && trans.t >= trans.dur / 2) { trans.fired = true; trans.fn(); }
+    if (trans.t >= trans.dur) trans = null;
+  }
+  scenes[scene].update(STEP); hit.clear();
+  // the train's rhythm while it runs between stations
+  if (state && BG.speed > 0.6 && Math.floor(BG.time / 1.15) !== Math.floor((BG.time - STEP) / 1.15)) sfx('clack');
+  if (audio && audio.rumble) audio.rumble.gain.value = 0.06 + BG.speed * 0.12;
+}
+let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now; // a stall never fast-forwards the game
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawTransition() {
+  if (!trans) return;
+  const p = trans.t / trans.dur;
+  // the wipe: a line-colored edge sweeps across, a dark carriage behind it, then on past
+  const e = p < 0.5 ? easeInOut(p * 2) : easeInOut((p - 0.5) * 2);
+  const edge = p < 0.5 ? lerp(-80, W + 80, e) : lerp(-80, W + 80, e);
+  ctx.save();
+  ctx.fillStyle = '#05070f';
+  if (p < 0.5) ctx.fillRect(0, 0, Math.max(0, edge), H); else ctx.fillRect(Math.max(0, edge), 0, W, H);
+  ctx.shadowColor = trans.color; ctx.shadowBlur = 30; ctx.fillStyle = trans.color;
+  ctx.fillRect(edge - 5, 0, 10, H);
+  ctx.shadowBlur = 0; ctx.fillStyle = C.ink;
+  for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(edge, 80 + k * 112, 9, 0, 7); ctx.fill(); ctx.strokeStyle = '#05070f'; ctx.lineWidth = 3; ctx.stroke(); }
+  ctx.restore();
+}
+function glitchSlices() { // low sanity: the 2D screen tears too, a few rows at a time
+  const g = BG.spike; if (g < 0.2) return;
+  const r = VIEW.r;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let k = 0; k < 4; k++) {
+    const y = Math.floor(hash(Math.floor(BG.time * 20) + k * 3.1) * canvas.height), hh = Math.floor((6 + hash(k + BG.time) * 30) * r), off = (hash(k * 7 + BG.time) - 0.5) * 40 * r * g;
+    try { ctx.drawImage(canvas, 0, y, canvas.width, hh, off, y, canvas.width, hh); } catch (_) {}
+  }
+  ctx.fillStyle = `rgba(255,60,80,${0.06 * g})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+}
+function drawFrame() {
+  BG.draw();
+  ctx.clearRect(0, 0, W, H);
+  hitsNext = [];
+  // content slides a little as the wipe passes: out to the left, in from the right
+  if (trans) { const p = trans.t / trans.dur; const off = p < 0.5 ? -easeInOut(p * 2) * 50 : (1 - easeInOut((p - 0.5) * 2)) * 50; ctx.save(); ctx.translate(off, 0); ctx.globalAlpha = p < 0.5 ? 1 - p : p; }
+  scenes[scene].draw();
+  if (trans) ctx.restore();
+  drawTransition();
+  hits = hitsNext;
+  drawTooltip();
+  if (scene === 'play' && state.hero && sanState() !== 'calm') glitchSlices();
+}
+function frame() { tick(); requestAnimationFrame(frame); }
+// A headless browser on a time budget runs timers but almost no animation frames: a timer
+// ticks when no frame has come for 100 ms on a visible page; a hidden tab stays paused.
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; }, // the loop steps; a check empties it
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+};
+
+reset();
+BG.init();
+fit();
+scene = params.get('scene') || 'title';
+last = clock.now();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>

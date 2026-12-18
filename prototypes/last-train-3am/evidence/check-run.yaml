@@ -1,0 +1,187 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-18 17:28:42"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/event-lowsan.png"
+    item: "Mood: 쓸쓸하고 조용한 새벽 막차. 차분한 계산, 정신력이 떨어질 때만 화면이 찢어지듯 글리치. *(provisional)*"
+  - id: L2
+    result: fail
+    why: broken
+    evidence: "evidence/combat.png"
+    item: "Camera and scale: 완전 2D, 가로 16:9 (1280×720 기준, 비율 유지 확대). Three.js 정사영(평면) 카메라로 배경 층·빛·입자·주사위를 평면 위에 그림. 화면 전환은 2D 슬라이드·페이드·노선 와이프. *(provisional)*"
+  - id: L3
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "Shapes: 지도와 UI는 노선도처럼 둥근 모서리 직선과 원형 역 표시. 적은 각지고 일그러진 굵은 실루엣, 주인공·승객은 둥글고 단정한 실루엣. 적 4종 윤곽이 모두 다름."
+  - id: L4
+    result: pass
+    evidence: "evidence/combat.png"
+    item: "Values: 적·주사위·선택지가 가장 밝고, 배경은 어두운 남색 좁은 범위."
+  - id: L5
+    result: pass
+    evidence: "evidence/reward.png"
+    item: "Palette: 바탕 깊은 남색, 글자·빛 형광등 흰빛, 내 쪽·방어 노선 초록, 적 공격 의도 주황, 정신력 보라, 생명력·피해 붉은색. 등급색: 일반 회색, 희귀 파랑, 서사 보라, 전설 금색, 저주 검붉은. 그림자는 차갑게, 빛은 따뜻하게. *(provisional)*"
+  - id: L6
+    result: pass
+    evidence: "evidence/combat.png"
+    item: "Detail: 적 실루엣·주사위·선택지 패널에 디테일. 배경은 흐릿한 터널 선과 지나가는 조명만."
+  - id: L7
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "Rules: 평면 벡터, 선 두께 하나, 그림자 대신 부드러운 글로우 하나."
+  - id: L8
+    result: pass
+    evidence: "index.html:1638"
+    item: "Signature: 창밖 터널 조명이 화면을 천천히 훑고, 역 도착 시 형광등이 두 번 깜빡임. 정신력이 낮으면 선택지 숫자가 눈앞에서 다른 값으로 바뀜."
+  - id: L9
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "References: Slay the Spire (한눈에 읽히는 전투 화면·의도 표시·갈림길 지도), Dicey Dungeons (주사위 배정 전투), 실제 지하철 노선도 (지도와 UI의 선 언어), Citizen Sleeper (차분한 텍스트 중심 화면) *(guessed)*. Every figure drawn, no emoji, no plain circles."
+  - id: L10
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 2D · Camera: static (정사영 평면 카메라), 가로"
+  - id: F1
+    result: pass
+    evidence: "evidence/combat-aim.png"
+    item: "주사위 풀 전투: 매 턴 전원 주사위 굴림 → 공격(대상 선택)/방어 배정, 전투마다 턴 제한 (넘기면 정신력 감소), 적 4종(정예 1 포함) 각자 다른 의도"
+  - id: F2
+    result: pass
+    evidence: "evidence/map.png"
+    item: "갈림길 노선 지도 20역 + 텍스트 이벤트 (전투 없는 역 포함)"
+  - id: F3
+    result: pass
+    evidence: "evidence/event-lowsan.png"
+    item: "생명력/정신력 분리 + 정신력 왜곡 (전투 디버프, 선택지 수치 악화)"
+  - id: F4
+    result: pass
+    evidence: "evidence/reward.png"
+    item: "승객 영입·교체 (주인공 포함 4명) + 태그 시너지 5종"
+  - id: F5
+    result: pass
+    evidence: "evidence/reward.png"
+    item: "아이템/승객 5등급 (일반·희귀·서사·전설·저주), 저주는 제거 불가"
+  - id: F6
+    result: pass
+    evidence: "evidence/boss.png"
+    item: "보스 1명 + 등장 타이밍 당기기/미루기 (늦을수록 강해짐)"
+  - id: F7
+    result: pass
+    evidence: "index.html:900"
+    item: "환승 던전 2종 + 승차권 (thin stand-in)"
+  - id: S1
+    result: pass
+    evidence: "evidence/combat-aim.png"
+    item: "주사위 풀 전투 (공격/방어 배정, 대상 선택) · in the slice"
+  - id: S2
+    result: pass
+    evidence: "index.html:969"
+    item: "전투 턴 제한 (넘기면 정신력 감소) · in the slice"
+  - id: S3
+    result: pass
+    evidence: "evidence/event-lowsan.png"
+    item: "생명력/정신력 + 정신력 왜곡 · in the slice"
+  - id: S4
+    result: pass
+    evidence: "evidence/reward.png"
+    item: "승객 파티와 교체 · in the slice"
+  - id: S5
+    result: pass
+    evidence: "evidence/combat.png"
+    item: "시너지 5종 (퇴마사, 야근족, 도박꾼, 계약자, 몽유병자) · in the slice"
+  - id: S6
+    result: pass
+    evidence: "evidence/reward.png"
+    item: "아이템/승객 5등급 + 저주 · in the slice"
+  - id: S7
+    result: pass
+    evidence: "evidence/map.png"
+    item: "갈림길 노선 지도 · in the slice"
+  - id: S8
+    result: pass
+    evidence: "evidence/map.png"
+    item: "보스 등장 타이밍 · in the slice"
+  - id: S9
+    result: pass
+    evidence: "index.html:900"
+    item: "환승 던전 + 승차권 (긍정/부정 확률) · thin stand-in *(guessed)*"
+  - id: S10
+    result: pass
+    evidence: "index.html:1463"
+    item: "주인공 5명 (각자 패시브) · thin stand-in *(guessed)*"
+  - id: M1
+    result: pass
+    evidence: "evidence/combat-aim.png"
+    item: "주인공 2명 중 1명 선택 → 새벽 3시 출발역 안내 문구 → 노선 지도에서 갈림길 중 다음 역 선택 → 첫 역 이벤트에서 승객 1명 탑승 → 2역째 첫 전투: 적 머리 위에 주황색 \"2~5 공격\" 의도가 보이고, 주사위가 화면에 던져져 굴러감 → 공격/방어에 나눠 배정 → 주인공과 승객의 태그가 맞아 첫 시너지가 켜지며 주사위 숫자가 올라가는 순간이 훅이 터지는 지점."
+  - id: M2
+    result: not_run
+    mark: not assessed
+    why: "not an item: the marker that the First minute line is a guess"
+    item: "*(guessed)*"
+  - id: C1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "2역째 첫 전투는 적 1마리로 쉬움."
+  - id: C2
+    result: pass
+    evidence: "index.html:794"
+    item: "4~5역부터 적 2~3마리, 7~8역쯤 정예가 첫 진짜 위기."
+  - id: C3
+    result: pass
+    evidence: "evidence/event-lowsan.png"
+    item: "정신력이 줄면 선택지 보상이 나쁘게 보이기 시작."
+  - id: C4
+    result: pass
+    evidence: "evidence/boss.png"
+    item: "보스는 20역 근처, 당기면 약하고 미루면 강해짐."
+  - id: C5
+    result: not_run
+    mark: not assessed
+    why: "how hard a first run is needs a person's play, not a scripted run"
+    item: "첫 런에 보스까지 가기 어려움."
+  - id: C6
+    result: pass
+    evidence: "index.html:1897"
+    item: "지면 처음부터 다시."
+  - id: C7
+    result: not_run
+    mark: not assessed
+    why: "not an item: the marker that the Challenge lines are provisional"
+    item: "*(provisional)*"
+measures:
+  - id: step-time
+    value: 2.500
+    unit: ms
+    by: browser
+    detail: "mean 0.017 ms, slowest 2.500 ms, 1066 steps"

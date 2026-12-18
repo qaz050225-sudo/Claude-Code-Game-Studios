@@ -1,0 +1,20 @@
+특별한 그래픽없이	flat line-map panels, rounded rectangles, line colors and glows only; no textures or painted art	evidence/map.png
+세련된 컨셉	subway line-map UI language: station circles, line-colored rails, station sign header on events	evidence/event.png
+Three.js	three.js orthographic camera draws the carriage background: tunnel wall shader, passing lamps, light sweep, dust points, swaying straps	evidence/title.png
+모바일	landscape fit with letterbox, large tap targets (destination cards, dice 70px, end turn 206x108), long-press tooltips, rotate prompt in portrait	evidence/map.png
+그래픽보단 텍스트가 더 중요한	events are typed-out text with numbered choices and effect chips; text panels take most of the screen	evidence/event.png
+그래픽은 단순하게 미적 요소	flat vector silhouettes with one soft glow; one line weight	evidence/figures.png
+현대판타지	ghost last train, an office-worker exorcist, a debt-ridden gambler; enemies are a fluorescent moth, a strap-hanging thing, a whispering billboard, a ticket-gate warden and the Black Conductor	evidence/combat.png
+UI를 매우 세련되게	consistent panel system, rarity color pills, synergy dots, chips for every effect	evidence/reward.png
+분위기에 어울리게	deep navy, fluorescent white text, warm passing tunnel lamps, double fluorescent flicker on arrival, red glitch tears at low sanity	evidence/event-lowsan.png
+그래픽은 단순하되 보기 좋게	every person and enemy a single flat silhouette with its own outline	evidence/figures.png
+그래픽을 엉뚱하게 만들지말고	one style throughout: flat silhouettes, no emoji, no mixed art	evidence/figures.png
+슬더스처럼 눈에 확 들어오게	enemy intent badge above each enemy, HP bars under them, big dice tray and end turn button, branching line map	evidence/combat.png
+주사위는 굴러가는 이펙트	dice are thrown from the tray corner, bounce, spin and flicker faces, then settle with a pop and click; enemies roll their own die over the intent	evidence/combat.png
+모든 화면 전환도 자연스럽게 2D	every screen change is a 2D line-colored wipe with station dots, while content slides and fades	evidence/transition.png
+가로	16:9 landscape, 1280x720 logical, scaled to fit; portrait phones get a rotate prompt	evidence/play.png
+화면 방식 보통	full 2D static landscape screen as the brief's View	evidence/play.png
+그림 느낌 보통	flat vector with a soft glow	evidence/figures.png
+적 의도 보통	intent shows kind and number range (attack 1~4, sanity, block, buff)	evidence/combat.png
+분위기 보통	quiet, lonely last-train mood; glitch only when sanity is low	evidence/title.png
+2D	full 2D: flat canvas UI over a three.js orthographic (flat) background, 2D wipes between screens	evidence/combat.png

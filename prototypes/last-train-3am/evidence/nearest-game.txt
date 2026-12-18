@@ -1,0 +1,1 @@
+Nearest game: Slay the Spire (with Dicey Dungeons' dice assignment); this one differs in: most stations are short text events with choices, every party member adds a die you assign to attack or defend, a sanity meter warps the numbers printed on choices, and your choices and fight speed pull the boss's arrival station earlier (weaker) or push it later (stronger).
