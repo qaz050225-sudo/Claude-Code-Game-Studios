@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION / Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가? / Date: 2026-12-27 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>빛돌 카드 대전</title>
+<meta name="claude:search" content="빛돌. 영웅 2명을 키워 상대의 보석을 깨는 2.5D 카드 대전 게임. 로비, 덱 편집, 카드 도감, AI 대전, 개발자 모드가 있고 휴대폰 가로 화면과 PC에서 바로 할 수 있다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stage" aria-label="게임 화면"></canvas>
+<div id="ui">
+  <section id="lobby" class="scr"></section>
+  <section id="deck" class="scr" hidden></section>
+  <section id="cards" class="scr" hidden></section>
+  <section id="ready" class="scr" hidden></section>
+  <nav id="tabs" aria-label="메뉴"></nav>
+  <section id="hud" hidden>
+        <div id="caption" role="status"></div>
+    <button id="free" class="btn dark small"></button><div id="dial"><div id="round"></div><svg id="pips" viewBox="0 0 120 120" preserveAspectRatio="none" aria-hidden="true"></svg><b id="foe-mind"></b><b id="my-mind"></b><button id="main"></button><i id="token"></i></div>
+    <div id="tags"></div><div id="nums" aria-hidden="true"></div><div id="banner"></div>
+  </section>
+  <div id="corner"><button class="round-btn" id="dev-btn" aria-label="개발자 모드" hidden></button><button class="round-btn" id="menu-btn" aria-label="설정"></button></div>
+  <div id="arrive" aria-live="polite"></div>
+  <aside id="detail" hidden></aside>
+  <div id="sheet" hidden></div>
+  <div id="turn" role="alert"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M13 18h38l5 5v18l-5 5H13l-5-5V23z"/><path d="M50 27v10"/></svg><h2>화면을 가로로 돌려 주세요</h2><button class="btn">가로로 열기</button></div>
+  <aside id="dev" hidden></aside>
+</div>
+<script src="vendor/three.js"></script>
+<script src="config.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/themes.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/music.js"></script>
+<script src="js/relief.js"></script>
+<script src="js/view.js"></script>
+<script src="js/app.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/dev.js"></script>
+<script>App.start();</script>
+</body>
+</html>

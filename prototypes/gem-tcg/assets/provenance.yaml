@@ -1,0 +1,50 @@
+- path: vendor/three.js
+  origin: licensed
+  source: {product: three.js, version: "0.186.1", url: https://threejs.org}
+  licence: {id: MIT}
+  tool: "esbuild 0.28.2, one plain script for play from a file"
+  date: 2026-12-27
+  ships: true
+- path: js/icons.js
+  origin: licensed
+  source: {product: game-icons.net via @iconify-json/game-icons, version: "1.2.4", url: https://game-icons.net}
+  licence: {id: CC-BY-3.0}
+  credit: "Lorc, Delapouite and contributors"
+  date: 2026-12-27
+  ships: true
+- path: assets/fonts.css
+  origin: licensed
+  source: {product: "Hahmlet, Spectral, IBM Plex Sans KR (subset)", version: "Google Fonts main, @fontsource/spectral, 2026-12-27", url: https://github.com/google/fonts}
+  licence: {id: OFL-1.1}
+  date: 2026-12-27
+  ships: true
+- path: assets/cards/*.js
+  origin: generated
+  source: {product: "game-icons.net 도안을 겹종이 부조로 다시 구운 카드 그림. 카드마다 큰 그림 1024x1434와 작은 그림 512x717", version: "2026-12-27", url: https://game-icons.net}
+  licence: {id: CC-BY-3.0}
+  credit: "Lorc, Delapouite and contributors"
+  tool: "Blender Cycles(bpy), tools/art/icon.py, tools/art/pack.py"
+  date: 2026-12-27
+  ships: true
+- path: assets/arena/m_*.js
+  origin: generated
+  source: {product: "이 프로젝트가 직접 만든 겹종이 메뉴 배경 4장. 외부 재료 없음", version: "2026-12-27"}
+  licence: {id: LicenseRef-Project}
+  tool: "Blender Cycles(bpy), tools/art/bg.py"
+  date: 2026-12-27
+  ships: true
+- path: "assets/arena/{hanok,sakura,paris,fleet,apadana,azure}{,_pano}.js"
+  origin: generated
+  source: {product: "이 프로젝트가 직접 만든 3D 장면을 미리 그린 그림 12장(전장 6, 풍경 6). 아래 CC0 모형과 재질을 재료로 썼다", version: "2026-12-27", url: https://polyhaven.com}
+  licence: {id: CC0-1.0}
+  credit: "Poly Haven: Ship Pinnace와 Dutch Ship Large 01, Cannon 01, Island Tree 02, Jacaranda Tree, Anthurium Botany 01, Rock Moss Set 02, Stone Tiles 02, Stone Pavers, Plastered Wall 02, Wood Planks Grey, Large Sandstone Blocks (James Ray Cock, Rico Cilliers, Nicolò Zubbini, Yann Kervran, Rob Tuytel 외). ambientCG: Marble007"
+  tool: "three.js 0.186.1 누적 렌더링, numpy 후처리"
+  date: 2026-12-27
+  ships: true
+- path: assets/music/*.mp3
+  origin: user
+  source: {product: "Boundless Imagination, The Gathering, The Hidden Deck, Strategic Horizons", version: "2026-12-27", note: "사용자가 준 음원. 파일 정보에 Suno로 만들었다고 적혀 있다"}
+  licence: {id: LicenseRef-User-Provided}
+  tool: "ffmpeg, 소리는 그대로 두고 태그만 지움"
+  date: 2026-12-27
+  ships: true

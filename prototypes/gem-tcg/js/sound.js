@@ -1,0 +1,15 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
+// Date: 2026-12-27
+// 소리는 전부 Web Audio로 즉석에서 만든다.
+{
+let ac, out, bus; const S = globalThis.Sound = { muted: false };
+const start = () => { if (!ac) { try { ac = new (window.AudioContext || webkitAudioContext)(); } catch { return; } out = ac.createGain(); bus = ac.createDynamicsCompressor(); out.connect(bus); bus.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); vol(); };
+const vol = S.vol = () => { if (out) out.gain.value = S.muted ? 0 : tune.volume; };
+const tone = (f, d, type = 'sine', v = .3, to, at = 0) => { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d + .02); };
+const noise = (d, v = .3, f = 1200, q = .8, to) => { const t = ac.currentTime, n = ac.sampleRate * d | 0, b = ac.createBuffer(1, n, ac.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), k = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); if (to) k.frequency.exponentialRampToValueAtTime(to, t + d); k.Q.value = q; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(k).connect(g).connect(out); s.start(); };
+const pluck = (f, v = .12, at = 0) => { tone(f, 1.3, 'triangle', v, f * .995, at); tone(f * 2, .5, 'sine', v * .5, null, at); };
+const SFX = { tap: () => tone(720, .07, 'triangle', .18, 520), card: () => noise(.13, .35, 2600, .7, 900), play: () => { noise(.18, .4, 900, .8, 300); tone(170, .2, 'sine', .4, 80); }, dash: () => noise(.16, .35, 500, .9, 2400), hit: () => { tone(150, .24, 'sine', .8, 46); noise(.16, .6, 700, .6, 180); }, gem: () => { [1320, 1760, 2210].forEach((f, i) => tone(f, .5, 'sine', .18, f * .97, i * .03)); tone(120, .3, 'sine', .7, 50); }, spell: () => [523, 659, 880].forEach((f, i) => tone(f, .35, 'triangle', .16, f * 1.02, i * .05)), buff: () => [440, 587].forEach((f, i) => tone(f, .25, 'triangle', .16, null, i * .07)), die: () => { noise(.4, .35, 900, .6, 120); tone(220, .4, 'triangle', .2, 60); }, evolve: () => { [294, 370, 440, 587, 740, 880].forEach((f, i) => pluck(f, .2, i * .08)); noise(.9, .16, 400, .5, 5000); }, round: () => { tone(98, 1.6, 'sine', .55, 92); tone(196, 1.2, 'triangle', .2, 190); noise(.05, .3, 1500); }, win: () => [392, 494, 587, 784, 988].forEach((f, i) => pluck(f, .24, i * .13)), lose: () => [392, 330, 262, 196].forEach((f, i) => pluck(f, .22, i * .22)), arrow: () => tone(500, .09, 'square', .05, 900), no: () => tone(180, .15, 'square', .08, 140) };
+S.play = n => { if (ac && !S.muted) try { SFX[n]?.(); } catch {} };
+addEventListener('pointerdown', start, true); addEventListener('keydown', start, true);
+}
