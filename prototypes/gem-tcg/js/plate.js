@@ -18,14 +18,13 @@ const mir = pts => pts.map(([x, y]) => [1000 - x, y]).reverse();
 const both = L => [...L, ...L.filter(([x]) => x !== 500).map(([x, y]) => [1000 - x, y]).reverse()];
 const at = (pts, cx, cy, s) => pts.map(([x, y]) => [cx + x * s, cy + y * s]);
 const area = p => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0);
-/** 변마다 d만큼 안으로 */
-const inset = (p, d) => { const s = Math.sign(area(p)) || 1, n = p.length, e = p.map(([x, y], i) => { const [u, v] = p[(i + 1) % n], l = Math.hypot(u - x, v - y) || 1; return [-(v - y) / l * s, (u - x) / l * s]; }); return p.map(([x, y], i) => { const a = e[(i + n - 1) % n], b = e[i], c = 1 + a[0] * b[0] + a[1] * b[1]; return [x + (a[0] + b[0]) / Math.max(.35, c) * d, y + (a[1] + b[1]) / Math.max(.35, c) * d]; }); };
+const inset = Kit.inset;
 /** 깎은 면 한 바퀴: 변이 바라보는 쪽에 따라 여섯 단계 가운데 하나로 칠한다. sink이면 안으로 파인 면 */
 const cut = (g, A, d, M, sink) => { const B = inset(A, d), s = Math.sign(area(A)) || 1; A.forEach(([x, y], i) => { const j = (i + 1) % A.length, [u, v] = A[j], l = Math.hypot(u - x, v - y) || 1, f = ((v - y) / l * s * LIT[0] - (u - x) / l * s * LIT[1]) * (sink ? -1 : 1), c = M[f > .8 ? 0 : f > .35 ? 1 : f > -.1 ? 2 : f > -.6 ? 3 : 4]; g.fillStyle = g.strokeStyle = c; const q = path([[x, y], [u, v], B[j], B[i]]); g.lineWidth = .8; g.fill(q); g.stroke(q); }); return B; };
 /* ---------- 그림 ---------- */
 const kept = {}, flip = s => s.replace(/([\d.]+),/g, (m, x) => 1000 - x + ',');
 /** 색면 목록을 [색, 경로]로 풀어 둔다. 배경, 대상, 앞을 가리는 것의 세 겹이다 */
-P.scene = id => kept[id] ??= (() => { const A = ART[id]; return [['back'], ['shape', 'planes', 'detail', 'light'], ['front']].map(L => L.flatMap(k => A[k] || []).flatMap(s => { const i = s.indexOf(' '), [l, r] = s.slice(0, i).split('/'), q = s.slice(i + 1); return [[A.pal[l], path(q)], ...(r ? [[A.pal[r], path(flip(q))]] : [])]; })); })();
+P.scene = id => kept[id] ??= (() => { const A = ART[id]; if (typeof A === 'string') return Kit.build(A, DEFS[id].nat).map(L => L.map(([c, p]) => { const q = new Path2D(); p.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.closePath(); return [c, q]; })); return [['back'], ['shape', 'planes', 'detail', 'light'], ['front']].map(L => L.flatMap(k => A[k] || []).flatMap(s => { const i = s.indexOf(' '), [l, r] = s.slice(0, i).split('/'), q = s.slice(i + 1); return [[A.pal[l], path(q)], ...(r ? [[A.pal[r], path(flip(q))]] : [])]; })); })();
 /** 이웃한 면 사이로 배경이 비치지 않게 같은 색 실선을 두른다 */
 const paint = (g, id, s = 1, dy = 0) => { g.lineWidth = 1.4; g.lineJoin = 'round'; P.scene(id).forEach((L, i) => { const k = i === 1 ? s : Math.max(s, .87); g.save(); g.translate(500, dy); g.scale(k, k); g.translate(-500, 0); for (const [c, p] of L) { g.fillStyle = g.strokeStyle = c; g.fill(p); g.stroke(p); } g.restore(); }); };
 /* ---------- 부품 ---------- */
