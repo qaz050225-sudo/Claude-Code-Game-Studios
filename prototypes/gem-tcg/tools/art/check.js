@@ -1,9 +1,16 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 // 카드 그림의 면 짜임을 검사한다: 면 사이에 뚫린 구멍, 겹친 면, 없는 점. 쓰는 법: node tools/art/check.js [id...]
 const fs = require('fs'), path = require('path'), vm = require('vm'), dir = path.join(__dirname, '../../js/art'), c = { console, Math }; c.globalThis = c; vm.createContext(c);
-for (const f of ['kit.js', ...fs.readdirSync(dir).filter(f => f !== 'kit.js')]) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c);
+for (const f of ['kit.js', 'draw.js', ...fs.readdirSync(dir).filter(f => !/^(kit|draw)\.js$/.test(f))]) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c);
 const area = p => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0) / 2; let bad = 0; const want = process.argv.slice(2), say = (...a) => { bad++; console.log(...a); };
 for (const [id, src] of Object.entries(c.ART)) {
+  // 새 붓으로 그린 그림: 끝까지 그려지는지, 수가 아닌 좌표나 면 아닌 면이 없는지, 창 밖에만 있는 면이 많지 않은지, 보이는 창을 빈틈없이 덮는지
+  if (typeof src === 'function') {
+    if (want.length && !want.includes(id)) continue; let S; try { S = c.Draw.build(id); } catch (e) { say(id, '!!', e.message); continue; }
+    const F = S.flat(), out = F.filter(([, p]) => p.every(([x]) => x < 60) || p.every(([x]) => x > 940) || p.every(([, y]) => y < 40) || p.every(([, y]) => y > 1400)).length;
+    for (const [h, p] of F) { if (!/^#[0-9a-f]{6}$/.test(h)) say(id, '이상한 색', h); if (p.length < 3) say(id, '점이 모자란 면'); if (p.some(v => !v.every(Number.isFinite))) say(id, '수가 아닌 점'); }
+    if (F.length < 25) say(id, '면이 너무 적다', F.length); if (out > F.length * .15) say(id, '창 밖에만 있는 면', out, '/', F.length); const b = S[0][0]?.[1] || []; if (Math.abs(area(b)) < 1.4e6) say(id, '배경이 창을 다 덮지 않는다'); continue;
+  }
   if (typeof src !== 'string' || (want.length && !want.includes(id))) continue;
   try { c.Kit.build(src, 'a'); } catch (e) { say(id, '!!', e.message); continue; }
   src.split('\n').forEach((s, n) => {
