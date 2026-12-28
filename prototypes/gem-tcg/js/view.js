@@ -37,15 +37,17 @@ const NOISE = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32
 /** px1: 화면 한 픽셀이 카드 위에서 차지하는 길이. 거리값으로 재면 대각선에서 0이 되어 픽셀이 빠진다 */
 const BOX = `float px1(vec2 p){ return max(length(vec2(dFdx(p.x),dFdy(p.x))),1e-5); } float box(vec2 p,float r){ vec2 q=abs(p)-vec2(.5,.7)+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }`;
 const blank = (() => { const t = new T3.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
-const faceMat = (u, o) => new T3.ShaderMaterial({ transparent: true, uniforms: Object.assign(u, { uArt: { value: blank }, uLab: { value: blank }, uOn: { value: 0 }, uCrop: { value: new T3.Vector3(1, .5, .5) }, uBase: { value: new T3.Color(o.base) }, uEdge: { value: new T3.Color(o.edge) }, uLine: { value: new T3.Color(o.line) }, uHero: { value: o.hero ? 1 : 0 }, uShade: { value: new T3.Vector3(0, 0, 0) }, uGray: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 }, uDim: { value: 0 } }),
+/** 물러난 카드가 섞여 드는 색. 전투에서는 어두워지고 메뉴에서는 바탕색에 잠긴다 */
+const FOG = V.fog = { value: new T3.Color('#000') };
+const faceMat = (u, o) => new T3.ShaderMaterial({ transparent: true, uniforms: Object.assign(u, { uArt: { value: blank }, uLab: { value: blank }, uOn: { value: 0 }, uCrop: { value: new T3.Vector3(1, .5, .5) }, uFog: FOG, uBase: { value: new T3.Color(o.base) }, uEdge: { value: new T3.Color(o.edge) }, uLine: { value: new T3.Color(o.line) }, uHero: { value: o.hero ? 1 : 0 }, uShade: { value: new T3.Vector3(0, 0, 0) }, uGray: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 }, uDim: { value: 0 } }),
   vertexShader: DEF + BENDV + 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(bend(position),1.); }',
-  fragmentShader: `uniform sampler2D uArt,uLab; uniform vec3 uCrop,uBase,uEdge,uLine,uShade; uniform float uOn,uHero,uGray,uFlash,uDis,uDim; varying vec2 v; ${NOISE} ${BOX}
+  fragmentShader: `uniform sampler2D uArt,uLab; uniform vec3 uCrop,uBase,uEdge,uLine,uShade,uFog; uniform float uOn,uHero,uGray,uFlash,uDis,uDim; varying vec2 v; ${NOISE} ${BOX}
   vec2 flip(vec2 p){ return vec2(p.x,1.-p.y); }
   void main(){ float d=box(v,.05), e=px1(v), a=smoothstep(e*.6,-e*.6,d); if(a<.01) discard; float ds=0.; if(uDis>0.){ ds=vn(v*7.)*.6+vn(v*17.)*.4; if(ds<uDis) discard; }
     vec2 uv=v/vec2(1.,1.4)+.5; vec3 c=mix(uBase,texture2D(uArt,flip(uCrop.yz+(uv-uCrop.yz)/uCrop.x),-.75).rgb,uOn);
     float y=1.-uv.y; c=mix(c,vec3(.0052,.0065,.0095),smoothstep(uShade.x,uShade.y,y)*uShade.z);
     float in1=smoothstep(-.022-e*.5,-.022+e*.5,d); c=mix(c,uEdge,in1); if(uHero>.5) c=mix(c,uLine,smoothstep(-.034-e*.5,-.034+e*.5,d)*(1.-in1)*1.);
-    vec4 l=texture2D(uLab,uv,-1.); c=c*(1.-l.a)+l.rgb; float g=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(g)*.42,uGray); c*=1.-uDim; c=mix(c,vec3(1.,.95,.86),uFlash);
+    vec4 l=texture2D(uLab,uv,-1.); c=c*(1.-l.a)+l.rgb; float g=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(g)*.42,uGray); c=mix(c,uFog,uDim); c=mix(c,vec3(1.,.95,.86),uFlash);
     if(uDis>0.) c+=smoothstep(.09,0.,ds-uDis)*vec3(.9,.62,.3); gl_FragColor=vec4(c,a);
     #include <colorspace_fragment>
   }` });
@@ -90,7 +92,7 @@ class Card {
   keep() { const u = UP.set(0, 1, 0).applyQuaternion(this.root.quaternion).dot(FWD.set(0, 0, -1).applyQuaternion(cam.quaternion)); this.in.scale.y = Math.min(LEN, 1 / Math.sqrt(Math.max(.1, 1 - u * u))); }
   tick(dt) { this.keep(); if (this.rim?.visible) this.rim.material.uniforms.uA.value = .7 + .3 * Math.sin(time * 2.6); if (this.busy) { moved = true; return; } const f = 1 - Math.exp(-dt * this.k), r = this.root; r.position.lerp(this.to.p, f); r.quaternion.slerp(this.to.q, f); r.scale.setScalar(r.scale.x + (this.to.s - r.scale.x) * f); if (r.position.distanceToSquared(this.to.p) > 1e-6) moved = true; }
   /** 겹쳐 쌓인 장수 표시 */
-  stack(n) { for (let i = 1; i < n; i++) { const m = new T3.Mesh(this.body.geometry, this.body.material[1]); m.position.set(.03 * i, -.036 * i, -.034 * i); this.in.add(m); } return this; }
+  stack(n) { for (const m of this.pile || []) m.removeFromParent(); this.pile = []; for (let i = 1; i < n; i++) { const m = new T3.Mesh(this.body.geometry, this.body.material[1]); m.position.set(.03 * i, -.036 * i, -.034 * i); this.in.add(m); this.pile.push(m); } return this; }
   dispose() { this.gone = true; this.root.removeFromParent(); this.tx?.dispose(); this.mat?.dispose(); this.body.material.forEach(m => m.dispose()); this.rim?.material.dispose(); if (this.art) Relief.free(this.art); }
 }
 /** 탁자 위의 덱 더미. 남은 장수만큼 쌓인다. */
@@ -103,7 +105,7 @@ class Pile {
   /** 맨 위 카드의 월드 위치 */
   tip() { const v = this.root.position.clone(); v.y = this.h() + .05; return v; }
 }
-V.Card = Card; V.cards = new Set(); V.look = new T3.Vector2();
+V.Card = Card; V.cards = new Set();
 V.addCard = (id, o, g = V.battle) => { const c = new Card(id, o); g.add(c.root); V.cards.add(c); return c; };
 V.removeCard = c => { V.cards.delete(c); c.dispose(); };
 
@@ -140,17 +142,29 @@ let slots, seats; const makeSlots = () => {
 };
 /** 자리의 상태를 정한다. list: 놓인 카드 [p, kind, i, 바닥에서 뜬 높이, 앞으로 나온 거리], open: {p, free: [빈 칸], at: 놓일 칸} */
 V.seats = (list, open) => { const T = seats.to; T.fill(0); for (const [p, kind, i, h, dz] of list) { const k = seats.key(p, kind, i); if (Math.abs(seats.dz[k] - dz) > .001) { seats.I.getMatrixAt(k, O.matrix); O.matrix.elements[14] += dz - seats.dz[k]; seats.dz[k] = dz; seats.I.setMatrixAt(k, O.matrix); seats.I.instanceMatrix.needsUpdate = true; } T[k * 3] = Math.max(0, 1 - Math.max(0, h - .05) * 1.6); } if (open) for (const i of open.free) { const k = seats.key(open.p, 'unit', i) * 3; T[k + 1] = 1; if (i === open.at) T[k + 2] = 1; } };
+/** 파스텔 종이의 결. 이어 붙여도 티가 나지 않는 512칸 무늬 하나에 고운 결, 중간 결, 넓은 농담, 비스듬히 문지른 자국을 담는다 */
+const grain = () => {
+  const N = 512, P = 256, rnd = rng(7), tab = Float32Array.from({ length: P * P }, rnd), D = new Uint8Array(N * N * 4), ss = t => t * t * (3 - 2 * t);
+  /** u, v는 0~1에서 되풀이된다. fu, fv칸짜리 격자 */
+  const n = (u, v, fu, fv, o) => { const x = (u - Math.floor(u)) * fu, y = (v - Math.floor(v)) * fv, i = x | 0, j = y | 0, a = ss(x - i), b = ss(y - j), g = (p, q) => tab[((q % fv) + o) % P * P + ((p % fu) + o * 7) % P]; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; };
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, s = u + v, d = v - u; D[k++] = 255 * (n(u, v, 256, 256, 3) * .5 + n(u, v, 128, 128, 11) * .32 + n(u, v, 200, 90, 29) * .18); D[k++] = 255 * (n(u, v, 40, 40, 5) * .6 + n(u, v, 84, 84, 17) * .4); D[k++] = 255 * (n(u, v, 4, 5, 41) * .6 + n(u, v, 9, 8, 53) * .4); D[k++] = 255 * (n(s, d, 9, 150, 61) * .55 + n(s, d, 17, 230, 71) * .45); }
+  const t = new T3.DataTexture(D, N, N); t.wrapS = t.wrapT = T3.RepeatWrapping; t.magFilter = T3.LinearFilter; t.minFilter = T3.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+};
 const build = () => {
   sun = new T3.SpotLight('#fff8ea', 620, 0, .62, .4, 2); sun.position.set(-7, 13, 5); sun.target.position.set(0, 0, 0); sun.castShadow = !CHEAP || Q.has('shadow'); sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 1536); sun.shadow.camera.near = 5; sun.shadow.camera.far = 30; sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; sun.shadow.radius = 5; V.sun = sun; scene.add(sun, sun.target, V.hemi = new T3.HemisphereLight('#ffffff', '#cfe4f2', .9));
   const f = v3(0, -Math.sin(DOWN), -Math.cos(DOWN)), FAR = 24, back = V.back = new T3.Mesh(new T3.PlaneGeometry(PIC.h * 2 * FAR, PIC.v * 2 * FAR), new T3.MeshBasicMaterial({ color: '#000', toneMapped: false, depthTest: false, depthWrite: false })); back.position.copy(EYE).addScaledVector(f, FAR); back.rotation.x = -DOWN; back.renderOrder = -10; back.frustumCulled = false;
   const B = V.battle = new T3.Group(); scene.add(B); B.add(back); const sh = new T3.Mesh(new T3.PlaneGeometry(18, 9), V.shade = new T3.ShadowMaterial({ opacity: .42, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .014; sh.receiveShadow = true; sh.renderOrder = -8; B.add(sh);
   V.gems = [makeGem('#2468b4'), makeGem('#b0362c')]; V.gems.forEach(g => B.add(g)); makeSlots();
   V.decks = [0, 1].map(i => new Pile(i)); V.lobby = new T3.Group(); scene.add(V.lobby); V.tray = new T3.Group(); scene.add(V.tray);
-  // 메뉴 뒤의 겹종이 풍경. uS가 1이면 물결로 자른 종이 가장자리를 사이에 두고 두 풍경이 맞붙는다
-  V.vista = new T3.Mesh(new T3.PlaneGeometry(1, 1), new T3.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uA: { value: blank }, uB: { value: blank }, uP: { value: blank }, uM: { value: 1 }, uS: { value: 0 }, uK: { value: 0 }, uAsp: { value: 1.78 } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D uA,uB,uP; uniform float uS,uK,uM,uAsp; varying vec2 v; void main(){ vec3 a=texture2D(uA,vec2(v.x+.22*uS,v.y)).rgb; if(uM<1.) a=mix(texture2D(uP,v).rgb,a,uM);
-      if(uS>.5){ float w=.5+.012*sin(v.y*9.+.6)+.006*sin(v.y*21.+2.), d=(v.x-w)*uAsp, e=fwidth(d); vec3 b=texture2D(uB,vec2(1.22-v.x,v.y)).rgb; b*=1.-.55*exp(-max(d,0.)*30.); a=mix(a,b,smoothstep(-e,e,d)); a=mix(a,vec3(.86,.78,.62),smoothstep(.0035+e,.0035,abs(d+.0035))); }
-      a*=1.-uK; gl_FragColor=vec4(a,1.);\n#include <colorspace_fragment>\n}` })); const vs = V.vista; vs.renderOrder = -10; vs.position.z = -30; vs.frustumCulled = false; cam.add(vs);
+  // 메뉴 바탕: 파스텔을 문지른 색면. 왼쪽 글 자리(C)와 카드 자리(A), 대전 준비에서는 상대 색(B)까지 나란히 놓인다
+  const wu = {}; for (const k of 'CAB') { wu['u' + k] = { value: new T3.Vector3(1, 1, 1) }; wu['u' + k + 'u'] = { value: new T3.Vector3(1, 1, 1) }; }
+  V.wash = new T3.Mesh(new T3.PlaneGeometry(2, 2), new T3.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...wu, uT: { value: grain() }, uR: { value: new T3.Vector2(1, 1) }, uX: { value: new T3.Vector2(-99, 1e5) } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    // 결이 우묵한 곳에는 밑색이 비치고, 색면이 만나는 곳은 결을 따라 부스러진다
+    fragmentShader: `uniform sampler2D uT; uniform vec3 uC,uCu,uA,uAu,uB,uBu; uniform vec2 uR,uX; varying vec2 v; void main(){ vec2 p=vec2(v.x,1.-v.y)*uR; vec4 a=texture2D(uT,p/338.), b=texture2D(uT,p/1370.+.37);
+      float t=a.r*.5+a.a*.38+a.g*.12, e=(b.b-.5)*26.+(b.a-.5)*10.;
+      vec2 d=p.x-uX+e, m=smoothstep(t-.13,t+.13,.5+d/58.);
+      float w=.66+(b.b-.5)*.5+(b.g-.5)*.2, c=smoothstep(t-.24,t+.24,w); vec3 q=mix(uCu,uC,mix(1.,c,.6)), f=mix(uAu,uA,c), g=mix(uBu,uB,c); vec3 o=mix(q,mix(f,g,m.y),m.x); o+=(a.r-.5)*.03; gl_FragColor=vec4(o,1.); }` })); V.wash.renderOrder = -10; V.wash.frustumCulled = false; scene.add(V.wash);
+  V.felt = new T3.Mesh(new T3.PlaneGeometry(40, 24), new T3.ShadowMaterial({ opacity: .3, depthWrite: false })); V.felt.receiveShadow = true; V.felt.renderOrder = -9; scene.add(V.felt);
 };
 
 
@@ -248,7 +262,7 @@ const fit = V.fit = () => {
     let x = .656, y = x * h / w; if (y > PIC.v - .005) { y = PIC.v - .005; x = y * w / h; } if (y < .33) { y = .33; x = Math.min(PIC.h, y * w / h); y = x * h / w; } const o = -Math.min(.068 + .5 * Math.max(0, .369 - y), PIC.v - y), /* 길쭉한 화면일수록 판을 조금 올려 손패가 내 줄을 가리지 않게 한다 */ n = cam.near;
     cam.position.copy(EYE); cam.rotation.set(-DOWN, 0, 0); cam.projectionMatrix.makePerspective(-x * n, x * n, (y + o) * n, (o - y) * n, n, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   } else { cam.fov = 26; cam.position.set(0, 0, 14); cam.lookAt(look); cam.updateProjectionMatrix(); }
-  { const vh = 2 * Math.tan(cam.fov * Math.PI / 360) * 30 * 1.04, vw = Math.max(vh * w / h, vh * 16 / 9); V.vista.scale.set(vw, vw * 9 / 16, 1); }
+  V.wash.material.uniforms.uR.value.set(w, h);
   base.copy(cam.position); cam.updateMatrixWorld(); if (stage === 'battle') layBattle(); moved = true; V.onfit?.();
 };
 /** 화면 좌표(-1..1)를 카메라 앞 depth 거리의 월드 위치로 */
@@ -269,21 +283,11 @@ const picture = (m, img) => { const t = new T3.Texture(img); t.colorSpace = T3.S
 V.setArena = async id => { spot = Arena.LIST[id]; lamp(); const img = await Arena.best(id); if (spot !== Arena.LIST[id]) return; V.arena = { id, big: !!img.big }; picture(V.back.material, img); const k = spot.sun; seats.m.uniforms.uL.value.set(-k[0], k[2]).multiplyScalar(.045 / k[1]); };
 /** 창을 크게 늘리면 전장도 큰 그림으로 바꾼다 */
 V.regrade = () => { if (V.arena && stage === 'battle' && Arena.big() && !V.arena.big) V.setArena(V.arena.id).catch(() => {}); };
-const menu = new Map();
-/** 메뉴 그림 한 장. 큰 그림은 두 장까지만 들고 있고, 못 읽으면 공통 배경(먹빛)으로 대신한다 */
-const menuOf = async id => {
-  const key = id + (Arena.big() ? '_l' : ''); let e = menu.get(key); menu.delete(key);
-  e ??= Arena.best('m_' + id).then(i => { const t = new T3.Texture(i); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; ren.initTexture(t); return t; }).catch(x => { menu.delete(key); if (id !== 'ink') return menuOf('ink'); throw x; });
-  menu.set(key, e); return e;
-};
-const trimMenu = () => { const u = V.vista.material.uniforms, on = [u.uA.value, u.uB.value, u.uP.value]; let n = [...menu.keys()].filter(k => k.endsWith('_l')).length; for (const [k, e] of menu) { if (n <= 3) break; if (k.endsWith('_l')) { n--; e.then(t => { if (!on.includes(t)) { t.dispose(); menu.delete(k); } }).catch(() => {}); } } };
-let vid = 0;
-/** 메뉴 뒤의 겹종이 풍경. b를 주면 두 풍경이 맞붙는다. dim: 카드가 주인공인 화면에서 어둡게 하는 정도 */
-/** 탭을 옮길 때 앞 화면 배경이 남아 보이지 않게 메뉴 배경을 미리 읽는다 */
-V.warmVista = async () => { for (const k of Arena.big() ? ['ink'] : ['ink', 'east', 'west', 'sand']) { try { await menuOf(k); } catch {} } };
-V.setVista = async (a, b, dim = 0) => { const u = V.vista.material.uniforms, me = ++vid, [x, y] = await Promise.all([menuOf(a), b ? menuOf(b) : null]); if (me !== vid) return; const same = u.uA.value === x && u.uS.value === (y ? 1 : 0), k0 = u.uK.value; if (y) u.uB.value = y; if (!same) { u.uP.value = u.uA.value; u.uA.value = x; u.uS.value = y ? 1 : 0; } tween(.45, t => { if (!same) u.uM.value = y ? 1 : t; u.uK.value = k0 + (dim - k0) * t; }, ease.io).then(trimMenu); };
-const lamp = () => { const a = stage === 'battle' && spot || LAMP; sun.position.set(...a.sun).normalize().multiplyScalar(17); if (stage !== 'battle') sun.position.set(-7, 13, stage === 'lobby' ? 9 : 5); NOON.set(a.light); V.hemi.color.set(a.sky); sunI = (stage === 'lobby' ? 620 : 560) * a.k; hemiI = 1.5 * a.k; }; let hemiI = 1.5;
-V.setStage = s => { stage = s; pts.material.uniforms.uFloor.value = s === 'battle' ? .03 : -99; V.battle.visible = s === 'battle'; V.lobby.visible = V.tray.visible = s !== 'battle'; V.vista.visible = s !== 'battle' && s !== 'lobby'; /* 로비는 단색 바탕이다 */ mood.dim = mood.to = 0; if (s !== 'battle') mood.dusk = mood.dto = 0; lamp(); fit(); };
+const hexv = h => new T3.Vector3(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)); let wid = 0;
+/** 메뉴 바탕의 색. c 글 자리, a 카드 자리, b 상대 자리는 [색, 밑색]. x는 글 자리의 오른쪽 끝, split은 두 자리가 갈리는 곳(화면 픽셀) */
+V.setWash = ({ c, a, b = a, x = -99, split = 1e5, ink = '#3c201b' }, now) => { const u = V.wash.material.uniforms, to = { uC: c[0], uCu: c[1], uA: a[0], uAu: a[1], uB: b[0], uBu: b[1] }, L = Object.entries(to).map(([k, h]) => [u[k].value, u[k].value.clone(), hexv(h)]), me = ++wid; u.uX.value.set(x, split); V.felt.material.color.set(ink); FOG.value.set(a[0]); if (now) for (const [v, , z] of L) v.copy(z); else tween(.5, t => { if (me === wid) for (const [v, y, z] of L) v.lerpVectors(y, z, t); }, ease.io); };
+const lamp = () => { const a = stage === 'battle' && spot || LAMP; sun.position.set(...a.sun).normalize().multiplyScalar(17); if (stage !== 'battle') sun.position.set(-3.6, 7.5, 14.5); NOON.set(a.light); V.hemi.color.set(a.sky); sunI = 560 * a.k; hemiI = 1.5 * a.k; }; let hemiI = 1.5;
+V.setStage = s => { stage = s; pts.material.uniforms.uFloor.value = s === 'battle' ? .03 : -99; V.battle.visible = s === 'battle'; V.lobby.visible = V.tray.visible = s !== 'battle'; V.wash.visible = V.felt.visible = s !== 'battle'; document.body.classList.toggle('battle', s === 'battle'); if (s === 'battle') FOG.value.set('#000'); mood.dim = mood.to = 0; if (s !== 'battle') mood.dusk = mood.dto = 0; lamp(); fit(); };
 /** 뒤를 가리는 막. 카드 상세를 볼 때 쓴다. */
 V.veil = (k, z = -6.2) => { if (!V._vl) { V._vl = new T3.Mesh(new T3.PlaneGeometry(60, 60), new T3.MeshBasicMaterial({ color: '#0d1722', transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); V._vl.renderOrder = 60; cam.add(V._vl); } V._vl.position.z = z; const m = V._vl.material, o = m.opacity; tween(.2 * tune.speed, t => { m.opacity = o + (k - o) * t; V._vl.visible = m.opacity > .01; }); };
 /** 2초 평균이 45프레임을 밑돌면 그리는 픽셀을 줄인다 */
@@ -295,12 +299,12 @@ V.frame = dt => {
   for (const g of V.gems) { const u = g.userData; u.pulse *= Math.exp(-dt * 5); u.m.uniforms.uK.value = .62 + .38 * u.life + u.pulse * .8; u.m.uniforms.uX.value = CALM.matches ? 1.9 : (time * .16 + (g === V.gems[1] ? .5 : 0)) % 1 * 2.4; /* 빛이 천천히 한 번 훑고 지나간다 */ const h = u.hot ? .55 + .25 * Math.sin(time * 4) : 0; u.brass.emissive.setRGB(h, h * .34, h * .16); u.spin.scale.setScalar(1 + u.pulse * .08); }
   mood.dim += (mood.to - mood.dim) * (1 - Math.exp(-dt * 7)); mood.dusk += (mood.dto - mood.dusk) * (1 - Math.exp(-dt * 1.2)); sun.color.copy(NOON).lerp(DUSK, mood.dusk * .35); sun.intensity = sunI * (1 - mood.dim * .24) * (1 - mood.dusk * .12); V.hemi.intensity = hemiI * (1 - mood.dim * .2); V.back.material.map && V.back.material.color.setScalar((1 - mood.dim * .5) * (1 - mood.dusk * .06)); pts.material.uniforms.uT.value = time; pts.material.uniforms.uPx.value = ren.domElement.height / 2;
   if (chips.length || inst.userData.live) { inst.userData.live = chips.length; let i = 0; for (let k = chips.length - 1; k >= 0; k--) { const c = chips[k]; c.l += dt; if (c.l > c.m) { chips.splice(k, 1); continue; } c.v.y -= 13 * dt; c.p.addScaledVector(c.v, dt); if (c.p.y < .04) { c.p.y = .04; c.v.y *= -.35; c.v.x *= .6; c.v.z *= .6; c.w *= .5; } c.r += c.w * dt; O.position.copy(c.p); O.rotation.set(c.r, c.r * .7, c.r * .3); O.scale.setScalar(c.s * Math.min(1, (c.m - c.l) * 5)); O.updateMatrix(); inst.setMatrixAt(i, O.matrix); inst.setColorAt(i++, C.set(c.c)); } inst.count = Math.max(1, i); if (!i) { O.scale.setScalar(0); O.updateMatrix(); inst.setMatrixAt(0, O.matrix); } inst.instanceMatrix.needsUpdate = inst.instanceColor.needsUpdate = true; }
-  shake *= Math.exp(-dt * 10); cam.position.copy(base); if (stage !== 'battle') { if (stage !== 'lobby' && !CALM.matches) { cam.position.x += V.look.x * .14; cam.position.y += V.look.y * .07; V.vista.position.x = -V.look.x * .22; V.vista.position.y = -V.look.y * .1; } } else if (shake > .003) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; }
+  shake *= Math.exp(-dt * 10); cam.position.copy(base); if (stage === 'battle' && shake > .003) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; }
   if (moved || chips.length) { sun.shadow.needsUpdate = true; moved = false; } ren.render(scene, cam); pace(dt);
 };
 V.init = el => {
   ren = V.ren = new T3.WebGLRenderer({ canvas: el, antialias: !CHEAP, powerPreference: 'high-performance' }); ren.toneMapping = T3.NoToneMapping; ren.shadowMap.enabled = !CHEAP || Q.has('shadow'); ren.shadowMap.type = T3.PCFShadowMap;
   let last = performance.now(); scene = V.scene = new T3.Scene(); scene.background = new T3.Color('#14202e'); cam = V.cam = new T3.PerspectiveCamera(30, 1, .5, 90); scene.add(cam); build(); sun.shadow.autoUpdate = false; initFx(); V.setStage('lobby'); addEventListener('resize', fit); el.addEventListener('webglcontextlost', e => { e.preventDefault(); V.lost?.(true); }); el.addEventListener('webglcontextrestored', () => { moved = true; V.lost?.(false); }); document.addEventListener('visibilitychange', () => last = performance.now());
-  addEventListener('pointermove', e => V.look.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2)); const loop = t => { requestAnimationFrame(loop); if (V.manual) return; const dt = Math.min(.05, Math.max(0, t - last) / 1000); last = t; V.frame(dt); V.ontick?.(dt); }; requestAnimationFrame(loop);
+  const loop = t => { requestAnimationFrame(loop); if (V.manual) return; const dt = Math.min(.05, Math.max(0, t - last) / 1000); last = t; V.frame(dt); V.ontick?.(dt); }; requestAnimationFrame(loop);
 };
 }

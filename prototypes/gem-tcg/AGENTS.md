@@ -1,14 +1,14 @@
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
 # Even after: AI 인수인계서
 
-예전 이름은 "빛돌"이다. 저장 칸 `bitdol-1`, 안드로이드 패키지 `app.bitdol.card`, WebView 주소 `bitdol.invalid`는 바꾸면 기존 저장이 사라지므로 그대로 둔다. 로비에는 게임 이름이나 다른 큰 제목을 두지 않는다. 로비는 단색 바탕에 덱 이름, 대전 단추, 영웅 두 장뿐이다. 배경 그림, 떠다니는 것, 장식 테를 다시 넣지 않는다.
+예전 이름은 "빛돌"이다. 저장 칸 `bitdol-1`, 안드로이드 패키지 `app.bitdol.card`, WebView 주소 `bitdol.invalid`는 바꾸면 기존 저장이 사라지므로 그대로 둔다. 로비에는 게임 이름이나 다른 큰 제목을 두지 않는다. 메뉴 화면은 모두 같은 틀이다. 왼쪽 글 자리에 메뉴, 제목, 할 일이 있고 오른쪽에는 카드만 있다. 바탕은 고른 덱의 색에서 나온 파스텔 색면이다. 배경 그림, 떠다니는 것, 장식 테를 다시 넣지 않는다.
 
 영웅 2명을 키워 상대 보석(체력 20)을 깨는 가로 화면 2.5D 카드 대전 게임이다. 이 문서 하나로 이어서 작업할 수 있게 적었다. 사용자는 한국어로 대화한다.
 
 ## 바로 실행
 - **게임**: `index.html`을 크롬으로 연다. 설치, 빌드, 인터넷이 필요 없다.
 - **테스트**: `node --test tests/engine.test.js tests/themes.test.js`
-- **화면 점검**: `node tools/qa/flow.js 1/3`, `2/3`, `3/3`(playwright 필요). 저장, 중복 클릭, 자산 누락, 취소, 키보드, 크기 변경을 실제로 누르고, 마지막에는 아무 데나 마구 누른다. 뒤에 이름을 붙이면 그 시험만 한다
+- **화면 점검**: `node tools/qa/flow.js 1/4`부터 `4/4`(playwright 필요). 저장, 중복 클릭, 자산 누락, 취소, 키보드, 크기 변경을 실제로 누르고, 마지막에는 아무 데나 마구 누른다. 뒤에 이름을 붙이면 그 시험만 한다
 - **화면 찍기**: `node tools/qa/shots.js 폴더 1920x1080 all`. 연속 대전 메모리는 `node tools/qa/soak.js 12`, 로딩과 프레임은 `node tools/qa/perf.js`
 - **점검 결과**: `QA.md`. 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
 - **덱끼리 AI 대전 승률**: `node tests/sim.js 20`
@@ -31,7 +31,7 @@
 | `js/app.js` | 로비, 덱, 카드, 대전, 설정 | `App` |
 | `js/arena.js`, `js/music.js`, `js/sound.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 효과음, 아이콘 벡터, 개발자 모드 | |
 | `android/` | 게임을 담는 안드로이드 앱(WebView) | |
-| `tools/art/` | 카드 그림(`icon.py`)과 메뉴 배경(`bg.py`)을 굽는 Blender 파이썬 스크립트, 묶는 `pack.py` | |
+| `tools/art/` | 카드 그림(`icon.py`)을 굽는 Blender 파이썬 스크립트, 묶는 `pack.py` | |
 | `tools/arena/` | 전장 6곳의 3D 장면(`src/`)과 굽기, 색 보정, 묶기. 재료는 Poly Haven에서 따로 받는다 | |
 | `tools/qa/` | 화면을 누르는 시험, 화면 찍기, 연속 대전, 성능 | |
 
@@ -48,14 +48,14 @@
 - 무신 각성 조건은 8. 꽃바람 무희의 +2/+0은 소환된 유닛이 받는다.
 - 덱을 다 뽑으면 그대로 패배.
 - "바람 요정" 비용은 1보다 낮아지지 않는다(카드 데이터의 `floor`).
-- 카드 화면에는 찾기 줄이 있고, 첫 대전 안내는 처음 켠 사람에게만 저절로 나온다(저장 값 `guide`).
+- 카드 화면에는 찾기가 늘 펼쳐져 있고, 첫 대전 안내는 처음 켠 사람에게만 저절로 나온다(저장 값 `guide`).
 - 세력은 대천경, 임페라토르, 카이반 셋. 세력마다 유닛과 주문 50종. 영웅은 8, 6, 6명.
 - 카드 이름이 실제 국가를 떠올리게 하지 않는다.
 - 전장은 덱 세력에 맞춰 무작위. 세력마다 두 곳.
 - 카드 그림은 **일러스트가 아니라 아이콘 방식**이고 무광 부조로 만든다.
 - 필드 카드는 **판 위에 눕힌다**. 화면 쪽으로 세우지 않는다. 내 패와 상대 패는 부채꼴, 덱은 각자 시점에서 판 오른쪽 아래.
-- 웹사이트가 아니라 게임처럼 보여야 한다. 두꺼운 금속 테, 글자 외곽선과 그림자와 발광, 과한 이펙트는 쓰지 않는다.
-- 음악: 로비는 Boundless Imagination과 The Gathering, 전투는 Hidden Deck과 Strategic Horizons. 끝에서 작아지고 약 3초 쉰 뒤 다음 곡, 계속 반복.
+- 전투는 게임처럼, 메뉴는 잘 만든 웹사이트처럼 보여야 한다(나중 요청이 최신). 메뉴 색은 칙칙하지도 눈부시지도 않은 파스텔 질감. 두꺼운 금속 테, 글자 외곽선과 그림자와 발광, 과한 이펙트는 쓰지 않는다.
+- 음악: 로비는 Boundless Imagination과 The Gathering, 전투는 Hidden Deck과 Strategic Horizons에 내 덱 세력의 곡을 더해 무작위로. 대천경 Mystic Bamboo Grove, Misty Mountain Strategy, Drifting Cherry Blossoms. 임페라토르 Iron Empire, Liberty's March, HMS Victory at Sea. 카이반 Achaemenid Procession. **같은 곡이 잇달아 나오면 안 된다**(`music.js`의 `M.pick`이 섞은 묶음에서 뽑고 직전 곡을 뺀다). 끝에서 작아지고 약 3초 쉰 뒤 다음 곡, 계속 반복.
 - 사용자는 친절하고 귀여운 말투를 좋아한다.
 
 ## 디자인
@@ -64,6 +64,8 @@
 ## 자주 하는 작업
 - **수치 조절**: `config.js`의 `value`. 게임 안 설정에서 개발자 모드를 켜면 실시간으로도 바뀐다.
 - **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 아이콘은 `icons.js`에 넣고 이름을 연결한다. 그림은 `tools/art/defs.json`과 `icons.json`에 같은 id를 더하고 `python3 tools/art/icon.py 1024 16 폴더 id`로 구운 뒤 `python3 tools/art/pack.py cards 폴더`로 묶는다. 묶을 때는 모든 카드의 그림이 폴더에 있어야 한다. 그림이 없으면 단색 카드로 보인다.
+- **메뉴 색**: `app.js`의 `TONE`(카드 계열 여섯 가지, 색 열한 개씩). 바꾸면 flow B01 "색" 시험이 대비 4.5를 잰다. 바탕의 결과 번진 경계는 `view.js`의 `V.wash`가 그린다.
+- **카드 벽**: `app.js`의 `wall()`. 투명한 단추가 스크롤되고 `view.js`의 카드가 그 자리를 따라간다. 화면에 보이는 만큼만 카드를 만든다.
 - **첫 대전 안내**: 문구와 순서는 `battle.js`의 `lesson()`. 640×360에서 턴 장치에 닿지 않게 한 문구는 38자 안으로 쓴다.
 - **카드 자리**: `view.js`의 `V.R`([나, 상대] 순서). 전장 그림 속 판과 고리는 `tools/arena/src/lib.js`의 `BOARD`를 따르므로 둘을 같이 고치고 다시 굽는다. 공격과 수비에 나선 카드는 `battle.js`의 `stand()`가 가운데 띠로 한 걸음 내보낸다. 카드는 `V.lieQ()`로 눕히고, 비스듬히 보여 줄어드는 만큼 `Card.keep()`이 길이를 늘여 화면에서 5:7로 보이게 한다.
 - **전장 추가**: `tools/arena/src/`에 장면을 만들고 `bash tools/arena/bake.sh`로 굽는다. `arena.js`의 `LIST`에 이름을 더하고 `assets/arena/`에 `이름.js`, `이름_l.js`, `이름_pano.js`를 둔다.
