@@ -1,0 +1,17 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'app.bitdol.card'
+    compileSdk 35
+    defaultConfig { applicationId 'app.bitdol.card'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+    signingConfigs { test { storeFile rootProject.file('test.keystore'); storePassword 'bitdol-test'; keyAlias 'bitdol'; keyPassword 'bitdol-test' } }
+    buildTypes { debug { signingConfig signingConfigs.test }; release { signingConfig signingConfigs.test; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    sourceSets { main { assets.srcDirs = [layout.buildDirectory.dir('web')] } }
+}
+// 게임 원본은 한 단계 위 폴더에 있다. 빌드할 때마다 실행에 필요한 것만 옮긴다.
+def web = tasks.register('copyWeb', Sync) {
+    from(rootProject.file('..')) { include 'index.html', 'style.css', 'config.js', 'js/**', 'vendor/**', 'assets/**' }
+    into layout.buildDirectory.dir('web')
+}
+tasks.named('preBuild') { dependsOn web }

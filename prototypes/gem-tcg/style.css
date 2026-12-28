@@ -40,6 +40,7 @@ svg.ic { width: 1em; height: 1em; fill: currentColor; display: block; flex: none
 .side { position: absolute; left: calc(var(--u) * 78 + var(--sl)); top: calc(50% + var(--u) * 5); height: calc(var(--u) * 96); font-size: calc(var(--u) * 26); } .side.next { left: auto; right: var(--sr); }
 .round-btn { background: rgb(23 27 34 / .86); }
 #corner { position: absolute; top: calc(var(--u) * 8 + var(--st)); right: calc(var(--u) * 10 + var(--sr)); display: flex; gap: calc(var(--u) * 6); }
+#corner.left { right: auto; left: calc(var(--u) * 10 + var(--sl)); }
 body:not(:has(#hud:not([hidden]))) #menu-btn { display: none; }
 
 /* 고르기: 고른 것 아래에 선이 그어진다 */
