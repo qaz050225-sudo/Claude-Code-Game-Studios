@@ -71,7 +71,7 @@ U('u21', '성문 방패수', 2, 1, 3, 'round-shield', W(['수비'], on('rally', 
 U('u22', '거리의 나팔수', 2, 2, 2, 'trumpet-flag', A(on('rally', draw(1))));
 U('u23', '빵집 주인', 2, 1, 3, 'bread', A(on('rally', heal('heroes', 2))));
 U('u24', '깃발 기사', 3, 2, 2, 'knight-banner', A(on('rally', buff('allyUnits', 1, 0))));
-U('u25', '돌진 창기병', 3, 3, 2, 'mounted-knight', W(['기습']));
+U('u25', '돌진 창기병', 3, 3, 2, 'spear-hook', W(['기습']));
 U('u26', '백합 기사', 4, 3, 3, 'fleur-de-lys', W(['회복'], on('rally', buff('self', 1, 0))));
 U('u27', '그리핀 기수', 4, 3, 2, 'griffin-symbol', W(['기습'], on('will', spawn())));
 U('u28', '원탁의 기사', 5, 3, 4, 'round-table', A(on('rally', buff('allyUnits', 1, 1))));

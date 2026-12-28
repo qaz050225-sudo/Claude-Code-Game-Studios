@@ -13,9 +13,13 @@ const nat = id => DEFS[id].nat, wait = t => V.wait(t), ent = u => U.get(u);
 
 /* ---------- 자리 ---------- */
 const R = V.R, slotPos = V.slotAt, heroPos = V.heroAt, sizeOf = u => R.size[u.p], FLAT = V.lieQ;
-const home = u => u.kind === 'hero' ? heroPos(u.p, u.i) : slotPos(u.p, u.i);
+const seatOf = u => u.kind === 'hero' ? heroPos(u.p, u.i) : slotPos(u.p, u.i);
+/** 공격이나 수비에 나서서 가운데로 한 걸음 나온 카드 */
+const ahead = new Set(), home = u => { const q = seatOf(u); if (ahead.has(u.uid)) q.z += (u.p ? 1 : -1) * R.step; return q; };
+const stand = (uid, on, snap) => { const u = ent(uid); if (ahead.has(uid) === on) return; on ? ahead.add(uid) : ahead.delete(uid); if (!u) return; if (!u.away) u.c.place(home(u), FLAT(), sizeOf(u), snap); for (const a of arrows) if (a.from === uid || a.to === uid) a.set(spot(a.from), spot(a.to)); };
 const freeSlot = p => [2, 1, 3, 0, 4].find(i => ![...U.values()].some(u => u.p === p && u.kind === 'unit' && u.i === i)) ?? 2;
 const posOf = t => t < 0 ? V.gems[-1 - t].position.clone() : ent(t)?.c.root.position.clone() ?? V3();
+const spot = t => t > 0 && ent(t) ? home(ent(t)) : posOf(t); // 움직이는 중이어도 가서 설 자리를 준다
 const info = e => ({ atk: e.atk, hp: Math.max(0, e.hp), max: e.max, kw: e.kw instanceof Array ? e.kw : Object.keys(e.kw), evolved: e.evolved, dead: e.dead, cnt: e.cnt, field: true });
 const addEnt = (e, i) => { const u = { uid: e.uid, id: e.id, p: e.p, kind: e.kind, i, e: info(e), c: V.addCard(e.id, info(e)) }; u.c.ent = u; U.set(e.uid, u); u.c.place(home(u), FLAT(), sizeOf(u), true); return u; };
 const refresh = (e) => { const u = ent(e.uid); if (!u) return; u.e = info(e); u.c.set(u.e); };
@@ -64,7 +68,7 @@ const tagsAt = () => { for (const p of [0, 1]) { const G = V.project(V.gems[p].l
 const pips = (n, max, up) => { let out = ''; for (let i = 0; i < tune.mind_max; i++) { const m = tune.mind_max - 1, h = (m - 1) / 2, a = (90 - Math.sign(i - m / 2) * (24 + (Math.abs(i - m / 2) - .5) * 46 / Math.max(1, h))) * Math.PI / 180, k = up ? -1 : 1, x = 60 + Math.cos(a) * 51.5, y = 60 + k * Math.sin(a) * 51.5, r = i < n ? 4.1 : 3.2; out += `<path d="M${x.toFixed(1)} ${(y - r * 1.15).toFixed(1)}l${r} ${r * .575}v${r * 1.15}l${-r} ${r * .575}l${-r} ${-r * .575}v${-r * 1.15}z" class="${i < n ? 'on' : i < max ? 'mt' : ''}"/>`; } return `<g class="${up ? 'foe' : 'me'}">${out}</g>`; };
 const num = (p, t, cls = '') => { const n = el('b', { className: cls }, t), q = V.project(V3(p.x, p.y + .25, p.z)); n.style.opacity = 0; $('#nums').append(n); const dx = Math.random() * 24 - 12; V.tween(.95, k => { const y = k < .25 ? -30 * V.ease.out(k * 4) : -30 - 16 * (k - .25), z = k < .12 ? .6 + k * 5 : 1.2 - Math.min(.2, (k - .12) * 1.5); n.style.transform = `translate(${q.x + dx}px, ${q.y + y}px) translate(-50%, -50%) scale(${z})`; n.style.opacity = k > .7 ? (1 - k) / .3 : 1; }, V.ease.lin).then(() => n.remove()); };
 /** 놓인 카드 밑의 그림자와, 유닛 카드를 끌 때 놓을 수 있는 칸 */
-const seatLights = () => { const L = []; for (const u of U.values()) { const r = u.c.root.position, q = home(u); if (Math.abs(r.x - q.x) + Math.abs(r.z - q.z) < .5) L.push([u.p, u.kind, u.i, r.y]); } const h = drag?.h && drag.moved && drag.lift ? drag.h : null; let open = null; if (h && mine() && !asking && h.p === who() && DEFS[h.d.id].type === 'unit' && E.playable(s, h.p, h.d) && s.P[h.p].field.length < tune.field_max) open = { p: h.p, at: freeSlot(h.p), free: [...Array(R.slots).keys()].filter(i => ![...U.values()].some(u => u.p === h.p && u.kind === 'unit' && u.i === i)) }; V.seats(L, open); };
+const seatLights = () => { const L = []; for (const u of U.values()) { const r = u.c.root.position, q = seatOf(u), dz = r.z - q.z; if (Math.abs(r.x - q.x) + Math.max(0, Math.abs(dz) - R.step) < .5) L.push([u.p, u.kind, u.i, r.y, dz]); } const h = drag?.h && drag.moved && drag.lift ? drag.h : null; let open = null; if (h && mine() && !asking && h.p === who() && DEFS[h.d.id].type === 'unit' && E.playable(s, h.p, h.d) && s.P[h.p].field.length < tune.field_max) open = { p: h.p, at: freeSlot(h.p), free: [...Array(R.slots).keys()].filter(i => ![...U.values()].some(u => u.p === h.p && u.kind === 'unit' && u.i === i)) }; V.seats(L, open); };
 const caption = t => { const c = $('#caption'); if (t) c.textContent = t; c.classList.toggle('on', !!t); };
 /** 화면을 가로지르는 겹종이 띠. 세력 색 종이가 먼저 지나가고 글이 적힌 종이가 뒤따른다. */
 const banner = async (t, sub, dur = 1, cls = '') => {
@@ -115,7 +119,7 @@ const lunge = async (u, tp, onHit) => {
   await V.tween(tune.anim_return, k => r.position.lerpVectors(rec, p0, k), V.ease.io); g.uAlong.value = g.uAcross.value = 1; g.uBend.value = 0; u.away = false; c.busy--; V.dust(home(u), .5);
 };
 const clearArrows = brk => { for (const a of arrows) brk && a.guard ? a.shatter() : a.remove(); arrows = []; };
-const addArrow = (a, b, color, x = {}) => { const r = V.arrow(color); r.set(posOf(a), posOf(b)); Object.assign(r, x, { from: a, to: b }); arrows.push(r); return r; };
+const addArrow = (a, b, color, x = {}) => { const r = V.arrow(color); r.set(spot(a), spot(b)); Object.assign(r, x, { from: a, to: b }); arrows.push(r); return r; };
 const popCard = async (p, c, spell) => { // 낸 카드를 가운데에서 한 번 크게 보여 준다
   const h = dropHand(c.uid); let k = h?.c; const from = k ? k.root.position.clone() : V.decks[p].tip(); if (!k || !h.id) { if (k) V.removeCard(k); k = V.addCard(c.id, { cost: undefined }); k.root.position.copy(from); k.root.quaternion.copy(V.camQ()); k.root.scale.setScalar(1); } k.light(null); k.u.uDim.value = 0; k.body.castShadow = false; fan(p);
   const D = V.depth() - 4, sc = innerHeight * .6 / 1.4 / V.px(D); k.k = 14; k.set({ full: true }); if (p || spell) { k.place(V.screen(R.mid / innerWidth * 2 - 1, .1, D), V.camQ(), sc); await wait(p ? .85 : .32); } return k; };
@@ -176,9 +180,9 @@ const PLAY = {
   async recall(e) { const u = ent(e.uid); if (!u) return; U.delete(e.uid); const c = u.c, r = c.root, a = r.position.clone(), b = V3(0, 1.2, u.p ? -2 : 2); c.busy++; c.light(null); c.body.castShadow = false; Sound.play('dash'); V.motes(a, nat(u.id), 30, { r: .6, pow: .7, up: 2.4, swirl: 2.2 }); num(a, '패로', 'info'); await V.tween(.36, k => { r.position.lerpVectors(a, b, k); r.position.y += Math.sin(k * Math.PI) * 1.1; c.u.uDis.value = Math.max(0, k - .45) * 1.9; }, V.ease.io); c.busy--; V.removeCard(c); },
   async mind(e) { hud(); const at = V.groundAt(R.dial[0], R.dial[1] + (e.p ? -1 : 1) * innerHeight * .16); num(at, `정신 +${e.n}`, 'good'); Sound.play('buff'); V.spark(at, { kind: 4, color: ['#9fe3ff', '#f2fbff'], n: 14, r: .4, pow: .5, up: 1.6, grav: 0, life: .8, size: .18 }); await wait(.25); },
   async die(e) { const u = ent(e.uid); if (!u) return; Sound.play('die'); const p = home(u); if (u.kind === 'hero') { u.e.dead = true; refresh(e.e); V.burst(p, 26, Relief.MAT[nat(u.id)].metal, 3, 1.1); V.dust(p, 1.3); num(p, '쓰러짐', 'info'); V.shake(.04); await wait(.4); return; } replacedMark(u); U.delete(e.uid); V.burst(p, 10, Relief.MAT[nat(u.id)].enamel, 2.6, 1); await melt(u.c, u.id, .42); },
-  async declare(e) { plan = []; clearArrows(); for (const x of e.list) { addArrow(x.a, x.t, FOE); Sound.play('arrow'); await wait(.12); } await wait(.2); },
-  async guard(e) { guards = []; if (!arrows.some(a => a.guard && a.from === e.g)) addArrow(e.g, e.a, ME, { guard: true }); Sound.play('arrow'); await wait(.2); },
-  async fizzle(e) { arrows = arrows.filter(a => a.from !== e.uid || (a.remove(), false)); },
+  async declare(e) { plan = []; clearArrows(); for (const k of [...ahead]) if (!e.list.some(x => x.a === k)) stand(k, false); for (const x of e.list) { stand(x.a, true); addArrow(x.a, x.t, FOE); Sound.play('arrow'); await wait(.12); } await wait(.2); },
+  async guard(e) { guards = []; stand(e.g, true); if (!arrows.some(a => a.guard && a.from === e.g)) addArrow(e.g, e.a, ME, { guard: true }); Sound.play('arrow'); await wait(.2); },
+  async fizzle(e) { arrows = arrows.filter(a => a.from !== e.uid || (a.remove(), false)); stand(e.uid, false); },
   async win(e) {
     if (e.why === 'gem') { const g = V.gems[1 - e.p], p = g.position.clone(); g.visible = false; V.shake(.09); Sound.play('gem'); V.burst(p, 90, g.userData.c, 5, 1.7); V.spark(p, { kind: 3, color: [g.userData.c, '#ffffff'], n: 120, pow: 5, up: 3.4, life: 1.8, size: .26 }); V.ring(p, g.userData.c, 6, .8); await wait(1); }
     Sound.play(e.p === 0 ? 'win' : 'lose'); V.dim(1); await wait(.3); result(e);
@@ -212,7 +216,7 @@ B.apply = apply;
 const flow = async () => {
   const g = gen; B.busy = true; sel = null; plan = []; caption(''); hud();
   for (;;) {
-    const evs = s.ev.splice(0); for (const e of evs) if (e.t === undefined) throw new Error('이름 없는 사건'); await play(evs); if (g !== gen) return; castFrom = null; if (s.phase !== 'response' && s.winner === null) clearArrows(); guards = []; sync();
+    const evs = s.ev.splice(0); for (const e of evs) if (e.t === undefined) throw new Error('이름 없는 사건'); await play(evs); if (g !== gen) return; castFrom = null; if (s.phase !== 'response' && s.winner === null) { clearArrows(); ahead.clear(); } guards = []; sync();
     if (s.winner !== null) return; const ai = B.auto || (s.turn === 1 && !B.both); if (!ai) break;
     hud(); await wait(s.phase === 'response' ? .35 : .5); if (g !== gen) return; const a = aiAct(s, s.turn, level); past.push(Object.assign(E.clone(s), { quiet: false })); if (past.length > 40) past.shift(); E.act(s, s.turn, a); if (a.type === 'pass' && s.phase === 'main') { caption('상대가 넘겼어요'); wait(.9).then(() => g === gen && !asking && caption('')); }
   }
@@ -241,15 +245,15 @@ const useCard = async (h, drop) => {
   if (mode === 'summon' && E.isPrep(s) && d.kw.includes('기습')) { a.attack = await ask(E.attackTargets(s, p, { kw: { 기습: 1 } }), '기습할 대상을 고르세요. 취소하면 소환만 해요', { from: h }) ?? undefined; }
   if (s.phase === 'response') a = { type: 'respond', uid: c.uid, target: a.target, guards: guards.map(g => ({ ...g })) }; if (drag) drag = null; await apply(p, a);
 };
-const setPlan = (a, t) => { plan = plan.filter(x => x.a !== a); clearArrows1(a); if (t) { plan.push({ a, t }); addArrow(a, t, FOE); Sound.play('arrow'); } hud(); };
-const setGuard = (g, a) => { guards = guards.filter(x => x.g !== g); clearArrows1(g); if (a) { guards.push({ g, a }); addArrow(g, a, ME, { guard: true }); Sound.play('arrow'); } hud(); };
+const setPlan = (a, t) => { plan = plan.filter(x => x.a !== a); clearArrows1(a); stand(a, !!t); if (t) { plan.push({ a, t }); addArrow(a, t, FOE); Sound.play('arrow'); } hud(); };
+const setGuard = (g, a) => { guards = guards.filter(x => x.g !== g); clearArrows1(g); stand(g, !!a); if (a) { guards.push({ g, a }); addArrow(g, a, ME, { guard: true }); Sound.play('arrow'); } hud(); };
 const press = async () => {
   if (asking) { if (!asking.must) asking.ok(null); return; } if (s.phase === 'mulligan' && marks) { const uids = [...marks]; marks = null; V.veil(0, -9.4); caption(''); layout(); B.busy = true; E.act(s, 0, { type: 'mulligan', uids }); if (uids.length) Sound.play('card'); if (!s.mull[1]) E.act(s, 1, aiAct(s, 1, level)); const ev = s.ev.splice(0), post = E.clone(s); /* 1라운드에 뽑은 카드는 사건으로 보여 준다 */ const drawn = new Set(ev.filter(e => e.t === 'hand').map(e => e.c.uid)); for (const p of [0, 1]) { const keep = s.P[p].hand.filter(c => !drawn.has(c.uid)); for (const h of [...H[p]]) if (!keep.some(c => c.uid === h.uid)) { dropHand(h.uid); V.removeCard(h.c); } for (const c of keep) if (!H[p].some(h => h.uid === c.uid)) addCard(p, c, V.decks[p].tip()); fan(p); } await wait(.45); s.ev = ev; await flow(); return; }
   if (!mine()) return; Sound.play('tap'); const p = who(); if (s.phase === 'response') return apply(p, { type: 'respond', guards: guards.map(g => ({ ...g })) }); return apply(p, plan.length ? { type: 'attack', list: plan.map(x => ({ ...x })) } : { type: 'pass' });
 };
 
 /* ---------- 손가락 ---------- */
-const pick = e => { if (!asking) { const m = marks ? V.hit(e.clientX, e.clientY, H[0].map(h => h.c.mesh))?.userData.card.hand : handAt(e.clientX, e.clientY) || (hover && V.hit(e.clientX, e.clientY, [hover.c.mesh]) ? hover : null); if (m) return { h: m }; } const q = V.hit(e.clientX, e.clientY, [...U.values()].map(u => u.c.mesh)); if (q) return { u: q.userData.card.ent }; for (const p of [0, 1]) if (Math.hypot(e.clientX - R.gem[p][0], e.clientY - R.gem[p][1]) < Math.max(34, R.gemR * 1.6)) return { g: E.gemOf(p) }; return {}; };
+const pick = e => { if (!asking) { const m = marks ? V.hit(e.clientX, e.clientY, H[0].map(h => h.c.mesh))?.userData.card.hand : handAt(e.clientX, e.clientY) || (hover && V.hit(e.clientX, e.clientY, [hover.c.mesh]) ? hover : null); if (m) return { h: m }; } const q = V.hit(e.clientX, e.clientY, [...U.values()].map(u => u.c.mesh)); if (q) return { u: q.userData.card.ent }; for (const p of [0, 1]) if (Math.hypot(e.clientX - R.gem[p][0], e.clientY - R.gem[p][1]) < Math.max(34, R.gem[p][2] * 1.6)) return { g: E.gemOf(p) }; return {}; };
 const idOf = t => t.u?.uid ?? t.g ?? null;
 B.down = e => {
   if (!B.on || !R.gem) return; const t = pick(e); drag = { ...t, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), touch: e.pointerType === 'touch' }; hover = null;
@@ -289,7 +293,7 @@ const arrive = async id => {
 };
 const layout = () => { $('#tags').style.visibility = marks ? 'hidden' : ''; $('#hud').classList.toggle('mull', !!marks); };
 B.relayout = () => { layout(); V.fit(); if (s) { for (const u of U.values()) u.c.place(home(u), FLAT(), sizeOf(u), true); for (const p of [0, 1]) fan(p, true); tagsAt(); } };
-const clear = () => { gen++; clearArrows(); asking?.arrow?.remove(); asking = null; for (const u of U?.values() || []) V.removeCard(u.c); for (const L of H || []) for (const h of L) V.removeCard(h.c); for (const c of [...V.cards]) if (c.root.parent === V.battle) V.removeCard(c); stack.clear(); shown = replaced = castFrom = sel = drag = marks = hover = null; plan = []; guards = []; U = new Map(); H = [[], []]; $('#nums').replaceChildren(); $('#banner').style.opacity = 0; caption(''); V.gems.forEach(g => { g.visible = true; g.userData.hot = false; }); V.dim(0); if (s?.phase === 'mulligan') V.veil(0); };
+const clear = () => { gen++; clearArrows(); ahead.clear(); asking?.arrow?.remove(); asking = null; for (const u of U?.values() || []) V.removeCard(u.c); for (const L of H || []) for (const h of L) V.removeCard(h.c); for (const c of [...V.cards]) if (c.root.parent === V.battle) V.removeCard(c); stack.clear(); shown = replaced = castFrom = sel = drag = marks = hover = null; plan = []; guards = []; U = new Map(); H = [[], []]; $('#nums').replaceChildren(); $('#banner').style.opacity = 0; caption(''); V.gems.forEach(g => { g.visible = true; g.userData.hot = false; }); V.dim(0); if (s?.phase === 'mulligan') V.veil(0); };
 B.start = async (a, b, lv, seed = Math.random() * 1e9 | 0) => {
   clear(); past = []; decks = [a, b]; level = lv; B.on = true; B.busy = true; B.place = B.arena && Arena.LIST[B.arena] ? B.arena : Arena.pick(DEFS[a.heroes[0]].theme, seed); A.closeSheet(); const g0 = gen; await arrive(B.place); if (g0 !== gen) return; layout(); A.layout(); V.setStage('battle'); $('#hud').hidden = false; $('#hud').classList.remove('over'); setTimeout(() => $('#arrive').classList.remove('on'), 60);
   $('#tags').replaceChildren(...['g0', 'g1', 'd0', 'd1'].map(k => tags[k] = el('span', { className: k[0] === 'd' ? 'deck' : k === 'g1' ? 'foe' : '' }))); $('#main').onclick = press; $('#free').onclick = () => { if (mine()) apply(who(), { type: 'free' }); }; V.ontick = tagsAt; V.dusk(false);
@@ -298,7 +302,7 @@ B.start = async (a, b, lv, seed = Math.random() * 1e9 | 0) => {
   await wait(.35); if (g !== gen) return; marks = new Set(); V.veil(.86, -9.4); layout(); fan(0); caption('바꿀 카드를 누르세요'); B.busy = false; hud();
 };
 /** 상태를 통째로 바꿔 끼운다. 되돌리기와 상태 불러오기에 쓴다. */
-B.load = async x => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; V.veil(s.phase === 'mulligan' ? .86 : 0, -9.4); s.quiet = false; V.dusk(s.round > tune.prep_rounds); A.closeSheet(); $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) addArrow(q.a, q.t, FOE); for (const q of s.atk.guards) addArrow(q.g, q.a, ME, { guard: true }); } await flow(); };
+B.load = async x => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; V.veil(s.phase === 'mulligan' ? .86 : 0, -9.4); s.quiet = false; V.dusk(s.round > tune.prep_rounds); A.closeSheet(); $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) { stand(q.a, true, true); addArrow(q.a, q.t, FOE); } for (const q of s.atk.guards) stand(q.g, true, true), addArrow(q.g, q.a, ME, { guard: true }); } await flow(); };
 B.undo = () => { let x; do x = past.pop(); while (x && past.length && x.turn !== 0); if (x) B.load(x); };
 B.refresh = () => { if (B.on) { sync(); if (!B.busy) flow(); } };
 /** 개발자 모드 조작: 상태를 직접 바꾼 뒤 그 결과를 재생한다 */

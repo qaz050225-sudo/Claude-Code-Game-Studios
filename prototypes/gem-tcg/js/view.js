@@ -9,18 +9,17 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const ease = V.ease = { out: t => 1 - (1 - t) ** 4, in: t => t * t * t, io: t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, lin: t => t };
 const tween = V.tween = (dur, fn, e = ease.out) => new Promise(ok => { if (dur <= 0) { fn(1); ok(); } else tweens.add({ t: 0, dur, fn, e, ok }); });
 V.wait = s => tween(s, () => {});
-/** 판 위 자리. 상대쪽은 부호를 뒤집는다. */
-/** 판 위 자리(월드 좌표). 전장 그림에 그려 둔 고리와 맞는다: 왼쪽 두 고리에 보석, 오른쪽 고리에 단추. 상대쪽은 부호를 뒤집는다. */
+/** 판 위 자리(월드 좌표). 전장 그림에 그려 둔 고리와 맞는다: 왼쪽 두 고리에 보석, 오른쪽 고리에 단추. [나, 상대] 순서다. 멀수록 좁아 보여서 상대 줄을 조금 더 뒤에 둔다. 두 줄 사이의 띠(cz)로 공격과 수비에 나선 카드가 step만큼 나온다. tools/arena/src/lib.js의 BOARD와 같아야 한다 */
 const LEN = 1 / Math.sin(50 * Math.PI / 180); // 50도로 내려다보면 길이가 0.77배로 보인다. 그만큼 늘여야 눕힌 카드도 5:7로 보인다
-const R = V.R = { slots: 5, deck: .7, z: 1.4, x: 1.15, gap: 1.46, heroX: [-5.02, -3.58], size: [1.36, 1.36], gemAt: [-6.5, .98], gemS: .52, dialX: 6.75, deckAt: [6.2, 2.45] };
-const slotAt = V.slotAt = (p, i) => v3((p ? -1 : 1) * R.x + (i - (R.slots - 1) / 2) * R.gap, .05, (p ? -1 : 1) * R.z), heroAt = V.heroAt = (p, i) => v3((p ? -1 : 1) * R.heroX[i ? 1 : 0], .05, (p ? -1 : 1) * R.z);
+const R = V.R = { slots: 5, deck: .72, z: [1.72, -2.05], cz: -.17, step: .44, x: 1.15, gap: 1.46, heroX: [-5.02, -3.58], size: [1.36, 1.36], gemAt: [[-6.5, 1.72], [-6.5, -1.72]], gemS: .52, dialX: 6.75, deckAt: [[5.9, 3.42], [-6.1, -3.5]] };
+const slotAt = V.slotAt = (p, i) => v3((p ? -1 : 1) * R.x + (i - (R.slots - 1) / 2) * R.gap, .05, R.z[p]), heroAt = V.heroAt = (p, i) => v3((p ? -1 : 1) * R.heroX[i ? 1 : 0], .05, R.z[p]);
 const inset = k => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k)) || 0;
 /** 판 위 자리가 화면 어디에 보이는지 적어 둔다. 글자와 단추, 손가락 판정이 이 값을 쓴다 */
 const layBattle = () => {
   const W = innerWidth, H = innerHeight; R.left = H * .16 + inset('--sl'); R.right = Math.min(H * .3, W * .16) + inset('--sr'); R.mid = W / 2;
-  const at = (x, y, z) => { const q = V.project(v3(x, y, z)); return [q.x, q.y]; }; R.dial = at(R.dialX, 0, 0); R.dialW = V.px(depthOf(v3(R.dialX, 0, 0))) * 2.3; R.dial[0] = Math.min(R.dial[0], W - R.dialW * .52 - inset('--sr'));
-  R.gemR = V.px(depthOf(v3(R.gemAt[0], .5, R.gemAt[1]))) * R.gemS; R.gem = [1, -1].map(k => { const q = at(R.gemAt[0], 0, k * R.gemAt[1]); return [q[0], q[1] - R.gemR * .1]; });
-  V.gems?.forEach((q, p) => { q.position.copy(ground(...R.gem[p], .3)); q.scale.setScalar(q.userData.s = R.gemS); }); /* 떠 있어도 고리 한가운데로 보이는 자리 */ R.top = at(0, 0, -R.z - R.size[1] * .7 * LEN)[1] - 4;
+  const at = (x, y, z) => { const q = V.project(v3(x, y, z)); return [q.x, q.y]; }; R.dial = at(R.dialX, 0, R.cz); R.dialW = V.px(depthOf(v3(R.dialX, 0, R.cz))) * 2.3; R.dial[0] = Math.min(R.dial[0], W - R.dialW * .52 - inset('--sr'));
+  R.gem = R.gemAt.map(([x, z]) => { const q = at(x, 0, z), r = V.px(depthOf(v3(x, .5, z))) * R.gemS; return [q[0], q[1] - r * .1, r]; });
+  V.gems?.forEach((q, p) => { q.position.copy(ground(R.gem[p][0], R.gem[p][1], .3)); q.scale.setScalar(q.userData.s = R.gemS); }); /* 떠 있어도 고리 한가운데로 보이는 자리 */ R.top = at(0, 0, R.z[1] - R.size[1] * .7 * LEN)[1] - 4;
   V.decks?.forEach(d => d.seat()); slots?.();
 };
 const ground = (x, y, h = 0) => { aim(x, y); return ray.ray.intersectPlane(new T3.Plane(v3(0, 1, 0), -h), v3()) || v3(); };
@@ -98,7 +97,7 @@ class Card {
 class Pile {
   constructor(p) { this.p = p; this.n = 0; this.root = new T3.Group(); if (p) this.root.rotation.y = Math.PI; const r = rng(31 + p); this.j = [...Array(70)].map(() => [(r() - .5) * .03, (r() - .5) * .03, (r() - .5) * .045]);
     this.st = new T3.InstancedMesh(body(), new T3.MeshStandardMaterial({ color: '#8a7f6a', roughness: .95 }), 70); this.st.castShadow = this.st.receiveShadow = true; this.st.frustumCulled = false; this.st.count = 0; this.top = new Card(null); this.top.body.visible = false; this.root.add(this.st, this.top.root); V.battle.add(this.root); }
-  seat() { const k = this.p ? -1 : 1; this.root.position.set(k * R.deckAt[0], .02, k * R.deckAt[1]); this.s = R.deck; this.set(this.n); }
+  seat() { const [x, z] = R.deckAt[this.p]; this.root.position.set(x, .02, z); this.s = R.deck; this.set(this.n); }
   h(n = this.n) { return n * .013; }
   set(n) { this.n = n = Math.max(0, Math.min(70, n)); const s = this.s || .72; this.st.count = n; for (let i = 0; i < n; i++) { const [x, z, r] = this.j[i]; O.position.set(x, this.h(i + 1), z); O.rotation.set(-Math.PI / 2, 0, r); O.scale.set(s, s * LEN, .42); O.updateMatrix(); this.st.setMatrixAt(i, O.matrix); } this.st.instanceMatrix.needsUpdate = true; const t = this.top.root; t.visible = n > 0; if (n) { const [x, z, r] = this.j[n - 1]; t.position.set(x, this.h() + .004, z); t.rotation.set(-Math.PI / 2, 0, r); t.scale.set(s, s * LEN, s); } }
   /** 맨 위 카드의 월드 위치 */
@@ -136,11 +135,11 @@ let slots, seats; const makeSlots = () => {
       vec3 col=mix(vec3(.002,.0025,.004),vec3(.88,.7,.4),l*on); float a=max(sh,in1*(.05*(1.-s.x)+.2*on)); a=max(a,l*on*(.86+.14*sin(uT*3.))); if(a<.004) discard; gl_FragColor=vec4(col,a);
       #include <colorspace_fragment>
     }` });
-  const I = new T3.InstancedMesh(g, m, n); I.frustumCulled = false; I.renderOrder = -5; V.battle.add(I); seats = { m, st, to: new Float32Array(n * 3), key: (p, kind, i) => kind === 'hero' ? R.slots * 2 + p * 2 + i : p * R.slots + i };
-  slots = () => { O.rotation.set(-Math.PI / 2, 0, 0); O.scale.set(R.size[0], R.size[0] * LEN, 1); const put = (k, q) => { O.position.copy(q).setY(.012); O.updateMatrix(); I.setMatrixAt(k, O.matrix); }; for (const p of [0, 1]) { for (let i = 0; i < R.slots; i++) put(p * R.slots + i, slotAt(p, i)); for (const i of [0, 1]) put(R.slots * 2 + p * 2 + i, heroAt(p, i)); } I.instanceMatrix.needsUpdate = true; O.scale.setScalar(1); };
+  const I = new T3.InstancedMesh(g, m, n); I.frustumCulled = false; I.renderOrder = -5; V.battle.add(I); seats = { m, st, I, dz: new Float32Array(n), to: new Float32Array(n * 3), key: (p, kind, i) => kind === 'hero' ? R.slots * 2 + p * 2 + i : p * R.slots + i };
+  slots = () => { O.rotation.set(-Math.PI / 2, 0, 0); O.scale.set(R.size[0], R.size[0] * LEN, 1); const put = (k, q) => { O.position.copy(q).setY(.012); seats.dz[k] = 0; O.updateMatrix(); I.setMatrixAt(k, O.matrix); }; for (const p of [0, 1]) { for (let i = 0; i < R.slots; i++) put(p * R.slots + i, slotAt(p, i)); for (const i of [0, 1]) put(R.slots * 2 + p * 2 + i, heroAt(p, i)); } I.instanceMatrix.needsUpdate = true; O.scale.setScalar(1); };
 };
-/** 자리의 상태를 정한다. list: 놓인 카드 [p, kind, i, 바닥에서 뜬 높이], open: {p, free: [빈 칸], at: 놓일 칸} */
-V.seats = (list, open) => { const T = seats.to; T.fill(0); for (const [p, kind, i, h] of list) T[seats.key(p, kind, i) * 3] = Math.max(0, 1 - Math.max(0, h - .05) * 1.6); if (open) for (const i of open.free) { const k = seats.key(open.p, 'unit', i) * 3; T[k + 1] = 1; if (i === open.at) T[k + 2] = 1; } };
+/** 자리의 상태를 정한다. list: 놓인 카드 [p, kind, i, 바닥에서 뜬 높이, 앞으로 나온 거리], open: {p, free: [빈 칸], at: 놓일 칸} */
+V.seats = (list, open) => { const T = seats.to; T.fill(0); for (const [p, kind, i, h, dz] of list) { const k = seats.key(p, kind, i); if (Math.abs(seats.dz[k] - dz) > .001) { seats.I.getMatrixAt(k, O.matrix); O.matrix.elements[14] += dz - seats.dz[k]; seats.dz[k] = dz; seats.I.setMatrixAt(k, O.matrix); seats.I.instanceMatrix.needsUpdate = true; } T[k * 3] = Math.max(0, 1 - Math.max(0, h - .05) * 1.6); } if (open) for (const i of open.free) { const k = seats.key(open.p, 'unit', i) * 3; T[k + 1] = 1; if (i === open.at) T[k + 2] = 1; } };
 const build = () => {
   sun = new T3.SpotLight('#fff8ea', 620, 0, .62, .4, 2); sun.position.set(-7, 13, 5); sun.target.position.set(0, 0, 0); sun.castShadow = !CHEAP || Q.has('shadow'); sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 1536); sun.shadow.camera.near = 5; sun.shadow.camera.far = 30; sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; sun.shadow.radius = 5; V.sun = sun; scene.add(sun, sun.target, V.hemi = new T3.HemisphereLight('#ffffff', '#cfe4f2', .9));
   const f = v3(0, -Math.sin(DOWN), -Math.cos(DOWN)), FAR = 24, back = V.back = new T3.Mesh(new T3.PlaneGeometry(PIC.h * 2 * FAR, PIC.v * 2 * FAR), new T3.MeshBasicMaterial({ color: '#000', toneMapped: false, depthTest: false, depthWrite: false })); back.position.copy(EYE).addScaledVector(f, FAR); back.rotation.x = -DOWN; back.renderOrder = -10; back.frustumCulled = false;
@@ -246,7 +245,7 @@ const quality = () => { const n = innerWidth * innerHeight; return CHEAP ? 1 : M
 const fit = V.fit = () => {
   const w = innerWidth, h = innerHeight; ren.setPixelRatio(quality()); ren.setSize(w, h); cam.aspect = w / h; look.set(0, 0, 0);
   if (stage === 'battle') {
-    let x = .656, y = x * h / w; if (y > PIC.v - .005) { y = PIC.v - .005; x = y * w / h; } if (y < .27) { y = .27; x = Math.min(PIC.h, y * w / h); y = x * h / w; } const o = -Math.min(.062, PIC.v - y), n = cam.near;
+    let x = .656, y = x * h / w; if (y > PIC.v - .005) { y = PIC.v - .005; x = y * w / h; } if (y < .33) { y = .33; x = Math.min(PIC.h, y * w / h); y = x * h / w; } const o = -Math.min(.068 + .5 * Math.max(0, .369 - y), PIC.v - y), /* 길쭉한 화면일수록 판을 조금 올려 손패가 내 줄을 가리지 않게 한다 */ n = cam.near;
     cam.position.copy(EYE); cam.rotation.set(-DOWN, 0, 0); cam.projectionMatrix.makePerspective(-x * n, x * n, (y + o) * n, (o - y) * n, n, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   } else { cam.fov = 26; cam.position.set(0, 0, 14); cam.lookAt(look); cam.updateProjectionMatrix(); }
   { const vh = 2 * Math.tan(cam.fov * Math.PI / 360) * 30 * 1.04, vw = Math.max(vh * w / h, vh * 16 / 9); V.vista.scale.set(vw, vw * 9 / 16, 1); }

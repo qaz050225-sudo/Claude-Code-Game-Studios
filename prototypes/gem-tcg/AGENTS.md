@@ -62,7 +62,7 @@
 ## 자주 하는 작업
 - **수치 조절**: `config.js`의 `value`. 게임 안 설정에서 개발자 모드를 켜면 실시간으로도 바뀐다.
 - **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 아이콘은 `icons.js`에 넣고 이름을 연결한다. 그림은 `tools/art/defs.json`과 `icons.json`에 같은 id를 더하고 `python3 tools/art/icon.py 1024 16 폴더 id`로 구운 뒤 `python3 tools/art/pack.py cards 폴더`로 묶는다. 묶을 때는 모든 카드의 그림이 폴더에 있어야 한다. 그림이 없으면 단색 카드로 보인다.
-- **카드 자리**: `view.js`의 `V.R`. 카드는 `V.lieQ()`로 눕히고, 비스듬히 보여 줄어드는 만큼 `Card.keep()`이 길이를 늘여 화면에서 5:7로 보이게 한다.
+- **카드 자리**: `view.js`의 `V.R`([나, 상대] 순서). 전장 그림 속 판과 고리는 `tools/arena/src/lib.js`의 `BOARD`를 따르므로 둘을 같이 고치고 다시 굽는다. 공격과 수비에 나선 카드는 `battle.js`의 `stand()`가 가운데 띠로 한 걸음 내보낸다. 카드는 `V.lieQ()`로 눕히고, 비스듬히 보여 줄어드는 만큼 `Card.keep()`이 길이를 늘여 화면에서 5:7로 보이게 한다.
 - **전장 추가**: `tools/arena/src/`에 장면을 만들고 `bash tools/arena/bake.sh`로 굽는다. `arena.js`의 `LIST`에 이름을 더하고 `assets/arena/`에 `이름.js`, `이름_l.js`, `이름_pano.js`를 둔다.
 - **큰 그림**: 가로 1700px가 넘는 PC 화면은 `assets/arena/이름_l.js`(3840폭), 나머지는 `이름.js`를 읽는다. 큰 것이 없으면 작은 것으로 돌아간다(`Arena.best`).
 - **그림과 글꼴**: file://에서도 열리도록 base64로 `.js`와 `.css`에 넣었다. `fetch`를 쓰지 않는다.

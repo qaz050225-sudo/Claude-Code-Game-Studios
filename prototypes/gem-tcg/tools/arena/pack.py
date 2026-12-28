@@ -8,4 +8,5 @@ def put(k, im, q):
     b = io.BytesIO(); im.save(b, 'WEBP', quality=q, method=5); s = base64.b64encode(b.getvalue()).decode()
     open(G + k + '.js', 'w').write(HD + f"(globalThis.ARENA_DATA ??= {{}})['{k}'] = '{s}';\n"); print(k, im.size, len(s) // 1024, 'KB')
 for n in sys.argv[1:] or ['hanok', 'sakura', 'paris', 'fleet', 'azure', 'apadana']:
-    a = Image.open(f'{H}/out/{n}.png').convert('RGB'); put(n + '_l', a, 88); put(n, a.resize((2048, 1384), Image.LANCZOS), 88); put(n + '_pano', Image.open(f'{H}/out/{n}_pano.png').convert('RGB'), 86)
+    a = Image.open(f'{H}/out/{n}.png').convert('RGB'); put(n + '_l', a, 88); put(n, a.resize((2048, 1384), Image.LANCZOS), 88)
+    if os.path.exists(p := f'{H}/out/{n}_pano.png'): put(n + '_pano', Image.open(p).convert('RGB'), 86)  # 판만 고쳤으면 풍경은 다시 굽지 않아도 된다

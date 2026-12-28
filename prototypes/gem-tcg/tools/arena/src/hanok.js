@@ -2,7 +2,7 @@
 // Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
 // Date: 2026-12-27
 // 전장 1 기와 마을: 아침 햇살이 드는 한옥 마을과 평상
-import { T, V, World, rng, pbr, flat, canvasTex, scatter, load, plant } from './lib.js';
+import { T, V, World, rng, pbr, flat, canvasTex, scatter, load, plant, BOARD, CORNERS, rowsOf } from './lib.js';
 import { roof, sweep, BOX, lattice, quad, slabs, leafTint, stands } from './parts.js';
 export default async () => {
   const w = new World(), r = rng(11), tree = (await load('island_tree_02_lod2')).parts, bot = (await load('anthurium_botany_01')).parts;
@@ -29,7 +29,7 @@ export default async () => {
   const jars = (x, z, n) => { const g1 = flat('#4b2a1c', { rough: .28, var: .3, f: 7 }), g2 = flat('#6a3a22', { rough: .32, var: .3, f: 7 }); w.box(n * .24 + .2, .1, .9, x, 0, z, stoneD); for (let i = 0; i < n * 3; i++) { const s = .75 + r() * .5, X = x + (i % n - (n - 1) / 2) * .24 + (r() - .5) * .04, Z = z + (Math.floor(i / n) - 1) * .27; w.at(X, .1, Z, 0, s, () => { w.lathe([[0, 0], [.055, 0], [.1, .08], [.115, .15], [.1, .22], [.075, .25], [.085, .265]], 0, 0, 0, r() < .5 ? g1 : g2, 20); w.lathe([[.1, 0], [.095, .02], [.04, .045], [.02, .06], [0, .062]], 0, .262, 0, g1, 20); }); } };
   // 땅
   const G = -.42, U = .78, OZ = -1.15, pale = ['#b9b0a0', '#aea595', '#c3baa9', '#a69c8c'].map((c, i) => pbr('stone_tiles_02', { s: 1.4 + i * .3, tint: [c, .75, 2.1], nk: .7 })); const soil = pbr('stone_pavers', { s: 2.4, tint: ['#cdb691', .85, 1.75], nk: .5 });
-  w.box(70, .1, 50, 0, G - .12, -12, soil); slabs(w, -9.6, 9.6, -3.72, 5.6, G + .02, .5, pale, r, { skip: (x, z) => Math.abs(x) < 7 && Math.abs(z) < 2.6 || Math.abs(x) > 8.6 + Math.sin(z * 1.7) * .4 + r() * .6, gap: .03 }); slabs(w, -1.5, 1.5, -15, -3.7, G + .015, .4, pale, r, { skip: (x, z) => Math.abs(z + 4.6) < .5, gap: .03 });
+  w.box(70, .1, 50, 0, G - .12, -12, soil); slabs(w, -9.6, 9.6, -3.72, 7.9, G + .02, .5, pale, r, { skip: (x, z) => Math.abs(x) < 7 && Math.abs(z) < 2.6 || Math.abs(x) > 8.6 + Math.sin(z * 1.7) * .4 + r() * .6, gap: .03 }); slabs(w, -1.5, 1.5, -15, -3.7, G + .015, .4, pale, r, { skip: (x, z) => Math.abs(z + 4.6) < .5, gap: .03 });
   const O = []; w.at(0, G, OZ, 0, U, () => {
     w.at(0, .02, -4.7, 0, 1, palace);
     const put = (x, z, a, n, s = 1, o = {}) => { O.push([x, z]); w.at(x, 0, z, a, s, () => house(n, o)); };
@@ -39,13 +39,15 @@ export default async () => {
     for (const s of [-1, 1]) { lampStone(s * 3.1, -2.5, 1.2); lampStone(s * 9.75, -2.45, 1.2); } jars(-7.3, -2.95, 4); jars(7.3, -2.95, 4);
   });
   // 평상(대전판)
-  w.m = new T.Matrix4(); const tw = 7.15, z0 = -2.75, z1 = 2.85, top = pbr('wood_planks_grey', { s: 1.7, tint: ['#7b4a2c', .88, 1.12], nk: .7, rough: .8 }); const pl = ['#594a3e', '#55473b', '#5d4e41', '#584a3d', '#52443a'].map(c => flat(c, { rough: .66, var: .09, f: 3, grain: 'x', gs: .55 })); // 우물마루: 긴 틀 사이에 짧은 널
+  w.m = new T.Matrix4(); w.board(() => {
+  const tw = 7.15, { z0, z1 } = BOARD, top = pbr('wood_planks_grey', { s: 1.7, tint: ['#7b4a2c', .88, 1.12], nk: .7, rough: .8 }); const pl = ['#594a3e', '#55473b', '#5d4e41', '#584a3d', '#52443a'].map(c => flat(c, { rough: .66, var: .09, f: 3, grain: 'x', gs: .55 })); // 우물마루: 긴 틀 사이에 짧은 널
   const rail = flat('#3b3029', { rough: .62, var: .1, f: 3, grain: 'z', gs: .6 }), rlx = flat('#3b3029', { rough: .62, var: .1, f: 3, grain: 'x', gs: .6 }), bz = .2, Z0 = z0 + bz, Z1 = z1 - bz, X1 = tw - bz; // 가운데는 길게 이은 널 하나하나가 조용히 이어지고, 틀은 둘레에만 두른다
-  w.box(tw * 2, .06, z1 - z0, 0, -.13, .05, flat('#1a120d')); for (const z of [z0 + bz / 2, z1 - bz / 2]) w.box(tw * 2, .1, bz - .014, 0, -.1, z, rlx); for (const x of [-tw + bz / 2, tw - bz / 2]) w.box(bz - .014, .1, Z1 - Z0 - .01, x, -.1, (Z0 + Z1) / 2, rail);
-  { const n = 17, d = (Z1 - Z0) / n; for (let i = 0; i < n; i++) { let a = -X1 - r() * 3; while (a < X1) { const l = 3.4 + r() * 2.2, p = Math.max(a, -X1), q = Math.min(a + l, X1); if (q - p > .05) w.box(q - p - .01, .1, d - .009, (p + q) / 2, -.1 + r() * .0015, Z0 + (i + .5) * d, pl[Math.floor(r() * 5)]); a += l; } } }
+  w.box(tw * 2, .06, z1 - z0, 0, -.13, (z0 + z1) / 2, flat('#1a120d')); for (const z of [z0 + bz / 2, z1 - bz / 2]) w.box(tw * 2, .1, bz - .014, 0, -.1, z, rlx); for (const x of [-tw + bz / 2, tw - bz / 2]) w.box(bz - .014, .1, Z1 - Z0 - .01, x, -.1, (Z0 + Z1) / 2, rail);
+  { const n = rowsOf(17), d = (Z1 - Z0) / n; for (let i = 0; i < n; i++) { let a = -X1 - r() * 3; while (a < X1) { const l = 3.4 + r() * 2.2, p = Math.max(a, -X1), q = Math.min(a + l, X1); if (q - p > .05) w.box(q - p - .01, .1, d - .009, (p + q) / 2, -.1 + r() * .0015, Z0 + (i + .5) * d, pl[Math.floor(r() * 5)]); a += l; } } }
   const frm = flat('#4c3527', { rough: .5, var: .15, f: 3, grain: 'x' }), brass = flat('#b98a45', { rough: .34, metal: .9, var: .2 }); for (const z of [z0 - .08, z1 + .08]) { w.box(tw * 2 + .42, .3, .2, 0, -.27, z, frm); w.box(tw * 2 + .44, .02, .03, 0, .025, z, brass); } for (const x of [-tw - .1, tw + .1]) { w.box(.2, .3, z1 - z0 + .3, x, -.27, (z0 + z1) / 2, frm); w.box(.03, .02, z1 - z0 + .2, x, .025, (z0 + z1) / 2, brass); } for (const x of [-tw - .1, tw + .1]) for (const z of [z0 - .08, z1 + .08]) { w.box(.34, .012, .34, x, .034, z, brass); w.lathe([[0, 0], [.09, 0], [.1, .03], [.07, .07], [0, .1]], x, .04, z, brass, 20); w.box(.26, .5, .26, x, -.6, z, woodD); }
   for (const x of [-4, 0, 4]) for (const z of [z0 - .19, z1 + .19]) w.add(new T.TorusGeometry(.07, .012, 8, 20), brass, { p: [x, -.13, z] });
   stands(w, frm, brass);
+  });
   // 나무와 풀
   const B = [], P2 = []; const tr = (x, z, s, q) => (q ? P2 : B).push([x * U, G, z * U + OZ, r() * 6.3, s * U]);
   for (const a of [[-7.3, -4.9, .6], [7.3, -4.95, .6, 1], [-3.0, -5.9, .55], [3.05, -5.95, .58, 1], [-10.7, -2.9, .55, 1], [10.8, -2.9, .55], [-3.95, -3.1, .3], [3.95, -3.1, .3, 1], [-9.95, 1.5, .3], [9.95, 1.5, .3, 1], [-10, 5.5, .5], [10, 5.5, .5]]) tr(...a); for (let i = 0; i < 46; i++) { const x = (r() - .5) * 42, z = -7.6 - r() * 17; if (Math.abs(x) < 1.6) continue; tr(x, z, .6 + r() * .4, r() < .3); }
