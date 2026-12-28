@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         useCutout();
         web = new WebView(this);
-        web.setBackgroundColor(0xff0e1116);
+        web.setBackgroundColor(0xff14202e);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

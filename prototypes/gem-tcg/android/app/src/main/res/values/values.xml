@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
 <resources>
-    <string name="app_name">빛돌</string>
-    <color name="ink">#0e1116</color>
+    <string name="app_name">Even after</string>
+    <color name="ink">#14202e</color>
     <style name="Game" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@color/ink</item>
         <item name="android:colorPrimaryDark">@color/ink</item>

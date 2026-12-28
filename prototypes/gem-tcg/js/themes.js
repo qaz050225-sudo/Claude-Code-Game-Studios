@@ -36,7 +36,7 @@ const write = d => [d.kw.join(', '), ...d.ab.map(a => (a.on === 'cast' ? '' : a.
 
 let theme = 'west', nat = 'u';
 const add = (d, icon) => { d.text ??= write(d); D[d.id] = d; ICONS_FOR[d.id] = icon; };
-const ICONS_FOR = globalThis.CARD_ICONS = { dawn: 'cavalry' }; // 카드 id -> game-icons 이름. tools/icons.py가 읽어 js/icons.js를 만든다
+const ICONS_FOR = globalThis.CARD_ICONS = { dawn: 'mounted-knight' }; // 카드 id -> game-icons 이름. tools/icons.py가 읽어 js/icons.js를 만든다
 /** 유닛: id, 이름, 비용, 공격력, 체력, 아이콘, {kw, ab, trait, target} */
 const U = (id, name, cost, atk, hp, icon, x = {}) => add({ id, nat, theme, type: 'unit', name, cost, atk, hp, kw: [], ab: [], ...x }, icon);
 const S = (id, name, cost, icon, target, ...ops) => add({ id, nat, theme, type: 'spell', name, cost, target, kw: [], ab: [{ on: 'cast', do: ops }] }, icon);

@@ -24,14 +24,15 @@ const handH = p => innerHeight * (p ? .17 : .275), zoomH = () => Math.min(innerH
 let hover = null;
 /** 부채꼴로 편다. 상대 패는 위에서 거꾸로 펼쳐지고 뒷면만 보인다. 눈여겨보는 카드는 크게 세우고 이웃이 비켜 준다. */
 const fan = (p, snap) => {
-  const L = H[p], n = L.length, ch = handH(p), cw = ch / 1.4, W = Math.min(innerWidth - 2 * Math.max(R.left, R.right), ch * 8), rad = ch * (p ? 5.2 : 6.4), dep = V.depth() - 2.4, st = n < 2 ? 0 : Math.min(cw * (p ? .7 : 1.02) / rad, 2 * Math.asin(Math.min(.95, (W - cw) / 2 / rad)) / (n - 1)), up = p ? -1 : 1, cx = R.mid, big = L.findIndex(h => hot(h));
+  const L = H[p], n = L.length, ch = handH(p), cw = ch / 1.4, W = Math.min(innerWidth - 2 * Math.max(R.left, R.right), ch * 8), rad = ch * (p ? 5.2 : Math.max(15, n * 2.7)), dep = V.depth() - 2.4, st = n < 2 ? 0 : Math.min(cw * (p ? .7 : 1.02) / rad, 2 * Math.asin(Math.min(.95, (W - cw) / 2 / rad)) / (n - 1)), up = p ? -1 : 1, vis = Math.min(1, Math.round(st * rad / cw * 20) / 20), cx = R.mid, big = L.findIndex(h => hot(h)),
+    e = (n - 1) / 2 * st, rise = p ? 0 : Math.min(ch * .1, rad * (1 - Math.cos(e)) + cw / 2 * Math.sin(e)); // 양 끝 카드의 수치가 화면 밖으로 나가지 않게 올린다
   L.forEach((h, i) => {
-    const a = (i - (n - 1) / 2) * st, is = i === big, x = cx + Math.sin(a) * rad, drop = rad * (1 - Math.cos(a)); let y = p ? ch * .02 - drop : innerHeight - ch * .455 + drop, k = ch, ang = -a * up, d = dep - i * .05, px = x; h.fx = x;
+    const a = (i - (n - 1) / 2) * st, is = i === big, x = cx + Math.sin(a) * rad, drop = rad * (1 - Math.cos(a)); let y = p ? ch * .02 - drop : innerHeight - ch * .47 + drop - rise, k = ch, ang = -a * up, d = dep - i * .05, px = x; h.fx = x;
     if (big >= 0 && !is) px += Math.sign(i - big) * cw * .34 / Math.max(1, Math.abs(i - big) * .8);
     if (is) { k = zoomH(); y = p ? k / 2 + 8 : innerHeight - k / 2 - 8; ang = 0; d = dep - 1.6; px = Math.max(k * .38, Math.min(innerWidth - k * .38, x)); if (h === hover && drag?.touch) y = Math.max(k / 2 + 6, Math.min(y, drag.y - k / 2 - 40)); }
     if (drag?.h === h && drag.lift) { px = drag.x; y = drag.y - (drag.touch ? ch * .5 : 0); k = ch * 1.12; ang = drag.sway || 0; d = dep - 1.6; }
     if (marks && !p) { const cols = Math.min(5, n), r = i / cols | 0, inRow = Math.min(cols, n - r * cols), rows = Math.ceil(n / cols), mh = Math.min(innerHeight * (rows > 1 ? .39 : .62), (innerWidth - 40) / inRow * 1.28); px = innerWidth / 2 + (i % cols - (inRow - 1) / 2) * mh / 1.4 * 1.08; y = innerHeight * (rows > 1 ? .42 : .445) + (r - (rows - 1) / 2) * mh * 1.05 + (marks.has(h.uid) ? mh * .035 : 0); k = mh; ang = 0; d = dep - 3; }
-    if (h.id) h.c.set({ full: !!marks || k > ch * 1.4 });
+    if (h.id) h.c.set({ full: !!marks || k > ch * 1.4, hand: i === n - 1 || (drag?.h === h && drag.lift) ? 1 : vis });
     h.c.place(V.screen(px / innerWidth * 2 - 1, 1 - y / innerHeight * 2, d), FACE(ang + (p && !h.id ? Math.PI : 0)), k / 1.4 / V.px(d), snap);
   });
 };
@@ -56,29 +57,40 @@ const sync = (snap) => {
 };
 
 /* ---------- 숫자와 글 ---------- */
-let tags = {}; const tagGem = (p, n) => { tags['g' + p].textContent = Math.max(0, n); V.gems[p].userData.life = Math.min(1, Math.max(0, n) / tune.gem_hp); };
+let tags = {}; const tagGem = (p, n) => { tags['g' + p].textContent = Math.max(0, n); tags['g' + p].classList.toggle('long', n > 99); tags['g' + p].setAttribute('aria-label', `${p ? '상대' : '내'} 보석 체력 ${Math.max(0, n)}`); V.gems[p].userData.life = Math.min(1, Math.max(0, n) / tune.gem_hp); };
 const place = (n, q, cx = .5) => { n.style.transform = `translate(${q.x}px, ${q.y}px) translate(${-cx * 100}%, -50%)`; };
-const tagsAt = () => { for (const p of [0, 1]) { place(tags['g' + p], { x: R.gem[p][0], y: R.gem[p][1] + R.gemR * 1.35 }); const d = V.decks[p]; tags['d' + p].textContent = d.n; place(tags['d' + p], V.project(V3(d.root.position.x, d.h(), d.root.position.z))); } const D = $('#dial'); D.style.left = R.dial[0] + 'px'; D.style.top = R.dial[1] + 'px'; D.style.setProperty('--d', R.dialW / 100 + 'px'); $('#caption').style.left = R.mid + 'px'; $('#caption').style.top = R.top + 'px'; const c = $('#corner'); c.classList.remove('left'); const g = c.getBoundingClientRect(), r = $('#round').getBoundingClientRect(); c.classList.toggle('left', g.height > 0 && r.top < g.bottom + 4 && r.right > g.left - 4); /* 세로가 짧은 휴대폰에서는 톱니를 왼쪽 위로 비킨다 */ };
-/** 단추 둘레에 뚫린 정신 구멍 열 개. 위가 상대, 아래가 나 */
-const pips = (n, max, up) => { let out = ''; for (let i = 0; i < tune.mind_max; i++) { const m = tune.mind_max - 1, a = (156 - i * 132 / m) * Math.PI / 180, k = up ? -1 : 1; out += `<circle cx="${(60 + Math.cos(a) * 52).toFixed(2)}" cy="${(60 + k * Math.sin(a) * 52).toFixed(2)}" r="${i < n ? 4.1 : 3.1}" class="${i < n ? 'on' : i < max ? 'mt' : ''}"/>`; } return `<g class="${up ? 'foe' : 'me'}">${out}</g>`; };
+const tagsAt = () => { for (const p of [0, 1]) { const G = V.project(V.gems[p].localToWorld(V3(0, .12, .1))); place(tags['g' + p], G); const d = V.decks[p]; tags['d' + p].textContent = d.n; place(tags['d' + p], V.project(V3(d.root.position.x, d.h(), d.root.position.z))); } seatLights(); const D = $('#dial'); D.style.left = R.dial[0] + 'px'; D.style.top = R.dial[1] + 'px'; D.style.setProperty('--d', R.dialW / 100 + 'px'); $('#caption').style.left = R.mid + 'px'; $('#caption').style.top = R.top + 'px'; const c = $('#corner'); c.classList.remove('left'); const g = c.getBoundingClientRect(), r = $('#round').getBoundingClientRect(); c.classList.toggle('left', g.height > 0 && r.top < g.bottom + 4 && r.right > g.left - 4); /* 세로가 짧은 휴대폰에서는 톱니를 왼쪽 위로 비킨다 */ };
+/** 단추 둘레에 박힌 작은 정신 보석 열 개. 위가 상대, 아래가 나. 가운데는 숫자 자리라 비워 둔다 */
+const pips = (n, max, up) => { let out = ''; for (let i = 0; i < tune.mind_max; i++) { const m = tune.mind_max - 1, h = (m - 1) / 2, a = (90 - Math.sign(i - m / 2) * (24 + (Math.abs(i - m / 2) - .5) * 46 / Math.max(1, h))) * Math.PI / 180, k = up ? -1 : 1, x = 60 + Math.cos(a) * 51.5, y = 60 + k * Math.sin(a) * 51.5, r = i < n ? 4.1 : 3.2; out += `<path d="M${x.toFixed(1)} ${(y - r * 1.15).toFixed(1)}l${r} ${r * .575}v${r * 1.15}l${-r} ${r * .575}l${-r} ${-r * .575}v${-r * 1.15}z" class="${i < n ? 'on' : i < max ? 'mt' : ''}"/>`; } return `<g class="${up ? 'foe' : 'me'}">${out}</g>`; };
 const num = (p, t, cls = '') => { const n = el('b', { className: cls }, t), q = V.project(V3(p.x, p.y + .25, p.z)); n.style.opacity = 0; $('#nums').append(n); const dx = Math.random() * 24 - 12; V.tween(.95, k => { const y = k < .25 ? -30 * V.ease.out(k * 4) : -30 - 16 * (k - .25), z = k < .12 ? .6 + k * 5 : 1.2 - Math.min(.2, (k - .12) * 1.5); n.style.transform = `translate(${q.x + dx}px, ${q.y + y}px) translate(-50%, -50%) scale(${z})`; n.style.opacity = k > .7 ? (1 - k) / .3 : 1; }, V.ease.lin).then(() => n.remove()); };
+/** 놓인 카드 밑의 그림자와, 유닛 카드를 끌 때 놓을 수 있는 칸 */
+const seatLights = () => { const L = []; for (const u of U.values()) { const r = u.c.root.position, q = home(u); if (Math.abs(r.x - q.x) + Math.abs(r.z - q.z) < .5) L.push([u.p, u.kind, u.i, r.y]); } const h = drag?.h && drag.moved && drag.lift ? drag.h : null; let open = null; if (h && mine() && !asking && h.p === who() && DEFS[h.d.id].type === 'unit' && E.playable(s, h.p, h.d) && s.P[h.p].field.length < tune.field_max) open = { p: h.p, at: freeSlot(h.p), free: [...Array(R.slots).keys()].filter(i => ![...U.values()].some(u => u.p === h.p && u.kind === 'unit' && u.i === i)) }; V.seats(L, open); };
 const caption = t => { const c = $('#caption'); if (t) c.textContent = t; c.classList.toggle('on', !!t); };
 /** 화면을 가로지르는 겹종이 띠. 세력 색 종이가 먼저 지나가고 글이 적힌 종이가 뒤따른다. */
 const banner = async (t, sub, dur = 1, cls = '') => {
   const b = $('#banner'); b.className = cls; const a = el('i'), c = el('i'), h = el('b', {}, t), p = sub ? el('span', {}, sub) : null; b.replaceChildren(a, c, el('div', {}, h, p)); b.style.opacity = 1; const cut = (k, o = 0) => { const q = Math.max(0, Math.min(1, (k - o) / (1 - o))); return `inset(0 ${100 - 100 * q}% 0 0)`; };
   await V.tween(.44, k => { a.style.clipPath = cut(k); c.style.clipPath = cut(k, .16); h.style.transform = `translateX(${(1 - k) * -5}%)`; h.style.opacity = Math.max(0, k * 2 - 1); if (p) p.style.opacity = Math.max(0, k * 2.6 - 1.6); }); await wait(dur);
   await V.tween(.26, k => { a.style.clipPath = `inset(0 0 0 ${100 * k}%)`; c.style.clipPath = `inset(0 0 0 ${100 * Math.min(1, k * 1.15)}%)`; h.style.opacity = 1 - k * 2; if (p) p.style.opacity = 1 - k * 2; }, V.ease.in); b.style.opacity = 0; };
+/** 턴 장치의 생김새. 상태마다 색뿐 아니라 윤곽이 다르다: 내 차례 육각 보석, 공격 위로 솟은 화살촉, 수비 방패, 고르기 여덟모, 상대 차례 원과 쐐기, 처리 중 도는 고리 */
+const FACES = (() => {
+  const P = (d, c) => `<path class="${c}" d="${d}"/>`, hx = r => [...Array(6)].map((_, i) => [50 + Math.sin(i / 3 * Math.PI) * r * .98, 50 - Math.cos(i / 3 * Math.PI) * r]), D = q => 'M' + q.map(a => a.map(x => x.toFixed(1)).join(' ')).join('L') + 'Z', o = hx(47), t = hx(34);
+  const gem = P(D(hx(49.5)), 'rim') + o.map((a, i) => P(D([a, o[(i + 1) % 6], t[(i + 1) % 6], t[i]]), 'k' + i)).join('') + P(D(t), 'top') + P(D([t[5], t[0], t[1], [50, 50]]), 'glint');
+  const plate = (d, e) => P(d, 'rim') + P(e, 'top');
+  return { go: gem, strike: plate('M50 0L99 38L88 99H12L1 38Z', 'M50 6L93 39.5L83.5 93.5H16.5L7 39.5Z') + P('M50 6L93 39.5L50 34L7 39.5Z', 'glint'), guard: plate('M50 1Q72 11 96 10V50Q92 82 50 99Q8 82 4 50V10Q28 11 50 1Z', 'M50 7Q72 16.5 90.5 16V50Q87 77 50 92.5Q13 77 9.5 50V16Q28 16.5 50 7Z') + P('M50 7Q72 16.5 90.5 16V50Q87 77 50 92.5Z', 'glint'), ask: plate('M30 2H70L98 30V70L70 98H30L2 70V30Z', 'M32 8H68L92 32V68L68 92H32L8 68V32Z'), wait: '<ellipse class="top" cx="50" cy="50" rx="48" ry="48"/>' + P('M36 11H64L50 25Z', 'mark'), busy: '<ellipse class="top" cx="50" cy="50" rx="48" ry="48"/><ellipse class="ring" cx="50" cy="50" rx="41" ry="41" pathLength="100"/>' };
+})();
 const hud = () => {
   if (!s) return; const P = s.P[0], F = s.P[1], prep = s.round <= tune.prep_rounds, r = $('#round'); r.className = prep || s.token < 0 ? '' : s.token === 0 ? 'mine' : 'foe';
   r.replaceChildren(...prep ? [el('small', {}, '준비'), el('b', {}, `${Math.max(1, s.round)}/${tune.prep_rounds}`)] : [el('b', {}, s.round), el('small', {}, s.token === 0 ? (s.attacked ? '공격 끝' : '내 공격') : '상대 공격')]); const D = $('#dial'); D.classList.toggle('atk-me', !prep && s.token === 0 && !s.attacked); D.classList.toggle('atk-foe', !prep && s.token === 1 && !s.attacked);
   $('#foe-mind').textContent = F.mind; $('#foe-mind').setAttribute('aria-label', `상대 정신 ${F.mind}/${F.max}`); $('#my-mind').textContent = P.mind; $('#my-mind').setAttribute('aria-label', `내 정신 ${P.mind}/${P.max}`); const ps = pips(F.mind, F.max, true) + pips(P.mind, P.max); if (D._p !== ps) $('#pips').innerHTML = D._p = ps;
   const f = $('#free'), q = who(), my = mine(); f.textContent = '정신 +1'; f.hidden = !(my && s.phase === 'main' && E.canFree(s, q)) || !!asking;
-  const m = $('#main'); m.className = '';
-  if (s.phase === 'mulligan') { m.disabled = !marks; m.textContent = marks?.size ? `${marks.size}장 교체` : '이대로 시작'; }
-  else if (asking) { m.disabled = false; m.textContent = '취소'; m.className = 'idle'; }
-  else if (!my) { m.disabled = true; m.textContent = s.winner !== null ? '끝' : B.auto ? '자동 대전' : '상대 차례'; }
-  else if (s.phase === 'response') { m.disabled = false; m.textContent = guards.length ? `수비 ${guards.length}` : s.atk.guards.length ? '이대로 진행' : E.guards(s, who()).length ? '막지 않기' : '대응 안\u00a0함'; m.className = guards.length ? 'guard' : 'idle'; }
-  else { m.disabled = false; m.textContent = plan.length ? `공격 ${plan.length}` : s.passes ? '라운드 끝' : '넘기기'; m.className = plan.length ? 'strike' : 'idle'; }
+  const m = $('#main'); let label, look;
+  if (s.phase === 'mulligan') { m.disabled = !marks; label = marks ? marks.size ? `${marks.size}장 교체` : '이대로 시작' : '진행 중'; look = marks ? 'go' : 'busy'; }
+  else if (asking) { m.disabled = !!asking.must; label = asking.must ? '고르세요' : '취소'; look = 'ask'; }
+  else if (s.winner !== null) { m.disabled = true; label = '끝'; look = 'busy'; }
+  else if (!my) { m.disabled = true; const foe = s.turn === 1 && !B.both; label = B.auto ? '자동 대전' : foe ? '상대 차례' : '진행 중'; look = foe && !B.auto ? 'wait' : 'busy'; }
+  else if (s.phase === 'response') { m.disabled = false; label = guards.length ? `수비 ${guards.length}` : s.atk.guards.length ? '이대로 진행' : E.guards(s, who()).length ? '막지 않기' : '대응 안\u00a0함'; look = 'guard'; }
+  else { m.disabled = false; label = plan.length ? `공격 ${plan.length}` : s.passes ? '라운드 끝' : '넘기기'; look = plan.length ? 'strike' : 'go'; }
+  m.className = look; m.lastElementChild.textContent = label; if (m._l !== look) { m._l = look; $('#face').innerHTML = FACES[look]; }
   lights();
 };
 /** 지금 쓸 수 있는 카드와 유닛에 테두리를 켠다 */
@@ -87,7 +99,7 @@ const lights = () => {
   for (const p of [0, 1]) for (const h of H[p]) { const ok = my && p === q && !asking && E.playable(s, p, h.d); h.c.light(marks?.has(h.uid) ? FOE : ok ? PICK : null); h.c.u.uDim.value = p === 0 && my && !ok && !asking && !marks && !hot(h) ? .5 : 0; }
   const can = !my || asking ? [] : s.phase === 'response' ? E.guards(s, q) : E.attackers(s, q);
   for (const u of U.values()) { u.c.u.uDim.value = marks ? .8 : 0; u.c.light(asking ? (asking.ids.includes(u.uid) ? asking.color : null) : can.some(e => e.uid === u.uid) ? (s.phase === 'response' ? ME : PICK) : null); }
-  for (const p of [0, 1]) V.gems[p].userData.hot = asking?.ids.includes(E.gemOf(p));
+  for (const p of [0, 1]) V.gems[p].userData.hot = !!asking?.ids.includes(E.gemOf(p)) || drag?.act === 'attack' && p !== who() && !!E.find(s, drag.u.uid) && E.attackTargets(s, who(), E.find(s, drag.u.uid)).includes(E.gemOf(p));
 };
 
 /* ---------- 연출 ---------- */
@@ -223,7 +235,7 @@ const useCard = async (h, drop) => {
   const p = h.p, c = h.d, d = DEFS[c.id], no = t => { Sound.play('no'); caption(t); wait(1.3).then(() => !asking && caption('')); sel = null; fan(p); hud(); };
   if (!mine() || p !== who()) return no('지금은 낼 수 없어요'); if (E.cost(s, p, c) > s.P[p].mind) return no('정신이 부족해요'); if (!E.playable(s, p, c)) return no(s.phase === 'response' ? '대응할 때는 주문만 쓸 수 있어요' : '고를 대상이 없어요');
   sel = h; fan(p); let modes = E.modes(s, p, c), mode = modes[0], F = s.P[p].field, a = { type: 'play', uid: c.uid }; const stop = () => { sel = null; fan(p); hud(); };
-  if (modes.length > 1) { mode = await new Promise(ok => A.sheet(d.name, '', el('p', {}, '어떻게 낼까요?'), btn('소환하기', () => { A.closeSheet(); ok('summon'); }), btn('장착하기', () => { A.closeSheet(); ok('equip'); }), btn('취소', () => { A.closeSheet(); ok(null); }, '.dark'))); if (!mode) return stop(); } a.mode = mode;
+  if (modes.length > 1) { mode = await new Promise(ok => A.sheet(d.name, '', el('p', {}, '어떻게 낼까요?'), btn('소환하기', () => { ok('summon'); A.closeSheet(); }), btn('장착하기', () => { ok('equip'); A.closeSheet(); }), btn('취소', () => { A.closeSheet(); ok(null); }, '.dark')), A.onSheet(() => ok(null))); if (!mode) return stop(); } a.mode = mode;
   if (mode === 'summon' && F.length >= tune.field_max) { a.replace = drop && F.some(u => u.uid === drop) ? drop : await ask(F.map(u => u.uid), '필드가 가득 찼어요. 제거할 유닛을 고르세요', { from: h }); if (!a.replace) return stop(); }
   const T = E.targets(s, p, c, mode)?.filter(t => t !== a.replace); if (T?.length) { const good = mode === 'equip' || d.target?.startsWith('ally'); a.target = mode !== 'summon' && T.includes(drop) ? drop : await ask(T, `${d.name}: ${good ? '아군' : '적'} 하나를 고르세요`, { good, from: h }); if (!a.target) return stop(); }
   if (mode === 'summon' && E.isPrep(s) && d.kw.includes('기습')) { a.attack = await ask(E.attackTargets(s, p, { kw: { 기습: 1 } }), '기습할 대상을 고르세요. 취소하면 소환만 해요', { from: h }) ?? undefined; }
@@ -232,7 +244,7 @@ const useCard = async (h, drop) => {
 const setPlan = (a, t) => { plan = plan.filter(x => x.a !== a); clearArrows1(a); if (t) { plan.push({ a, t }); addArrow(a, t, FOE); Sound.play('arrow'); } hud(); };
 const setGuard = (g, a) => { guards = guards.filter(x => x.g !== g); clearArrows1(g); if (a) { guards.push({ g, a }); addArrow(g, a, ME, { guard: true }); Sound.play('arrow'); } hud(); };
 const press = async () => {
-  if (asking) { if (!asking.must) asking.ok(null); return; } if (s.phase === 'mulligan' && marks) { const uids = [...marks]; marks = null; V.dim(0); caption(''); layout(); B.busy = true; E.act(s, 0, { type: 'mulligan', uids }); if (uids.length) Sound.play('card'); if (!s.mull[1]) E.act(s, 1, aiAct(s, 1, level)); const ev = s.ev.splice(0), post = E.clone(s); /* 1라운드에 뽑은 카드는 사건으로 보여 준다 */ const drawn = new Set(ev.filter(e => e.t === 'hand').map(e => e.c.uid)); for (const p of [0, 1]) { const keep = s.P[p].hand.filter(c => !drawn.has(c.uid)); for (const h of [...H[p]]) if (!keep.some(c => c.uid === h.uid)) { dropHand(h.uid); V.removeCard(h.c); } for (const c of keep) if (!H[p].some(h => h.uid === c.uid)) addCard(p, c, V.decks[p].tip()); fan(p); } await wait(.45); s.ev = ev; await flow(); return; }
+  if (asking) { if (!asking.must) asking.ok(null); return; } if (s.phase === 'mulligan' && marks) { const uids = [...marks]; marks = null; V.veil(0, -9.4); caption(''); layout(); B.busy = true; E.act(s, 0, { type: 'mulligan', uids }); if (uids.length) Sound.play('card'); if (!s.mull[1]) E.act(s, 1, aiAct(s, 1, level)); const ev = s.ev.splice(0), post = E.clone(s); /* 1라운드에 뽑은 카드는 사건으로 보여 준다 */ const drawn = new Set(ev.filter(e => e.t === 'hand').map(e => e.c.uid)); for (const p of [0, 1]) { const keep = s.P[p].hand.filter(c => !drawn.has(c.uid)); for (const h of [...H[p]]) if (!keep.some(c => c.uid === h.uid)) { dropHand(h.uid); V.removeCard(h.c); } for (const c of keep) if (!H[p].some(h => h.uid === c.uid)) addCard(p, c, V.decks[p].tip()); fan(p); } await wait(.45); s.ev = ev; await flow(); return; }
   if (!mine()) return; Sound.play('tap'); const p = who(); if (s.phase === 'response') return apply(p, { type: 'respond', guards: guards.map(g => ({ ...g })) }); return apply(p, plan.length ? { type: 'attack', list: plan.map(x => ({ ...x })) } : { type: 'pass' });
 };
 
@@ -240,7 +252,7 @@ const press = async () => {
 const pick = e => { if (!asking) { const m = marks ? V.hit(e.clientX, e.clientY, H[0].map(h => h.c.mesh))?.userData.card.hand : handAt(e.clientX, e.clientY) || (hover && V.hit(e.clientX, e.clientY, [hover.c.mesh]) ? hover : null); if (m) return { h: m }; } const q = V.hit(e.clientX, e.clientY, [...U.values()].map(u => u.c.mesh)); if (q) return { u: q.userData.card.ent }; for (const p of [0, 1]) if (Math.hypot(e.clientX - R.gem[p][0], e.clientY - R.gem[p][1]) < Math.max(34, R.gemR * 1.6)) return { g: E.gemOf(p) }; return {}; };
 const idOf = t => t.u?.uid ?? t.g ?? null;
 B.down = e => {
-  if (!B.on) return; const t = pick(e); drag = { ...t, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), touch: e.pointerType === 'touch' }; hover = null;
+  if (!B.on || !R.gem) return; const t = pick(e); drag = { ...t, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), touch: e.pointerType === 'touch' }; hover = null;
   if (asking) { drag.ask = true; aimAt(e); return; } if (t.h && !marks && !B.busy) { fan(t.h.p); lights(); }
 };
 const aimAt = e => { if (!asking) return; const f = asking.from, a = f?.c ? f.c.root.position : f ? posOf(f) : null; if (!a) return; asking.arrow ??= V.arrow(asking.color); asking.arrow.set(a, V.ground(e.clientX, e.clientY)); };
@@ -251,10 +263,10 @@ B.move = e => {
   if (drag.h && drag.touch && !drag.moved && Math.abs(e.clientY - drag.y0) < innerHeight * .075) { drag.x = e.clientX; drag.y = e.clientY; const h = handAt(e.clientX, innerHeight - 4); if (h && h !== drag.h && h.p === drag.h.p) { drag.h = h; drag.slid = true; Sound.play('card'); fan(h.p); lights(); } return; }
   const far = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0); drag.sway = Math.max(-.14, Math.min(.14, (drag.x - e.clientX) * .012 + (drag.sway || 0) * .7)); drag.x = e.clientX; drag.y = e.clientY; if (far > 10 && !drag.moved) { drag.moved = true; if (drag.h) fan(drag.h.p); } if (!drag.moved) return;
   if (drag.h) { const h = drag.h, d = DEFS[h.d.id], aim = d.type === 'spell' && d.target && (drag.y0 - e.clientY) * (h.p ? -1 : 1) > 40 && mine() && E.playable(s, h.p, h.d); drag.lift = !aim; if (aim) { drag.arrow ??= V.arrow(d.target.startsWith('ally') ? GOOD : FOE); drag.arrow.set(h.c.root.position, V.ground(e.clientX, e.clientY)); const T = E.targets(s, h.p, h.d, 'spell'); for (const u of U.values()) u.c.light(T.includes(u.uid) ? (d.target.startsWith('ally') ? GOOD : FOE) : null); } else { drag.arrow?.remove(); drag.arrow = null; } fan(h.p); return; }
-  if (drag.u && mine()) { const p = who(), g = s.phase === 'response', L = g ? E.guards(s, p) : E.attackers(s, p), me = L.find(x => x.uid === drag.u.uid); if (!me) return; drag.act = g ? 'guard' : 'attack'; drag.arrow ??= V.arrow(g ? ME : FOE); drag.arrow.set(posOf(me.uid), V.ground(e.clientX, e.clientY)); const T = g ? s.atk.list.map(x => x.a) : E.attackTargets(s, p, me); for (const u of U.values()) u.c.light(T.includes(u.uid) ? (g ? ME : FOE) : null); }
+  if (drag.u && mine()) { const p = who(), g = s.phase === 'response', L = g ? E.guards(s, p) : E.attackers(s, p), me = L.find(x => x.uid === drag.u.uid); if (!me) return; drag.act = g ? 'guard' : 'attack'; drag.arrow ??= V.arrow(g ? ME : FOE); drag.arrow.set(posOf(me.uid), V.ground(e.clientX, e.clientY)); const T = g ? s.atk.list.map(x => x.a) : E.attackTargets(s, p, me); for (const u of U.values()) u.c.light(T.includes(u.uid) ? (g ? ME : FOE) : null); for (const q of [0, 1]) V.gems[q].userData.hot = !g && T.includes(E.gemOf(q)); }
 };
 B.up = e => {
-  const d = drag; drag = null; if (!d || !B.on) return; d.arrow?.remove(); const t = pick(e);
+  const d = drag; drag = null; if (!d || !B.on) return; d.arrow?.remove(); if (d.act) V.gems.forEach(g => g.userData.hot = false); const t = pick(e);
   if (asking) { const id = idOf(t); if (asking.ids.includes(id)) asking.ok(id); else if (!asking.must && !t.u && !t.g && d.moved !== true) asking.ok(null); else Sound.play('no'); return; }
   if (marks) { const h = d.h; if (h?.p === 0) { marks.has(h.uid) ? marks.delete(h.uid) : marks.add(h.uid); Sound.play('card'); fan(0); hud(); } return; }
   if (d.h) {
@@ -277,26 +289,26 @@ const arrive = async id => {
 };
 const layout = () => { $('#tags').style.visibility = marks ? 'hidden' : ''; $('#hud').classList.toggle('mull', !!marks); };
 B.relayout = () => { layout(); V.fit(); if (s) { for (const u of U.values()) u.c.place(home(u), FLAT(), sizeOf(u), true); for (const p of [0, 1]) fan(p, true); tagsAt(); } };
-const clear = () => { gen++; clearArrows(); asking?.arrow?.remove(); asking = null; for (const u of U?.values() || []) V.removeCard(u.c); for (const L of H || []) for (const h of L) V.removeCard(h.c); for (const c of [...V.cards]) if (c.root.parent === V.battle) V.removeCard(c); stack.clear(); shown = replaced = castFrom = sel = drag = marks = hover = null; plan = []; guards = []; U = new Map(); H = [[], []]; $('#nums').replaceChildren(); $('#banner').style.opacity = 0; caption(''); V.gems.forEach(g => g.visible = true); V.dim(0); };
+const clear = () => { gen++; clearArrows(); asking?.arrow?.remove(); asking = null; for (const u of U?.values() || []) V.removeCard(u.c); for (const L of H || []) for (const h of L) V.removeCard(h.c); for (const c of [...V.cards]) if (c.root.parent === V.battle) V.removeCard(c); stack.clear(); shown = replaced = castFrom = sel = drag = marks = hover = null; plan = []; guards = []; U = new Map(); H = [[], []]; $('#nums').replaceChildren(); $('#banner').style.opacity = 0; caption(''); V.gems.forEach(g => { g.visible = true; g.userData.hot = false; }); V.dim(0); if (s?.phase === 'mulligan') V.veil(0); };
 B.start = async (a, b, lv, seed = Math.random() * 1e9 | 0) => {
-  clear(); past = []; decks = [a, b]; level = lv; B.on = true; B.busy = true; B.place = B.arena && Arena.LIST[B.arena] ? B.arena : Arena.pick(DEFS[a.heroes[0]].theme, seed); $('#sheet').hidden = true; const g0 = gen; await arrive(B.place); if (g0 !== gen) return; layout(); A.layout(); V.setStage('battle'); $('#hud').hidden = false; $('#hud').classList.remove('over'); setTimeout(() => $('#arrive').classList.remove('on'), 60);
+  clear(); past = []; decks = [a, b]; level = lv; B.on = true; B.busy = true; B.place = B.arena && Arena.LIST[B.arena] ? B.arena : Arena.pick(DEFS[a.heroes[0]].theme, seed); A.closeSheet(); const g0 = gen; await arrive(B.place); if (g0 !== gen) return; layout(); A.layout(); V.setStage('battle'); $('#hud').hidden = false; $('#hud').classList.remove('over'); setTimeout(() => $('#arrive').classList.remove('on'), 60);
   $('#tags').replaceChildren(...['g0', 'g1', 'd0', 'd1'].map(k => tags[k] = el('span', { className: k[0] === 'd' ? 'deck' : k === 'g1' ? 'foe' : '' }))); $('#main').onclick = press; $('#free').onclick = () => { if (mine()) apply(who(), { type: 'free' }); }; V.ontick = tagsAt; V.dusk(false);
   s = E.create({ decks, seed }); const g = gen; sync(true); tagsAt(); for (const p of [0, 1]) for (const h of H[p]) { h.c.root.position.copy(V.decks[p].tip()); h.c.root.quaternion.copy(V.lieQ()); h.c.root.scale.setScalar(R.deck); }
   if (!$('#token').firstChild) $('#token').append(A.ic('u-swords')); if (B.auto) { E.act(s, 0, aiAct(s, 0, level)); E.act(s, 1, aiAct(s, 1, level)); return flow(); }
-  await wait(.35); if (g !== gen) return; marks = new Set(); V.dim(1.25); layout(); fan(0); caption('바꿀 카드를 누르세요'); B.busy = false; hud();
+  await wait(.35); if (g !== gen) return; marks = new Set(); V.veil(.86, -9.4); layout(); fan(0); caption('바꿀 카드를 누르세요'); B.busy = false; hud();
 };
 /** 상태를 통째로 바꿔 끼운다. 되돌리기와 상태 불러오기에 쓴다. */
-B.load = async x => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; s.quiet = false; V.dusk(s.round > tune.prep_rounds); $('#sheet').hidden = true; $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) addArrow(q.a, q.t, FOE); for (const q of s.atk.guards) addArrow(q.g, q.a, ME, { guard: true }); } await flow(); };
+B.load = async x => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; V.veil(s.phase === 'mulligan' ? .86 : 0, -9.4); s.quiet = false; V.dusk(s.round > tune.prep_rounds); A.closeSheet(); $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) addArrow(q.a, q.t, FOE); for (const q of s.atk.guards) addArrow(q.g, q.a, ME, { guard: true }); } await flow(); };
 B.undo = () => { let x; do x = past.pop(); while (x && past.length && x.turn !== 0); if (x) B.load(x); };
 B.refresh = () => { if (B.on) { sync(); if (!B.busy) flow(); } };
 /** 개발자 모드 조작: 상태를 직접 바꾼 뒤 그 결과를 재생한다 */
 B.dev = async fn => { if (!B.on || B.busy || marks) return false; past.push(Object.assign(E.clone(s), { quiet: false })); fn(s); await flow(); return true; };
 B.surrender = () => { if (s?.winner === null) { gen++; E.dev.win(s, 1); s.ev = []; clearArrows(); V.dim(1); result({ p: 1, why: 'give' }); } };
-B.stop = () => { clear(); B.on = false; s = null; V.ontick = null; $('#hud').hidden = true; $('#sheet').hidden = true; A.go('lobby'); };
+B.stop = () => { clear(); B.on = false; s = null; V.ontick = null; $('#hud').hidden = true; A.closeSheet(); A.go('lobby'); };
 /** 승패: 색종이를 동심원으로 파낸 구멍이 바깥부터 열리고 그 안에 글이 놓인다 */
 const result = e => {
   const why = { gem: e.p === 0 ? '상대의 보석을 깼어요' : '내 보석이 깨졌어요', deck: e.p === 0 ? '상대가 덱을 다 뽑았어요' : '덱을 다 뽑았어요', give: '항복했어요', dev: '개발자 모드로 끝냈어요' }[e.why], won = e.p === 0, m = Relief.MAT[nat(decks[0].heroes[0])];
-  B.busy = true; hover = null; hud(); $('#hud').classList.add('over'); A.sheet(won ? '승리' : '패배', won ? 'result win' : 'result lose', el('p', {}, `${why}. ${s.round}라운드`), el('div.go', {}, btn('다시 하기', () => B.start(...decks, level)), btn('로비로', B.stop, '.dark')));
+  A.closeDetail(true); V.veil(0); B.busy = true; hover = null; hud(); $('#hud').classList.add('over'); A.sheet(won ? '승리' : '패배', won ? 'result win' : 'result lose', el('p', {}, s.round > 0 ? `${why}. ${s.round}라운드` : `${why}.`), el('div.after', {}, btn('다시 하기', () => { A.closeSheet(); B.start(...decks, level); }), btn('로비로', () => { A.closeSheet(); B.stop(); }, '.dark')));
   const n = $('#sheet'); n.style.setProperty('--c', m.enamel); n.style.setProperty('--d', m.deep); const blob = (r, w, o) => { const q = []; for (let i = 0; i < 240; i++) { const t = i / 240 * Math.PI * 2, k = r + w * Math.sin(t * 9 + o) + w * 1.3 * Math.sin(t * 3 + o * 2); q.push(`${(Math.cos(t) * k * 1.12).toFixed(1)} ${(Math.sin(t) * k * .72).toFixed(1)}`); } return `M-900-600H900V600H-900ZM${q.join('L')}Z`; };
   const d = document.createElement('div'); d.className = 'holes'; d.innerHTML = [296, 352, 410].map((r, n) => [r, 2 - n]).map(([r, i]) => `<svg viewBox="-500 -290 1000 580" preserveAspectRatio="xMidYMid slice" style="--i:${i}"><path fill-rule="evenodd" d="${blob(r, 7, i * 1.7)}"/></svg>`).join(''); n.prepend(d);
 };

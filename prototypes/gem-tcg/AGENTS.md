@@ -1,11 +1,16 @@
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
-# 빛돌: AI 인수인계서
+# Even after: AI 인수인계서
+
+예전 이름은 "빛돌"이다. 저장 칸 `bitdol-1`, 안드로이드 패키지 `app.bitdol.card`, WebView 주소 `bitdol.invalid`는 바꾸면 기존 저장이 사라지므로 그대로 둔다. 로비에는 게임 이름이나 다른 큰 제목을 두지 않는다.
 
 영웅 2명을 키워 상대 보석(체력 20)을 깨는 가로 화면 2.5D 카드 대전 게임이다. 이 문서 하나로 이어서 작업할 수 있게 적었다. 사용자는 한국어로 대화한다.
 
 ## 바로 실행
 - **게임**: `index.html`을 크롬으로 연다. 설치, 빌드, 인터넷이 필요 없다.
 - **테스트**: `node --test tests/engine.test.js tests/themes.test.js`
+- **화면 점검**: `node tools/qa/flow.js 1/3`, `2/3`, `3/3`(playwright 필요). 저장, 중복 클릭, 자산 누락, 취소, 키보드, 크기 변경을 실제로 누르고, 마지막에는 아무 데나 마구 누른다. 뒤에 이름을 붙이면 그 시험만 한다
+- **화면 찍기**: `node tools/qa/shots.js 폴더 1920x1080 all`. 연속 대전 메모리는 `node tools/qa/soak.js 12`, 로딩과 프레임은 `node tools/qa/perf.js`
+- **점검 결과**: `QA.md`. 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
 - **덱끼리 AI 대전 승률**: `node tests/sim.js 20`
 - **APK**: `bash android/build.sh`(우분투, 필요한 패키지는 파일 첫머리) 또는 Android Studio에서 `android/` 폴더를 연다.
 - `index.html?render=cheap`은 그림자와 고해상도를 끈 가벼운 모드다. 자동 점검에 쓴다.
@@ -26,7 +31,9 @@
 | `js/app.js` | 로비, 덱, 카드, 대전, 설정 | `App` |
 | `js/arena.js`, `js/music.js`, `js/sound.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 효과음, 아이콘 벡터, 개발자 모드 | |
 | `android/` | 게임을 담는 안드로이드 앱(WebView) | |
-| `tools/art/` | 카드 그림과 메뉴 배경을 굽는 Blender 파이썬 스크립트 | |
+| `tools/art/` | 카드 그림(`icon.py`)과 메뉴 배경(`bg.py`)을 굽는 Blender 파이썬 스크립트, 묶는 `pack.py` | |
+| `tools/arena/` | 전장 6곳의 3D 장면(`src/`)과 굽기, 색 보정, 묶기. 재료는 Poly Haven에서 따로 받는다 | |
+| `tools/qa/` | 화면을 누르는 시험, 화면 찍기, 연속 대전, 성능 | |
 
 흐름: 사람이나 AI가 `Engine.act(state, player, action)`을 부른다. 엔진이 상태를 바꾸고 사건을 `state.ev`에 쌓는다. `battle.js`가 사건을 차례로 연출한다. 화면 쪽에서 피해를 계산하지 않는다.
 
@@ -54,9 +61,10 @@
 
 ## 자주 하는 작업
 - **수치 조절**: `config.js`의 `value`. 게임 안 설정에서 개발자 모드를 켜면 실시간으로도 바뀐다.
-- **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 아이콘은 `icons.js`에 넣고 이름을 연결한다. 그림은 `tools/art/`로 구워 `assets/cards/id.js`와 묶음 `m_*.js`에 넣는다. 그림이 없으면 단색 카드로 보인다.
+- **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 아이콘은 `icons.js`에 넣고 이름을 연결한다. 그림은 `tools/art/defs.json`과 `icons.json`에 같은 id를 더하고 `python3 tools/art/icon.py 1024 16 폴더 id`로 구운 뒤 `python3 tools/art/pack.py cards 폴더`로 묶는다. 묶을 때는 모든 카드의 그림이 폴더에 있어야 한다. 그림이 없으면 단색 카드로 보인다.
 - **카드 자리**: `view.js`의 `V.R`. 카드는 `V.lieQ()`로 눕히고, 비스듬히 보여 줄어드는 만큼 `Card.keep()`이 길이를 늘여 화면에서 5:7로 보이게 한다.
-- **전장 추가**: `arena.js`의 `LIST`와 `assets/arena/`의 그림 두 장.
+- **전장 추가**: `tools/arena/src/`에 장면을 만들고 `bash tools/arena/bake.sh`로 굽는다. `arena.js`의 `LIST`에 이름을 더하고 `assets/arena/`에 `이름.js`, `이름_l.js`, `이름_pano.js`를 둔다.
+- **큰 그림**: 가로 1700px가 넘는 PC 화면은 `assets/arena/이름_l.js`(3840폭), 나머지는 `이름.js`를 읽는다. 큰 것이 없으면 작은 것으로 돌아간다(`Arena.best`).
 - **그림과 글꼴**: file://에서도 열리도록 base64로 `.js`와 `.css`에 넣었다. `fetch`를 쓰지 않는다.
 
 ## 지킬 것
@@ -68,8 +76,8 @@
 ## 지금 상태
 - 된 것: 전체 화면, 카드 171장 그림, 전장 6곳, 덱 편집, AI 3단계, 음악, 개발자 모드.
 - **확인하지 못한 것**
-  - 필드를 5장으로 늘린 뒤의 밸런스와 테마별 승률.
-  - 마지막 테스트 실행은 engine 17개 중 16개, themes 18개 중 16개 통과. 실패한 3개는 테스트를 고쳤지만 다시 돌리지 않았다. 가장 먼저 돌려 볼 것.
+  - 덱 세기. 기본 덱끼리 AI로 붙이면 승률이 30%에서 66%까지 벌어진다(덱마다 108판). 수치를 고치는 일은 사용자가 정한다.
+  - 몇 시간 켜 두었을 때의 메모리. 12판 연속까지만 쟀다.
   - 실제 휴대폰에서의 60FPS와 APK 실행. APK는 서명 검증과, 안에 든 파일을 PC 크롬에서 돌린 것까지만 확인했다.
   - `android/`의 Gradle 설정으로 빌드하기. `build.sh`로는 빌드했다.
 - 없는 것: 희귀도, 온라인 대전, 카드 모으기, 나머지 세 세력.

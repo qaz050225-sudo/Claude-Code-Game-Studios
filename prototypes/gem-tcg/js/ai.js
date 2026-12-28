@@ -21,6 +21,10 @@ const trySim = (s, p, a) => {
   if (c.phase === 'choice' && c.winner === null) { const t = [...c.P[1 - c.turn].field].sort((x, y) => entVal(y) - entVal(x))[0]; E.act(c, c.turn, { type: 'choose', target: t.uid }); }
   return score(c, p);
 };
+/** 되풀이를 가려내기 위한 판의 모습. uid는 빼고 보이는 것만 담는다 */
+const look = s => JSON.stringify(s.P.map((P, p) => [P.gem, P.mind, P.deck.length, P.hand.map(c => c.id + E.cost(s, p, c) + '/' + c.a + '/' + c.h).sort(), E.ents(s, p).map(e => e.id + e.atk + '/' + e.hp + (e.evolved || '')).sort()]));
+/** 공짜로 내고 나서 판이 그대로면 헛수고다. 이것을 고르면 같은 행동을 끝없이 되풀이한다 */
+const idles = (s, p, c, a) => { if (E.cost(s, p, c)) return false; const t = E.clone(s); try { E.act(t, p, a); } catch { return false; } return look(t) === look(s); };
 const cardActions = (s, p, c) => {
   const out = [], P = s.P[p];
   for (const mode of E.modes(s, p, c)) {
@@ -69,7 +73,7 @@ globalThis.aiAct = (s, p, level = 2) => {
   const seen = new Set();
   for (const c of P.hand) {
     if (!E.playable(s, p, c)) continue; const k = c.id + c.a + '/' + c.h + '/' + E.cost(s, p, c); if (seen.has(k)) continue; seen.add(k);
-    for (const a of cardActions(s, p, c)) consider(a, 0.5); // 정신은 다음 라운드로 넘어가지 않으니 쓰는 쪽을 조금 선호
+    for (const a of cardActions(s, p, c)) if (!idles(s, p, c, a)) consider(a, 0.5); // 정신은 다음 라운드로 넘어가지 않으니 쓰는 쪽을 조금 선호
   }
   const at = attackPlan(s, p); if (at && at.list.length && at.v + noise() > bv) return { type: 'attack', list: at.list };
   return best;

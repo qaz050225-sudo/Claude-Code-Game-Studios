@@ -202,6 +202,7 @@ n9=lambda sc:sc in('gear','sea')
 TINT={}
 for c,l in {'#f4a24a':'a6 a9 b9 p01 p04 p07 p14 p15 p29 p32 p35 c08 magus sunking p19 p20 h2','#f3d778':'b6 b10 c13 c11 p17 p16 b5 u50 taoist','#a9d9e2':'b8 h6 h8 p03 p10 p36 p38 p47 p48 p42 windlady u10 u01','#f6b8c8':'h1 h3 h4 h5 f1 f2 f3 f4 hana haru','#bcd58c':'c05 h7 f5 f6 p22 p39 c07 c09','#e6c06a':'u12 u36 scholar p30 p34 p11 genielord prod u44 p44 p18 p50 lionking smith inventor','#d3b8e6':'c06 p12 p40 c10 p31 p02'}.items():
     for k in l.split(): TINT[k]=c
+EX={}
 def relief(id,P):
     """부푼 부조: 도안마다 두께가 완만하게 부풀고, 가장자리를 따라 가는 선을 새긴다. 조각마다 물감이 다르다."""
     D,M,L,I,A=map(hexc,P); ty=DF[id]['type']; z=land(id,P); cy=50 if ty!='spell' else 51; p=icon(id,50,cy,64 if ty=='spell' else 68); bb=p.computeTightBounds(); fill=area_of(p)/4600; k=min(1.13,max(1,1.28-fill*.9)); k=min(k,80/bb.width(),78/bb.height()); p=grow(p,.45*max(0,1-fill/.42)) if fill<.42 else p
@@ -211,27 +212,53 @@ def relief(id,P):
         if skia.Op(q0,corner,skia.PathOp.kIntersect_PathOp).isEmpty(): break
         k*=.965
     mm=skia.Matrix(); mm.setScale(k,k,50,cy); mm.postTranslate(min(step,5)*.7,min(step,5)*.7); q0=skia.Path(); p.transform(mm,q0); p=q0; G=12; w,h=100*G,110*G
-    sf=skia.Surface(w,h); c=sf.getCanvas(); c.clear(skia.ColorBLACK); c.scale(G,G); c.drawPath(p,skia.Paint(AntiAlias=True,Color=skia.ColorWHITE)); a=np.array(sf.toarray()[:,:,0]/255.); q=4
+    sf=skia.Surface(w,h); c=sf.getCanvas(); c.clear(skia.ColorBLACK); c.scale(G,G); c.drawPath(p,skia.Paint(AntiAlias=True,Color=skia.ColorWHITE)); a=np.array(sf.toarray()[:,:,0]/255.); a=np.maximum(a,nd.grey_closing(a,footprint=np.hypot(*np.mgrid[-2:3,-2:3])<2.3)); q=4 # 도안 조각 사이의 머리카락 같은 틈을 메운다
     m=a[::q,::q]>.5; H,W2=m.shape; k=-np.ones(m.shape,int); y,x=np.nonzero(m); k[y,x]=range(len(y)); N=len(y); R,C,V=[np.arange(N)],[np.arange(N)],[np.full(N,4.)]
     for dy,dx in((0,1),(0,-1),(1,0),(-1,0)):
         j=k[np.clip(y+dy,0,H-1),np.clip(x+dx,0,W2-1)]; o=j>=0; R.append(np.arange(N)[o]); C.append(j[o]); V.append(np.full(o.sum(),-1.))
     u=np.zeros(m.shape); u[y,x]=spsolve(coo_matrix((np.concatenate(V),(np.concatenate(R),np.concatenate(C))),shape=(N,N)).tocsc(),np.full(N,(q/G)**2)); u=np.sqrt(np.maximum(u,0)); u=nd.zoom(u,(h/H,w/W2),order=1)[:h,:w]; u=nd.gaussian_filter(u,q)
-    d=nd.distance_transform_edt(a>.5)/G; e=np.clip(d/1.1,0,1); wide=nd.gaussian_filter(nd.maximum_filter(d,int(5*G)),G*1.5); dome=np.sqrt(1-(1-e)**2)*1.35+2.3*np.tanh(u*.36)
-    inl=np.exp(-((d-2.1)/.17)**2)*np.clip((wide-3.4)/1.2,0,1);  dome=nd.gaussian_filter(dome,.9)
+    d=nd.distance_transform_edt(a>.5)/G; e=np.clip(d/1.1,0,1); wide=nd.gaussian_filter(nd.maximum_filter(d,int(5*G)),G*1.5); rd=nd.gaussian_filter(d,G*.10); dome=np.sqrt(1-(1-np.clip(d/.85,0,1))**2)*.95+2.7*(1-np.exp(-rd/3.0))+.7*np.tanh(u*.3)
+    inl=np.exp(-((d-2.1)/.17)**2)*np.clip((wide-3.4)/1.2,0,1);  dome=nd.gaussian_filter(dome,G*.07); gv=np.exp(-((d-1.75)/.15)**2)*np.clip((wide-3.0)/1.0,0,1); dome=dome-.42*gv
+    ink=np.zeros((h,w)); 
+    for pts,wd in EX.get(id,[]):
+        sf2=skia.Surface(w,h); c2=sf2.getCanvas(); c2.clear(skia.ColorBLACK); c2.scale(G,G); pp=skia.Path(); pp.moveTo(*pts[0])
+        if len(pts)==3: pp.quadTo(*pts[1],*pts[2])
+        else: [pp.lineTo(*a_) for a_ in pts[1:]]
+        c2.drawPath(pp,skia.Paint(AntiAlias=True,Color=skia.ColorWHITE,Style=skia.Paint.kStroke_Style,StrokeWidth=wd,StrokeCap=skia.Paint.kRound_Cap)); ink=np.maximum(ink,np.array(sf2.toarray()[:,:,0])/255.)
+    ink=nd.gaussian_filter(ink,G*.05)*np.clip((d-.9)/.5,0,1); dome=dome-.6*ink; gv=np.maximum(gv*.55,ink)
     lab,cn=nd.label(a>.4); area=nd.sum(a>.4,lab,range(1,cn+1)); big=area.max(); order={i+1:s for i,s in enumerate(area)}; tint=np.zeros((cn+1,3)); tint[0]=I[:3]; r=random.Random(id); hues=[mix(I,[1,1,1],.2) if id in TINT else mix(A,I,.12),mix(L,I,.38),mix(A,I,.5)]; r.shuffle(hues); t=0
     for i,s in sorted(order.items(),key=lambda kv:-kv[1]):
         if s>.42*big: tint[i]=(mix(I,hexc(TINT[id]),.72) if id in TINT else mix(I,[1,.98,.94],.2))[:3]
         else: tint[i]=hues[t%3][:3]; t+=1
     if cn>1: near=nd.distance_transform_edt(lab==0,return_distances=False,return_indices=True); lab=lab[near[0],near[1]]
-    col=tint[lab]; g=np.clip(d/4,0,1)[...,None]; edge=np.array(mix(hexc('#c39a58'),M,.3)[:3]); col=col*(.62+.38*g)+edge*(.24*(1-g)); yy=np.linspace(0,1,h)[:,None,None]; col=col*(1.06-.22*yy); col=col*1+np.array(D[:3])*0
+    col=tint[lab]; g=np.clip(d/4,0,1)[...,None]; edge=np.array(mix(hexc('#c39a58'),M,.3)[:3]); col=col*(.62+.38*g)+edge*(.24*(1-g)); yy=np.linspace(0,1,h)[:,None,None]; col=col*(1.06-.22*yy); col=col*(1-gv[...,None]*.42)+np.array(D[:3])*gv[...,None]*.42; col=col*1+np.array(D[:3])*0
     n=a>.02; ys,xs=np.nonzero(n); idx=-np.ones((h,w),int); idx[ys,xs]=range(len(ys)); Vv=np.c_[(xs+.5)/G-50,70-(ys+.5)/G,dome[ys,xs]+z+2.4].astype('f4'); qd=n[:-1,:-1]&n[1:,:-1]&n[:-1,1:]&n[1:,1:]; y,x=np.nonzero(qd); F=np.c_[idx[y,x],idx[y+1,x],idx[y+1,x+1],idx[y,x+1]].astype('i4')
     me=bpy.data.meshes.new('r'); me.vertices.add(len(Vv)); me.vertices.foreach_set('co',Vv.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index',F.ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start',np.arange(0,F.size,4,dtype='i4')); me.update(); me.shade_smooth()
     at=me.color_attributes.new('Col','FLOAT_COLOR','POINT'); at.data.foreach_set('color',np.c_[col[ys,xs],np.ones(len(ys))].astype('f4').ravel())
     mt=mat(I,.78,.035); nt=mt.node_tree; ca=nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name='Col'; mu=nt.nodes.new('ShaderNodeMix'); mu.data_type='RGBA'; mu.blend_type='MULTIPLY'; mu.inputs[0].default_value=1; b=nt.nodes['Principled BSDF']; src=[l for l in nt.links if l.to_socket==b.inputs['Base Color']][0].from_node; src.inputs[6].default_value=(.9,.9,.9,1); src.inputs[7].default_value=(1.03,1.03,1.03,1); nt.links.new(src.outputs[2],mu.inputs[6]); nt.links.new(ca.outputs[0],mu.inputs[7]); nt.links.new(mu.outputs[2],b.inputs['Base Color'])
     me.materials.append(mt); o=bpy.data.objects.new('r',me); bpy.context.collection.objects.link(o)
     g=mat(hexc('#c39a58'),.5,.02); g.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value=.6; outline(close(p,.62),z+.6,2.2,.32,g); outline(close(p,1.5),z-1.6,2.2,.35,mat(mix(D,M,.12)))
+def back(P):
+    """카드 뒷면: 체력 보석, 턴 장치와 같은 육각 보석. 거꾸로 들어도 같은 모양이라 상대 손패에서도 바르게 보인다"""
+    D,I,B=hexc('#14202e'),hexc('#f5ebd6'),hexc('#bd995c'); g=mat(mix(B,I,.12),.48,.03); g.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value=.55; cx,cy=50,70
+    curve(rect(-10,-10,120,170),-1,1,.05,mat(mix(D,[0,0,0],.12)))
+    hx=lambda r,k=1.13,a=0:[(cx+r*math.sin(i/6*2*math.pi+a),cy-r*k*math.cos(i/6*2*math.pi+a)) for i in range(6)]
+    F=rect(7.5,7.5,85,125); curve(sub(F,rect(8.4,8.4,83.2,123.2)),0,.9,.16,g)
+    for i,r in enumerate((47,40.5,34)): curve(sub(rect(9.6,9.6,80.8,120.8),poly(hx(r))),5.4-i*2.1,1.8,.3,mat(mix(D,hexc('#33506e'),.62-i*.2)))
+    for x,y in((15.5,15.5),(84.5,15.5),(15.5,124.5),(84.5,124.5)): curve(poly([(x,y-4.2),(x+3.1,y),(x,y+4.2),(x-3.1,y)]),7.2,1.1,.3,g)
+    curve(sub(poly(hx(29)),poly(hx(26.4))),1,4.6,.5,g); curve(poly(hx(26.6)),.6,2,.2,mat(mix(D,[0,0,0],.4)))
+    out,tab=hx(25.4),hx(14.2,1.13); ps=lambda p,z:(p[0]-50,70-p[1],z); L=np.array([-.55,.62,.56]); base,pale,dark=[np.array(hexc(h)[:3]) for h in('#2f86dc','#d5ecff','#0f3a70')]
+    def tri(v,c,n):
+        me=bpy.data.meshes.new('f'); me.from_pydata(v,[],[tuple(range(len(v)))]); m=mat(list(c)+[1],.3,.015); m.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value=.55; me.materials.append(m); o=bpy.data.objects.new('f',me); bpy.context.collection.objects.link(o)
+    for i in range(6):
+        j=(i+1)%6; mid=((out[i][0]+out[j][0])/2,(out[i][1]+out[j][1])/2); a,b,c,d,e=ps(out[i],3),ps(out[j],3),ps(tab[i],9),ps(tab[j],9),ps(mid,3)
+        for q,k in(((a,e,c),.10),((e,d,c),0),((e,b,d),-.08)):
+            v=[np.array(x) for x in q]; n=np.cross(v[1]-v[0],v[2]-v[0]); n/=np.linalg.norm(n); n=n if n[2]>0 else -n; l=float(n@L)-.35+k; col=base+(pale-base)*max(0,l)*1.05 if l>0 else base+(dark-base)*min(1,-l*1.5); tri([tuple(x) for x in v],np.clip(col,0,1),n)
+        # 윗면: 안쪽에서 되비친 빛이 부채꼴로 갈라져 보인다
+        cc=(50,70); t1=((tab[i][0]*.5+25),(tab[i][1]*.5+35)); t2=((tab[j][0]*.5+25),(tab[j][1]*.5+35)); w=[.34,.12,-.12,-.34,-.1,.16][i]; f=lambda w:np.clip(base+(pale-base)*max(0,w)+(dark-base)*max(0,-w),0,1)
+        tri([ps(tab[i],9),ps(tab[j],9),ps(t2,9),ps(t1,9)],f(w),0); tri([ps(t1,9),ps(t2,9),ps(cc,9)],f(-w*.8+.05),0)
 if __name__=='__main__':
     os.makedirs(OUT,exist_ok=True)
     for id in ids:
         if os.path.exists(f'{OUT}/{id}.png') and '-f' not in os.environ.get('F',''): continue
-        t=time.time(); s=reset(); n=DF[id]['nat']; P=PAL['f' if n=='h' else n]; stage(s,P); relief(id,P); s.render.filepath=f'{OUT}/{id}.png'; bpy.ops.render.render(write_still=True); print('OK',id,round(time.time()-t,1),flush=True)
+        t=time.time(); s=reset(); n=DF[id]['nat']; P=PAL['f' if n=='h' else n]; stage(s,P); back(P) if id=='back' else relief(id,P); s.render.filepath=f'{OUT}/{id}.png'; bpy.ops.render.render(write_still=True); print('OK',id,round(time.time()-t,1),flush=True)

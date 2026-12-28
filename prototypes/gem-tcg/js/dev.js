@@ -14,7 +14,7 @@ const TABS = { board: '판', card: '카드', tune: '수치', sim: '실험' };
 const area = (v, ro) => el('textarea', { rows: 5, value: v, readOnly: ro, 'aria-label': '내용', onfocus: e => e.target.select() });
 const PAGE = {
   board() {
-    const s = B.state; if (!s) return [el('p', {}, '대전을 시작하면 여기서 판을 바꿀 수 있어요.'), b('AI 끼리 자동 대전 보기', () => { B.auto = true; D.toggle(); A.fight(); })];
+    const s = B.state; if (!s) return [el('p', {}, '대전을 시작하면 여기서 판을 바꿀 수 있어요.'), b('AI끼리 자동 대전 보기', () => { B.auto = true; D.toggle(); A.fight(); })];
     let mind = 10, gem = s.P[side].gem, rd = 7; const es = [0, 1].flatMap(p => E.ents(s, p).map(e => [e.uid, `${p ? '상대' : '나'} ${DEFS[e.id].name} ${e.atk}/${e.hp}`])); let u = es[0]?.[0]; const on = f => () => B.dev(x => { const e = E.find(x, +u); if (e && !e.dead) f(x, +u); }).then(r => (D.draw(), r));
     return [row(...[[0, '나'], [1, '상대']].map(([p, t]) => el('button.b', { 'aria-pressed': side === p, onclick: () => { side = p; D.draw(); } }, t))),
       h('카드'), row(opts(cards(), pickId, v => pickId = v, '카드 고르기')), row(b('패에 넣기', () => B.dev(x => E.dev.add(x, side, pickId))), b('바로 소환', () => DEFS[pickId].type === 'unit' ? B.dev(x => E.dev.summon(x, side, pickId)) : note('유닛만 소환할 수 있어요')), b('1장 뽑기', () => B.dev(x => E.dev.draw(x, side)))),
@@ -33,7 +33,7 @@ const PAGE = {
       const id = ++simRun, W = STARTERS.map(() => [0, 0]); let first = 0, rounds = 0, k = 0; const pairs = []; for (let i = 0; i < STARTERS.length; i++) for (let j = i + 1; j < STARTERS.length; j++) for (let g = 0; g < n.value; g++) pairs.push([i, j, g]);
       for (const [i, j, g] of pairs) { if (id !== simRun) return; const f = g % 2, r = aiMatch(f ? [STARTERS[j], STARTERS[i]] : [STARTERS[i], STARTERS[j]], 1000 + k * 7919, 2), w = (r.winner === 0) !== !!f ? i : j; W[i][1]++; W[j][1]++; W[w][0]++; first += r.winner === r.first; rounds += r.rounds; k++;
         if (k % 3 === 0 || k === pairs.length) { out.replaceChildren(el('p', {}, `${k}/${pairs.length}판, 선공 승률 ${Math.round(first / k * 100)}%, 평균 ${(rounds / k).toFixed(1)}라운드`), el('table', {}, el('tr', {}, el('th', {}, '덱'), el('th', {}, '승'), el('th', {}, '승률')), STARTERS.map((d, q) => el('tr', {}, el('td', {}, d.name), el('td', {}, `${W[q][0]}/${W[q][1]}`), el('td', {}, W[q][1] ? `${Math.round(W[q][0] / W[q][1] * 100)}%` : ''))))); await new Promise(r => setTimeout(r, 0)); } } });
-    return [el('p', {}, '기본 덱를 AI(어려움)끼리 서로 붙여요. 바꾼 카드 수치와 조절값이 그대로 들어가요.'), row(el('span', {}, '대진마다 판 수'), el('span.n', {}, n)), row(go, b('멈추기', () => { simRun++; })), out];
+    return [el('p', {}, '기본 덱을 AI(어려움)끼리 서로 붙여요. 바꾼 카드 수치와 조절값이 그대로 들어가요.'), row(el('span', {}, '대진마다 판 수'), el('span.n', {}, n)), row(go, b('멈추기', () => { simRun++; })), out];
   },
 };
 D.draw = () => { const d = $('#dev'); if (d.hidden) return; const y = d.scrollTop; d.replaceChildren(el('header', {}, el('h2', {}, '개발자 모드'), b('닫기', D.toggle)), row(...Object.entries(TABS).map(([k, t]) => el('button.b', { 'aria-pressed': k === tab, onclick: () => { tab = k; D.draw(); } }, t))), el('p', { id: 'dev-note', role: 'status' }), ...PAGE[tab]().flat()); d.scrollTop = y; };

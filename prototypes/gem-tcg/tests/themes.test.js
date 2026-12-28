@@ -72,3 +72,8 @@ test('카이반 영웅의 진화 효과', () => {
   s = evolved('windlady', 'magus'); use(s, 'p47', { target: put(s, 0, 'p37').uid }); A.equal(s.P[0].hand.length, 3, '순풍이 두 번');
 });
 test('세 테마가 섞인 AI 대전이 끝까지 진행된다', () => { for (let i = 0; i < 48; i++) { const r = aiMatch([STARTERS[i % STARTERS.length], STARTERS[(i * 3 + 1) % STARTERS.length]], i + 500, i % 3); A.notEqual(r.winner, null); for (const P of r.state.P) A.ok(P.field.length <= tune.field_max && P.hand.length <= 10); } });
+
+test('AI는 비용 0으로 같은 카드를 되돌리기만 되풀이하지 않는다', () => {
+  // 바람 요정 두 장과 바람의 여왕이 모이면 끝없이 되돌리던 판들: [내 덱, 상대 덱, 씨앗]
+  for (const [a, b, seed] of [[6, 9, 377], [8, 9, 481], [9, 1, 493], [9, 2, 499], [9, 4, 511], [9, 4, 515]]) A.notEqual(aiMatch([STARTERS[a], STARTERS[b]], seed).winner, null, `씨앗 ${seed}이 끝나지 않음`);
+});

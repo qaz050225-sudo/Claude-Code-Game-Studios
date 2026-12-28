@@ -12,13 +12,16 @@ const LIST = {
   azure: { theme: 'sand', name: '푸른 타일 궁전', sun: [.6, .58, .5], light: '#ffe8c4', sky: '#d6e2ee', k: 1, mote: [0, ['#ffe6b0'], .08, 3, .03] },
   apadana: { theme: 'sand', name: '만 기둥 대전', sun: [-.5, .62, .35], light: '#d8dcff', sky: '#a9aede', k: .8, mote: [1, ['#ffb24a', '#ff8428'], .09, 6, .35] },
 };
-const A = globalThis.Arena = { LIST, img: {}, ids: Object.keys(LIST) };
-const wait = {};
+const A = globalThis.Arena = { LIST, ids: Object.keys(LIST) };
+const wait = {}, once = src => new Promise((ok, no) => { const s = document.createElement('script'); s.onload = () => { s.remove(); ok(); }; s.onerror = () => { s.remove(); no(new Error('그림을 읽지 못했어요: ' + src)); }; s.src = src; document.head.append(s); });
+/** 스크립트로 담은 그림을 읽는다. 못 읽으면 조금 쉬었다가 두 번 더 해 본다. */
+A.script = async src => { for (let i = 0; ; i++) { try { return await once(src); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 300 * (i + 1))); } } };
+/** 화면이 큰 그림(폭 3840)을 다 보여 줄 만큼 촘촘한가. 휴대폰은 작은 그림으로도 화소가 남고 메모리를 아낀다 */
+A.big = () => innerWidth * devicePixelRatio > 1700 && !matchMedia('(pointer: coarse)').matches && !/cheap/.test(location.search) && (globalThis.View?.ren?.capabilities.maxTextureSize ?? 4096) >= 4096;
 /** 그림 한 장을 읽어 온다. 그림은 스크립트 안에 들어 있어서 파일을 바로 열어도 보인다. */
-A.load = key => wait[key] ??= new Promise((ok, no) => {
-  const s = document.createElement('script'); s.src = `assets/arena/${key}.js`; s.onerror = () => { delete wait[key]; no(new Error('전장 그림을 읽지 못했어요: ' + key)); };
-  s.onload = () => { const i = new Image(); i.onload = () => { delete ARENA_DATA[key]; ok(A.img[key] = i); }; i.onerror = no; i.src = 'data:image/webp;base64,' + ARENA_DATA[key]; }; document.head.append(s);
-});
+A.load = key => wait[key] ??= A.script(`assets/arena/${key}.js`).then(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('그림이 깨졌어요: ' + key)); i.src = 'data:image/webp;base64,' + ARENA_DATA[key]; delete ARENA_DATA[key]; })).finally(() => { delete wait[key]; });
+/** 화면에 맞는 크기로 읽고, 큰 그림이 없으면 작은 그림으로 */
+A.best = async key => { if (A.big()) try { return Object.assign(await A.load(key + '_l'), { big: true }); } catch {} return A.load(key); };
 /** 덱 테마의 전장 두 곳 가운데 하나 */
 A.pick = (theme, seed) => { const L = A.ids.filter(k => LIST[k].theme === theme); let x = (seed ^ 0x9e3779b9) >>> 0; x = Math.imul(x ^ x >>> 15, 0x2c1b3c6d); x = Math.imul(x ^ x >>> 12, 0x297a2d39); return L[((x ^ x >>> 15) >>> 0) % L.length] ?? A.ids[0]; };
 }
