@@ -106,14 +106,14 @@ const list = () => { const k = d => [{ hero: 0, unit: 1, spell: 1 }[d.type], 'ca
 const area = (top, bottom, right = 0) => ({ x: rail() + 44 * U, y: top, w: innerWidth - rail() - 88 * U - right, h: innerHeight - top - bottom });
 let U = 1; const rail = () => 62 * U + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sl')) || 0); // 왼쪽 메뉴 띠의 폭
 /** 영웅 두 장을 겹쳐 세운다 */
-const pair = (d, x, y, h, o = {}) => d.heroes.forEach((id, i) => { const k = d.heroes.length < 2 ? 0 : i ? 1 : -1, dep = (o.dep ?? 13.4) - i * .14, c = V.addCard(id, { full: !o.dim && h > 180 }, V.tray); c.u.uDim.value = o.dim || 0; c.k = 10; c.place(px2w(x + k * h * (o.gap ?? .37), y + (i ? h * .02 : 0), dep), V.faceQ(-k * (o.fan ?? .035)), h / 1.4 / V.px(dep)); c.root.position.copy(px2w(x + k * h * (o.gap ?? .37) + (o.from || 0), y + (o.from ? 0 : h * .07), dep)); c.root.quaternion.copy(c.to.q); c.root.scale.setScalar(c.to.s); c.item = { id }; c.onpick = o.onpick; heroes.push(c); });
+const pair = (d, x, y, h, o = {}) => d.heroes.forEach((id, i) => { const k = d.heroes.length < 2 ? 0 : i ? 1 : -1, dep = (o.dep ?? 13.4) - i * .14, c = V.addCard(id, { full: !o.dim && !o.plain && h > 180 }, V.tray); c.u.uDim.value = o.dim || 0; c.k = 10; c.place(px2w(x + k * h * (o.gap ?? .37), y + (i && !o.plain ? h * .02 : 0), dep), V.faceQ(-k * (o.fan ?? .035)), h / 1.4 / V.px(dep)); c.root.position.copy(px2w(x + k * h * (o.gap ?? .37) + (o.from || 0), y + (o.from ? 0 : h * .07), dep)); c.root.quaternion.copy(c.to.q); c.root.scale.setScalar(c.to.s); c.item = { id }; c.onpick = o.onpick; heroes.push(c); });
 const themeOf = d => DEFS[d.heroes[0]]?.theme, pickDeck = (k, i) => { const m = S.decks.length; S.deck = (S.deck + i + m) % m; A.store(); };
 let slide = 0;
 const SCR = {
   lobby() {
-    V.setStage('lobby'); const d = deck(), th = themeOf(d); V.setVista(th ?? 'east', null, 0).catch(() => {}); const x0 = rail() + 66 * U + Math.min(innerWidth * .34, 252 * U), av = innerWidth - x0, h = Math.min(innerHeight * .76, av / 1.62); pair(d, x0 + av / 2, innerHeight * .5, h, { gap: .385, fan: .03 });
-    $('#lobby').replaceChildren(el('div.start', {}, el('button.mydeck', { 'aria-label': `덱 바꾸기, 지금 덱 ${d.name}`, onclick: () => { Sound.play('tap'); A.go('deck'); } }, el('small', {}, THEMES[th] ?? '영웅을 고르세요'), el('b', {}, d.name)), btn('대전', () => A.go('ready'), '.go')));
-    $('#lobby .go').id = 'play';
+    V.setStage('lobby'); const d = deck(), th = themeOf(d), x0 = rail() + 96 * U + Math.min(innerWidth * .3, 200 * U), av = innerWidth - x0 - 48 * U, h = Math.min(innerHeight * .66, av / 1.5); pair(d, d.heroes.length < 2 ? x0 + av / 2 : innerWidth - 48 * U - h * .75, innerHeight * .5, h, { gap: .39, fan: 0, plain: true }); V.setVista(th ?? 'east').catch(() => {}); // 로비에는 보이지 않는다. 대전 준비로 넘어갈 때 바로 뜨도록 미리 읽는다
+    $('#lobby').replaceChildren(el('div.start', {}, el('button.mydeck', { 'aria-label': `덱 바꾸기, 지금 덱 ${d.name}`, onclick: () => { Sound.play('tap'); A.go('deck'); } }, el('small', {}, THEMES[th] ?? '영웅을 고르세요'), el('b', {}, el('span', {}, d.name), ic('u-arrow'))), btn('대전', () => A.go('ready'))));
+    $('#lobby .btn').id = 'play';
   },
   cards() {
     V.setStage('tray'); V.setVista('ink').catch(() => {}); const open = seek.open ?? innerHeight >= 560, pages = pager(), onpage = T.onpage, hits = el('span.hits', { role: 'status' }), none = el('div.none', { hidden: true }, el('p', {}, '맞는 카드가 없어요'), btn('조건 지우기', () => { Object.assign(seek, { q: '', cost: 0, type: '' }); A.go('cards'); }, '.dark'));

@@ -29,7 +29,7 @@ svg.ic { width: 1em; height: 1em; fill: currentColor; display: block; flex: none
 .detail-on .scr, .detail-on #tabs, .detail-on #corner, .detail-on #hud { visibility: hidden; }
 .scroll, .list, #dev { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--ink3) transparent; }
 
-/* 단추 세 단계. 수정(.go): 대전과 시작처럼 한 화면에 하나뿐인 진행. 보통: 나아가는 일. 조용한 것(.dark): 곁가지와 닫기 */
+/* 단추 세 단계. 수정(.go): 대전 준비의 시작. 보통: 나아가는 일. 조용한 것(.dark): 곁가지와 닫기 */
 .btn { min-width: calc(var(--u) * 112); min-height: max(44px, calc(var(--u) * 44)); padding: 0 calc(var(--u) * 20); border-radius: var(--r); background: #2f465c; color: var(--paper); box-shadow: inset 0 0 0 1px #5a748c; font: 700 calc(var(--f) * 17)/1.1 var(--name); white-space: nowrap; transition: background-color .14s, box-shadow .14s, transform .12s var(--out); }
 .btn:hover { background: #3b566f; box-shadow: inset 0 0 0 1px #87a0b7; }
 .btn.dark { background: rgb(32 48 63 / .82); color: var(--dim); box-shadow: inset 0 0 0 1px var(--ink3); } .btn.dark:hover { background: var(--ink2); color: var(--paper); box-shadow: inset 0 0 0 1px #5a748c; }
@@ -60,12 +60,13 @@ body:not(:has(#hud:not([hidden]))) #menu-btn { display: none; }
 .nav { position: relative; flex: 0 1 calc(var(--u) * 66); min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 5); color: #c3ced9; font: 600 calc(var(--f) * 13.5)/1 var(--name); transition: color .14s; } .nav:last-child { margin-top: auto; }
 .nav i { position: relative; display: grid; place-items: center; width: calc(var(--u) * 34); height: calc(var(--u) * 36); font-size: calc(var(--u) * 21); } .nav svg { position: relative; }
 .nav:hover { color: #fff; } .nav[aria-current] { color: #fff; }
-.nav[aria-current] i::before, .nav[aria-current] i::after { content: ""; position: absolute; inset: 0; clip-path: polygon(50% 0, 97% 25%, 97% 75%, 50% 100%, 3% 75%, 3% 25%); background: var(--brass); } .nav[aria-current] i::after { inset: calc(var(--u) * 1.6); background: linear-gradient(#0000 50%, rgb(10 40 76 / .5) 50%), linear-gradient(90deg, #3a86d2 50%, #2371c2 50%); } .nav[aria-current] svg { z-index: 1; font-size: calc(var(--u) * 18); }
+.nav span { padding-bottom: calc(var(--u) * 4); border-bottom: calc(var(--u) * 2) solid transparent; } .nav[aria-current] span { border-color: var(--brass); }
 
 /* 로비 */
-.start { position: absolute; left: calc(var(--rail) + var(--u) * 40); bottom: calc(var(--u) * 34 + var(--sb)); width: min(34vw, calc(var(--u) * 252)); display: grid; gap: calc(var(--u) * 12); }
-.mydeck { padding: calc(var(--u) * 9) calc(var(--u) * 16) calc(var(--u) * 11); border-radius: var(--r); background: rgb(20 32 46 / .88); box-shadow: inset 0 0 0 1px rgb(245 235 214 / .16), var(--sheet); text-align: left; transition: background-color .14s; } .mydeck:hover { background: var(--ink2); }
-.mydeck small { display: block; font-size: calc(var(--f) * 14); line-height: 1.4; color: var(--dim); } .mydeck b { display: block; font: 700 calc(var(--f) * 21)/1.3 var(--name); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start { position: absolute; left: calc(var(--rail) + var(--u) * 48); top: 50%; transform: translateY(-50%); width: min(30vw, calc(var(--u) * 200)); display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 24); }
+.mydeck { min-height: 44px; text-align: left; } .mydeck small { display: block; font-size: calc(var(--f) * 15); line-height: 1.4; color: var(--mute); } .mydeck b { display: block; font: 700 calc(var(--f) * 30)/1.25 var(--name); overflow-wrap: anywhere; } .mydeck svg { display: inline-block; margin-left: calc(var(--u) * 8); font-size: calc(var(--u) * 13); color: var(--mute); transform: scaleX(-1); transition: color .14s; } .mydeck:hover svg { color: var(--paper); }
+#play { min-width: 0; min-height: max(44px, calc(var(--u) * 50)); background: var(--blue); color: #fff; box-shadow: none; font-size: calc(var(--f) * 21); } #play:hover { background: #2c7fd3; }
+[data-tab=lobby] #tabs { background: none; box-shadow: none; }
 
 /* 카드와 덱 */
 .top { position: absolute; left: var(--rail); right: 0; top: calc(var(--u) * 4 + var(--st)); display: flex; justify-content: center; }

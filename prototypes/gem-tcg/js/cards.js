@@ -79,7 +79,7 @@ S('f2', 'f', '봄 잔치', 3, '하루를 2번 발동', null, [haru(2)], { haru: 
 S('f3', 'f', '만개', 2, '모든 아군 하나 유닛에게 +2/+2', null, [buff('hana', 2, 2)]);
 S('f4', 'f', '흩날리는 칼날', 2, '적 유닛 하나에게 피해 2. 내 하나 유닛마다 피해 +1', 'enemyUnit', [dmg('target', 2, { perHana: 1 })]);
 U('f5', 'f', '정원지기', 3, 2, 4, '출현: 하루를 1번 발동', { haru: true, ab: [on('appear', haru(1))] });
-U('f6', 'f', '천년 고목', 5, 3, 7, '수비. 일출: 하루를 1번 발동', { haru: true, kw: ['수비'], ab: [on('sunrise', haru(1))] });
+U('f6', 'f', '천년 고목', 4, 3, 7, '수비. 일출: 하루를 1번 발동', { haru: true, kw: ['수비'], ab: [on('sunrise', haru(1))] });
 
 // 영웅 8명. need: 진화 조건값 이름, evo: 진화 후 변화량
 const hero = (id, nat, name, atk, hp, x) => HEROES[id] = D[id] = { id, nat, type: 'hero', name, atk, hp, kw: [], ab: [], ...x };

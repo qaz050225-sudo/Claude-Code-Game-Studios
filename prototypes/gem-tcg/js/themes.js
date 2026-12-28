@@ -28,7 +28,7 @@ const say = (o, d) => {
     case 'seek': return `덱에서 ${o.trait} 1장을 뽑고 비용 -${o.n}`;
     case 'mind': return `정신 +${o.n}`;
     case 'spawn': return `비용이 1인 무작위 ${THEMES[d.theme]} 유닛을 ${o.times > 1 ? `${o.times}번 ` : ''}소환`;
-    case 'recall': return d.target === 'enemyUnit' && o.to === 'target' ? `${josa(to, '을', '를')} 상대 패로 되돌리기` : `${josa(o.to === 'self' ? '이 유닛' : to, '을', '를')} 패로 되돌리고 비용 -${o.n}`;
+    case 'recall': return d.target === 'enemyUnit' && o.to === 'target' ? `${josa(to, '을', '를')} 상대 패로 되돌리기` : `${josa(o.to === 'self' ? '이 유닛' : to, '을', '를')} 패로 ${o.n ? `되돌리고 비용 -${o.n}` : '되돌리기'}`;
     case 'copySelf': return '이 카드의 복사본을 패에 만들기';
   }
 };
@@ -74,7 +74,7 @@ U('u24', '깃발 기사', 3, 2, 2, 'knight-banner', A(on('rally', buff('allyUnit
 U('u25', '돌진 창기병', 3, 3, 2, 'spear-hook', W(['기습']));
 U('u26', '백합 기사', 4, 3, 3, 'fleur-de-lys', W(['회복'], on('rally', buff('self', 1, 0))));
 U('u27', '그리핀 기수', 4, 3, 2, 'griffin-symbol', W(['기습'], on('will', spawn())));
-U('u28', '원탁의 기사', 5, 3, 4, 'round-table', A(on('rally', buff('allyUnits', 1, 1))));
+U('u28', '원탁의 기사', 5, 3, 4, 'round-table', A(on('rally', buff('allyUnits', 1, 0))));
 U('u29', '성채 대장', 6, 4, 6, 'castle', W(['수비'], on('rally', buff('allyUnits', 0, 2))));
 U('u30', '용의 기사', 7, 5, 6, 'crested-helmet', A(on('rally', dmg('enemyUnits', 2))));
 S('u31', '사람들의 행진', 3, 'rally-the-troops', null, spawn(2));
@@ -153,7 +153,7 @@ U('p38', '바람 요정', 2, 3, 3, 'fairy-wings', { ...T('allyUnit', recall(2)),
 U('p39', '낙타 기병', 3, 4, 5, 'camel', A(on('attack', dmg('randEnemyHero', 1))));
 U('p40', '밤 시장 자객', 3, 2, 1, 'curvy-knife', W(['기습', '치명']));
 U('p41', '전갈 사수', 4, 4, 5, 'scorpion', A(on('attack', dmg('randEnemyUnit', 2))));
-U('p42', '양탄자 기수', 4, 5, 4, 'red-carpet', A(on('drift', dmg('randEnemy', 3)), on('sunset', recall(1, 'self'))));
+U('p42', '양탄자 기수', 3, 5, 4, 'red-carpet', A(on('drift', dmg('randEnemy', 4)), on('sunset', recall(0, 'self'))));
 U('p43', '쌍검 무사', 5, 5, 5, 'crossed-sabres', W(['치명']));
 U('p44', '왕의 전차', 5, 5, 6, 'chariot', A(on('attack', buff('allyUnits', 1, 0))));
 U('p45', '궁정 서기관', 3, 2, 3, 'scroll-quill', A(on('prep', cheap(2)), on('drift', cheap(2))));

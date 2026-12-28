@@ -21,7 +21,7 @@ globalThis.CONFIG = {
   evo_admiral_round: { value: 8, min: 1, max: 15, step: 1, label: '불굴의 명장 진화 라운드' },
   evo_taoist: { value: 10, min: 1, max: 30, step: 1, label: '떠돌이 술사 주문 피해' },
   evo_hana: { value: 5, min: 1, max: 15, step: 1, label: '꽃바람 무희 소환 횟수' },
-  evo_haru: { value: 6, min: 1, max: 15, step: 1, label: '하루살이 공주 하루 횟수' },
+  evo_haru: { value: 5, min: 1, max: 15, step: 1, label: '하루살이 공주 하루 횟수' },
   evo_navigator: { value: 5, min: 1, max: 15, step: 1, label: '폭풍의 항해사 함선 소환 횟수' },
   evo_gunner: { value: 3, min: 1, max: 15, step: 1, label: '함포 사령관 함선 공격 횟수' },
   evo_lionking: { value: 9, min: 1, max: 20, step: 1, label: '사자왕 소환 횟수' },
