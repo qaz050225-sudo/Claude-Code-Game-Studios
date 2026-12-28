@@ -12,6 +12,11 @@
 //   @I 가운데 안,밖 각수 [세로비]      고리
 //   +I 가운데 밖,안 각수 [돌림]        뿔 달린 별
 //   gI 가운데 밖,안 이빨수 깎는폭      톱니
+//   ^I a500,196,60 b404,284,20 ... | abc bcd+1 acd=6   높이가 있는 꼭짓점과 면. 면이 바라보는 쪽으로 색이 정해진다. +1은 한 단계 어둡게, =6은 그 단계로
+//   HI x,y,폭 x,y,폭 ... | 1.5 2.4      뿔, 팔, 갈래. 둥근 몸을 네 줄의 엇갈린 면으로 나누고, 적은 자리마다 마디를 새긴다
+//   VI 끝 넓은곳 뿌리 폭 [뿌리폭]       각을 더 나눈 칼날
+//   .G x,y 크기                         못
+//   QI 깎는폭[:줄자리] 왼위 오위 오아래 왼아래 | 0,.4,1;0,.6,1     돌 쌓기. 줄마다 세로 금의 자리를 적는다
 //   %줄        x=500 맞은편에도.   *개수,간격,시작 가운데 줄   돌려 가며 되풀이
 //   {가운데 돌림 가로,세로   }         묶음을 옮기고 돌리고 늘인다
 //   =이름 ... ==                    되풀이해 쓰는 조각.  !이름 가운데 돌림 가로,세로 SG   (S 재질을 G로 바꿔서)
@@ -26,7 +31,7 @@ K.RAMP = {
   P: '#fff0ee #ffc6cf #f593ae #d56593 #a34680 #713369 #47244f #291735', V: '#f5eaff #d3bdf2 #a98edb #7f66bb #5d4a96 #433670 #2c254d #1a1630',
   W: '#f7d39c #d9a066 #b37745 #8a5338 #643a34 #452830 #2e1b28 #1c111c', K: '#8d88a6 #67628a #4b466b #383354 #292541 #1d1930 #130f20 #0a0814',
   C: '#fffdf2 #fbeccb #ecd0a5 #cfa889 #a27f7c #74596c #4d3b57 #2f243e', Y: '#fff2c8 #f3d390 #dcab62 #b98148 #8f5c40 #653f3c #422a36 #271a28',
-  A: '#f4ffff #c9f1fa #8fd3ea #5aa6cf #3f7bb0 #345a8c #2a3e66 #1b2644', M: '#e8dcc8 #c4b29f #9a8783 #756571 #554a60 #3d354d #29243a #181527',
+  A: '#f4ffff #c9f1fa #8fd3ea #5aa6cf #3f7bb0 #345a8c #2a3e66 #1b2644', X: '#f3c3d0 #c986a8 #a86a92 #7f5474 #e9905c #f7a35c #ffc583 #ffe9c0', E: '#fffbe2 #ffd440 #ff8b22 #d9541e #8e2f22 #55202b #35142a #1f0e22', M: '#e8dcc8 #c4b29f #9a8783 #756571 #554a60 #3d354d #29243a #181527',
 };
 /** 배경 색. b는 밝은 쪽부터 어두운 쪽, k는 해와 달 */
 K.TONE = {
@@ -39,9 +44,9 @@ K.TONE = {
 };
 /* ---------- 배경 장소. 손으로 나눈 면이고, 카드마다 장소와 색과 방향을 고른다 ---------- */
 K.PLACE = {
-  rock: () => [ART.war.back, ['b5 0,1070 110,960 250,1050 400,970 560,1060 720,960 860,1040 1000,960 1000,1400 0,1400', 'b4 110,960 0,1070 0,1160 120,1080', 'b4 400,970 250,1050 330,1140 410,1080', 'b4 720,960 560,1060 650,1140 726,1070', 'b6 1000,960 860,1040 900,1150 1000,1130', 'b6 0,1230 260,1150 520,1230 780,1150 1000,1220 1000,1400 0,1400']],
-  plain: () => [ART.a3.back, ART.a3.front].map(L => L.map(s => s.replace(/^b(\d)/, (m, n) => 'b' + (+n + 2)))),
-  cave: () => [ART.a11.back, ART.a11.front],
+  rock: () => [K.BACK.rock, ['b5 0,1070 110,960 250,1050 400,970 560,1060 720,960 860,1040 1000,960 1000,1400 0,1400', 'b4 110,960 0,1070 0,1160 120,1080', 'b4 400,970 250,1050 330,1140 410,1080', 'b4 720,960 560,1060 650,1140 726,1070', 'b6 1000,960 860,1040 900,1150 1000,1130', 'b6 0,1230 260,1150 520,1230 780,1150 1000,1220 1000,1400 0,1400']],
+  plain: () => K.BACK.plain.map(L => L.map(s => s.replace(/^b(\d)/, (m, n) => 'b' + (+n + 2)))),
+  cave: () => K.BACK.cave,
   forest: () => [[
     'b3 0,0 1000,0 1000,1400 0,1400', 'k3 380,40 640,30 812,190 880,450 820,740 640,880 380,880 190,740 130,470 210,190', 'k2 380,40 210,190 130,470 190,740 330,560 420,300 640,30', 'k1 420,150 560,170 640,300 600,430 460,450 360,330',
     'b2 96,0 170,0 190,480 236,930 70,930 116,470', 'b1 96,0 124,0 140,470 116,930 70,930 116,470', 'b3 760,0 842,0 850,430 900,930 740,930 778,440', 'b2 760,0 790,0 800,440 780,930 740,930 778,440', 'b3 300,0 336,0 344,800 296,800', 'b3 664,0 690,0 704,800 660,800',
@@ -103,7 +108,7 @@ K.PLACE = {
   ], ['b1 0,1030 90,960 200,1000 310,940 430,1020 560,960 700,1030 830,960 1000,1030 1000,1400 0,1400', 'b0 90,960 0,1030 0,1070 100,1010', 'b0 310,940 200,1000 250,1060 320,1000', 'b0 560,960 430,1020 490,1080 570,1010', 'b2 830,960 700,1030 760,1110 1000,1100 1000,1030', 'b2 0,1170 200,1110 420,1180 640,1110 860,1180 1000,1130 1000,1400 0,1400', 'b3 0,1280 300,1220 600,1290 1000,1230 1000,1400 0,1400']],
 };
 /* ---------- 부품 ---------- */
-const L2 = [-.55, -.835], L3 = [-.46, -.62, .635], num = s => s.split(',').map(Number), sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, perp = v => [-v[1], v[0]];
+const L2 = [-.55, -.835], L3 = [-.46, -.62, .635], LT = [-.66, -.5, .56], num = s => s.split(',').map(Number), sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, perp = v => [-v[1], v[0]];
 const area = p => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0);
 /** 변마다 d만큼 안으로 */
 const inset = K.inset = (p, d) => { const s = Math.sign(area(p)) || 1, n = p.length, e = p.map(([x, y], i) => { const [u, v] = p[(i + 1) % n], l = Math.hypot(u - x, v - y) || 1; return [-(v - y) / l * s, (u - x) / l * s]; }); return p.map(([x, y], i) => { const a = e[(i + n - 1) % n], b = e[i], c = 1 + a[0] * b[0] + a[1] * b[1]; return [x + (a[0] + b[0]) / Math.max(.35, c) * d, y + (a[1] + b[1]) / Math.max(.35, c) * d]; }); };
@@ -111,7 +116,7 @@ const inset = K.inset = (p, d) => { const s = Math.sign(area(p)) || 1, n = p.len
 const half = (p, q, n) => { const out = [], f = v => (v[0] - q[0]) * n[0] + (v[1] - q[1]) * n[1]; p.forEach((a, i) => { const b = p[(i + 1) % p.length], x = f(a), y = f(b); if (x >= 0) out.push(a); if (x * y < 0) out.push(mix(a, b, x / (x - y))); }); return out; };
 const hex = s => s.split(' ');
 /** 되풀이 조각을 제자리에 펼친다 */
-const unfold = L => { const D = {}, out = []; let cur = null; const lay = s => { const q = s.match(/^([_&%]*)!(\S+)\s*(.*)$/); if (!q) return out.push(s); const [at, rot, sc, sw] = q[3].split(/\s+/), sub = v => sw ? v.replace(/^([*][-\d.,]+ \S+ |[_&%]*)([~<#o@+g]?)([A-Z])/, (m, a, b, c) => { const k = sw.split(',').find(z => z[0] === c); return k ? a + b + k[1] : m; }) : v; for (const f of q[1].includes('%') ? [0, 1] : [0]) { const pre = q[1].replace('%', ''); if (f) out.push('{1000,0 0 -1,1'); out.push(`{${at} ${rot || 0} ${sc || 1}`); for (const v of D[q[2]]) lay(pre + sub(v)); out.push('}'); if (f) out.push('}'); } }; for (const s of L) { if (s === '==') cur = null; else if (s[0] === '=') D[cur = s.slice(1)] = []; else if (cur) D[cur].push(s); else lay(s); } return out; };
+const unfold = L => { const D = {}, out = []; let cur = null; const lay = s => { const q = s.match(/^([_&%]*)!(\S+)\s*(.*)$/); if (!q) return out.push(s); const [at, rot, sc, sw] = q[3].split(/\s+/), sub = v => sw ? v.replace(/^([*][-\d.,]+ \S+ |[_&%]*)([~<#o@+g^HVQ.]?)([A-Z])/, (m, a, b, c) => { const k = sw.split(',').find(z => z[0] === c); return k ? a + b + k[1] : m; }) : v; for (const f of q[1].includes('%') ? [0, 1] : [0]) { const pre = q[1].replace('%', ''); if (f) out.push('{1000,0 0 -1,1'); out.push(`{${at} ${rot || 0} ${sc || 1}`); for (const v of D[q[2]]) lay(pre + sub(v)); out.push('}'); if (f) out.push('}'); } }; for (const s of L) { if (s === '==') cur = null; else if (s[0] === '=') D[cur = s.slice(1)] = []; else if (cur) D[cur].push(s); else lay(s); } return out; };
 /** 그림 하나를 [색, 점들]의 세 겹으로 푼다: 배경, 대상, 맨 앞 */
 K.build = (src, nat) => {
   const lines = unfold(src.trim().split('\n').map(s => s.trim()).filter(Boolean)), [place, mood] = lines.shift().split(' '), flip = place.endsWith('!'), [bs, ks] = K.TONE[mood || nat].map(hex), out = [[], [], []]; let mx = [1, 0, 0, 1, 0, 0], stack = [];
@@ -123,6 +128,16 @@ K.build = (src, nat) => {
   const side = n => 2.5 - 2.3 * (n[0] * L2[0] + n[1] * L2[1]);
   const block = (o, m, d, p, face = 2.1) => { const q = inset(p, d), s = Math.sign(area(p)) || 1; p.forEach((a, i) => { const j = (i + 1) % p.length, e = unit(sub(p[j], a)); tone(o, m, side([e[1] * s, -e[0] * s]), [a, p[j], q[j], q[i]]); }); let c = [0, 0]; for (const v of q) c = add(c, v, 1 / q.length); tone(o, m, face, q); const n = unit([.8, .6]); tone(o, m, face + 1, half(q, add(c, n, 6), n)); };
   const solid = (o, m, f) => { const [a, b, c] = f, u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]); let n = unit([u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]); if (n[2] < 0) n = n.map(v => -v); tone(o, m, 5.6 - 5.4 * (n[0] * L3[0] + n[1] * L3[1] + n[2] * L3[2]), f.map(v => [v[0], v[1]])); };
+  /** 높이가 있는 면이 바라보는 쪽의 단계 */
+  const face = P => { let a = 0, b = 0, c = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; a += (p[1] - q[1]) * (p[2] + q[2]); b += (p[2] - q[2]) * (p[0] + q[0]); c += (p[0] - q[0]) * (p[1] + q[1]); }); const l = Math.hypot(a, b, c) || 1, k = c < 0 ? -1 : 1; return 5.7 - 5.7 * (a * k / l * LT[0] + b * k / l * LT[1] + c * k / l * LT[2]); };
+  const horn = (o, m, s) => {
+    const [A, F] = s.split('|'), p = A.trim().split(/\s+/).slice(1).map(num), n = p.length, G = [-88, -44, 2, 46, 88].map(a => a * Math.PI / 180);
+    const on = t => { const i = Math.min(n - 2, Math.max(0, Math.floor(t))), f = t - i, a = p[i], b = p[i + 1], d = j => unit(sub(p[Math.min(n - 1, j + 1)], p[Math.max(0, j - 1)])); return [mix(a, b, f), unit(mix(d(i), d(i + 1), f)), (a[2] + (b[2] - a[2]) * f) / 2]; };
+    const at3 = (t, j) => { const [c, d, r] = on(t), e = perp(d), q = at([c[0] + e[0] * Math.sin(G[j]) * r, c[1] + e[1] * Math.sin(G[j]) * r]); return [...q, Math.cos(G[j]) * r * big()]; };
+    const row = j => j % 2 ? [0, ...Array(n - 1).keys()].map((v, i) => i ? v + .5 : 0).concat(n - 1) : [...Array(n).keys()];
+    for (let j = 0; j < 4; j++) { const a = row(j), b = row(j + 1); let x = 0, y = 0; while (x < a.length - 1 || y < b.length - 1) { const f = y >= b.length - 1 || (x < a.length - 1 && a[x + 1] <= b[y + 1]); const P = f ? [at3(a[x], j), at3(a[x + 1], j), at3(b[y], j + 1)] : [at3(a[x], j), at3(b[y + 1], j + 1), at3(b[y], j + 1)]; f ? x++ : y++; tone(o, m, face(P), P); } }
+    for (const t of (F || '').trim().split(/\s+/).filter(Boolean).map(Number)) for (let j = 0; j < 4; j++) { const w = .055, P = [at3(t, j), at3(t, j + 1), at3(t + w * (j === 3 ? .4 : 1), j + 1), at3(t + w * (j ? 1 : .4), j)]; tone(o, m, face(P) + 2.6, P); }
+  };
   const go = (s, o) => {
     const c = s[0], w = s.split(/\s+/), m = w[0].slice(1), pts = i => w.slice(i).map(v => at(num(v)));
     if (c === '_') return go(s.slice(1), out[0]); if (c === '&') return go(s.slice(1), out[2]);
@@ -137,6 +152,11 @@ K.build = (src, nat) => {
     if (c === 'o') { const [x, y] = num(w[1]), [rx, ry = rx] = num(w[2]), n = +w[3], a0 = (+w[4] || 0) * Math.PI / 180, z = Math.sqrt(rx * ry) * big(), P = (k, h, da) => [...Array(n)].map((_, i) => { const a = a0 + (i + da) / n * Math.PI * 2; return [...at([x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]), h * z]; }), A = P(1, 0, 0), B = P(.66, .72, .5), T = [...at([x - rx * .1, y - ry * .12]), z]; for (let i = 0; i < n; i++) { const j = (i + 1) % n; solid(o, m, [A[i], A[j], B[i]]); solid(o, m, [B[i], A[j], B[j]]); solid(o, m, [B[i], B[j], T]); } return; }
     if (c === '@') { const [x, y] = num(w[1]), [r0, r1] = num(w[2]), n = +w[3], q = +w[4] || 1, md = (r0 + r1) / 2, P = (r, i) => { const a = (i + .5) / n * Math.PI * 2; return at([x + Math.cos(a) * r, y + Math.sin(a) * r * q]); }, C = at([x, y]); for (let i = 0; i < n; i++) { const e = unit(sub(mix(P(r1, i), P(r1, i + 1), .5), C)); tone(o, m, side(e), [P(r1, i), P(r1, i + 1), P(md, i + 1), P(md, i)]); tone(o, m, side([-e[0], -e[1]]) + .3, [P(md, i), P(md, i + 1), P(r0, i + 1), P(r0, i)]); } return; }
     if (c === '+') { const [x, y] = num(w[1]), [R, r] = num(w[2]), n = +w[3], a0 = (+w[4] || 0) * Math.PI / 180 - Math.PI / 2, C = at([x, y]), P = (q, i) => { const a = a0 + i / n * Math.PI; return at([x + Math.cos(a) * q, y + Math.sin(a) * q]); }; for (let i = 0; i < n; i++) for (const k of [-1, 1]) { const t = P(R, i * 2), v = P(r, i * 2 + k), d = unit(sub(t, C)), e = perp(d), g = Math.sign((v[0] - C[0]) * e[0] + (v[1] - C[1]) * e[1]) || 1; tone(o, m, side([e[0] * g, e[1] * g]), [C, t, v]); } return; }
+    if (c === '^') { const [A, F] = s.split('|'), V = {}, k = big(); for (const t of A.trim().split(/\s+/).slice(1)) { const [x, y, z = 0] = num(t.slice(1)); V[t[0]] = [...at([x, y]), z * k]; } for (const t of F.trim().split(/\s+/)) { const [, q, f, v] = t.match(/^([A-Za-z]+)([+=-]?)([\d.]*)$/), P = [...q].map(a => { if (!V[a]) throw Error('점 없음 ' + a + ': ' + t); return V[a]; }); f === '=' ? put(o, col(m[0], +v), P.map(a => [a[0], a[1]])) : tone(o, m, face(P) + (f ? +(f + v) : 0), P); } return; }
+    if (c === 'H') return horn(o, m, s);
+    if (c === 'V') { const [tip, mid, base] = pts(1).slice(0, 3), W = +w[4] * big(), B = (+w[5] || 0) * big(), n = perp(unit(sub(tip, base))), r = W * .55, z = (p, h) => [p[0], p[1], h], C = [z(base, r * .7), z(mid, r), z(mix(mid, tip, .52), r * .55), z(tip, 0)]; for (const k of [1, -1]) { const e = [z(add(base, n, k * B), 0), z(add(mix(base, mid, .55), n, k * (W * .55 + B * .45)), r * .1), z(add(mid, n, k * W), 0), z(add(mix(mid, tip, .45), n, k * W * .62), r * .05)], L = [[C[0], e[0], e[1]], [C[0], e[1], C[1]], [C[1], e[1], e[2]], [C[1], e[2], C[2]], [C[2], e[2], e[3]], [C[2], e[3], C[3]]]; L.forEach((P, i) => tone(o, m, face(P) + [.4, 0, .3, -.2, .1, -.5][i], P)); } return; }
+    if (c === '.') { const [x, y] = num(w[1]), q = +w[2] || 14, P = (k, d = 0) => [[0, -1], [.87, -.5], [.87, .5], [0, 1], [-.87, .5], [-.87, -.5]].map(([a, b]) => at([x + a * q * k + d, y + b * q * k + d])); const p = P(1); tone(o, m, 1.2, p); tone(o, m, 3.2, [p[1], p[2], p[3], at([x, y])]); return; }
+    if (c === 'Q') { const [A, F] = s.split('|'), T = A.trim().split(/\s+/).slice(2).map(num), hs = (w[1].split(':')[1] || '').split(',').filter(Boolean).map(Number), R = F.trim().split(';'), Y = hs.length ? hs : R.map((_, i) => i / R.length).concat(1), P = (u, v) => at(mix(mix(T[0], T[1], u), mix(T[3], T[2], u), v)); R.forEach((r, i) => { const L = r.split(',').map(Number); for (let j = 0; j < L.length - 1; j++) block(o, m, parseFloat(w[1]) * big(), [P(L[j], Y[i]), P(L[j + 1], Y[i]), P(L[j + 1], Y[i + 1]), P(L[j], Y[i + 1])], 2.1 + ((i * 7 + j * 5) % 3 - 1) * .55); }); return; }
     const [l, r] = w[0].split('/'), p = pts(1); put(o, col(l[0], +l[1]), p); if (r) put(o, col(r[0], +r[1]), p.map(([x, y]) => [1000 - x, y]));
   };
   for (const s of lines) go(s, out[1]); return out;
