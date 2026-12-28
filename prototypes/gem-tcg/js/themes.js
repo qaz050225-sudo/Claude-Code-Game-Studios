@@ -32,12 +32,12 @@ const say = (o, d) => {
     case 'copySelf': return '이 카드의 복사본을 패에 만들기';
   }
 };
-const write = d => [d.kw.join(', '), ...d.ab.map(a => (a.on === 'cast' ? '' : a.on === 'revive' ? `부흥 ${a.n}: ` : `${WHEN[a.on]}: `) + a.do.reduce((r, o, i) => { const q = a.do[i - 1]; if (o.op === 'kw' && q && q.to === o.to && (q.op === 'buff' || q.op === 'kw')) r[r.length - 1] += `, ${o.k}`; else r.push(say(o, d)); return r; }, []).join('. '))].filter(Boolean).join('. ');
+const write = d => [d.kw.join(', '), ...d.ab.map(a => (a.on === 'cast' ? '' : a.on === 'revive' ? `부흥 ${a.n}: ` : `${WHEN[a.on]}: `) + a.do.reduce((r, o, i) => { const q = a.do[i - 1]; if (o.op === 'kw' && q && q.to === o.to && (q.op === 'buff' || q.op === 'kw')) r[r.length - 1] += `, ${o.k}`; else r.push(say(o, d)); return r; }, []).join('. ')), d.floor && `이 카드 비용은 최소 ${d.floor}`].filter(Boolean).join('. ');
 
 let theme = 'west', nat = 'u';
 const add = (d, icon) => { d.text ??= write(d); D[d.id] = d; ICONS_FOR[d.id] = icon; };
 const ICONS_FOR = globalThis.CARD_ICONS = { dawn: 'mounted-knight' }; // 카드 id -> game-icons 이름. tools/icons.py가 읽어 js/icons.js를 만든다
-/** 유닛: id, 이름, 비용, 공격력, 체력, 아이콘, {kw, ab, trait, target} */
+/** 유닛: id, 이름, 비용, 공격력, 체력, 아이콘, {kw, ab, trait, target, floor(비용이 내려갈 수 있는 끝)} */
 const U = (id, name, cost, atk, hp, icon, x = {}) => add({ id, nat, theme, type: 'unit', name, cost, atk, hp, kw: [], ab: [], ...x }, icon);
 const S = (id, name, cost, icon, target, ...ops) => add({ id, nat, theme, type: 'spell', name, cost, target, kw: [], ab: [{ on: 'cast', do: ops }] }, icon);
 const hero = (id, name, atk, hp, icon, x) => { const d = { id, nat, theme, type: 'hero', name, atk, hp, kw: [], ab: [], need: 'evo_' + id, ...x }; add(d, icon); HEROES[id] = d; };
@@ -149,7 +149,7 @@ S('p35', '하늘 불기둥', 6, 'flame-tunnel', 'enemyUnit', kill('target'), dmg
 // 순풍과 공격 15: 치고 빠졌다가 더 싸게 돌아온다
 U('p36', '바람매', 1, 2, 2, 'hawk-emblem', A(on('drift', dmg('randEnemy', 2))));
 U('p37', '양탄자 상인', 2, 2, 3, 'rolled-cloth', A(on('drift', draw(1))));
-U('p38', '바람 요정', 2, 3, 3, 'fairy-wings', T('allyUnit', recall(2)));
+U('p38', '바람 요정', 2, 3, 3, 'fairy-wings', { ...T('allyUnit', recall(2)), floor: 1 });
 U('p39', '낙타 기병', 3, 4, 5, 'camel', A(on('attack', dmg('randEnemyHero', 1))));
 U('p40', '밤 시장 자객', 3, 2, 1, 'curvy-knife', W(['기습', '치명']));
 U('p41', '전갈 사수', 4, 4, 5, 'scorpion', A(on('attack', dmg('randEnemyUnit', 2))));

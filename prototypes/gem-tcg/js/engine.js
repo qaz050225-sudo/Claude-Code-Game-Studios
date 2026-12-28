@@ -44,10 +44,12 @@ const heroOf = (s, p, id) => s.P[p].heroes.find(h => h.id === id && !h.dead);
 const isPrep = E.isPrep = s => s.round <= tune.prep_rounds;
 E.knows = (s, p) => s.P[p].spells >= 2;
 
+/** 비용이 내려갈 수 있는 끝. 스스로를 되돌려 끝없이 내는 카드만 데이터에 floor를 둔다 */
+E.floor = c => def(c.id).floor ?? 0;
 E.cost = (s, p, c) => {
   const d = def(c.id); if (d.fixed) return d.cost; let n = (c.zero ? 0 : d.cost) + c.dc;
   const h = d.haru && heroOf(s, p, 'haru'); if (h?.evolved) n--;
-  return Math.max(0, n);
+  return Math.max(E.floor(c), n);
 };
 const isEquip = (s, p, c) => { const d = def(c.id); return d.type === 'unit' && d.kw.includes('장착'); };
 /** 카드를 낼 수 있는 방식: summon, equip, spell */
@@ -119,7 +121,7 @@ const runOps = (s, p, ops, self, target, ctx = {}) => {
       else if (o.op === 'haru') haru(s, p, n);
       else if (o.op === 'kw') for (const e of select(s, p, o.to, self, target, ctx.it, o.trait)) { e.kw[o.k] = o.k === '무적' ? s.round : 1; ev(s, 'kw', { e: snap(e), k: o.k }); }
       else if (o.op === 'destroy') { for (const e of select(s, p, o.to, self, target, ctx.it, o.trait)) destroy(s, e); reap(s); }
-      else if (o.op === 'cheapCard') { const c = pick(s, s.P[p].hand.filter(c => !def(c.id).fixed && (!o.trait || def(c.id).trait === o.trait) && E.cost(s, p, c) > 0)); if (c) { c.dc -= n; ev(s, 'handBuff', { p, uid: c.uid }); } }
+      else if (o.op === 'cheapCard') { const c = pick(s, s.P[p].hand.filter(c => !def(c.id).fixed && (!o.trait || def(c.id).trait === o.trait) && E.cost(s, p, c) > E.floor(c))); if (c) { c.dc -= n; ev(s, 'handBuff', { p, uid: c.uid }); } }
       else if (o.op === 'cheapIt') { const c = s.P[p].hand.find(c => c.uid === ctx.it?.uid); if (c) { c.dc -= n; ev(s, 'handBuff', { p, uid: c.uid }); } }
       else if (o.op === 'make') for (let j = 0; j < n; j++) { grow(s, p); note(s, p, 'aMake'); }
       else if (o.op === 'grow') grow(s, p);
@@ -129,7 +131,7 @@ const runOps = (s, p, ops, self, target, ctx = {}) => {
       else if (o.op === 'copySelf' || o.op === 'copyIt') { const x = o.op === 'copyIt' ? ctx.it : self; if (x) { const c = inst(s, x.id); c.made = true; addHand(s, p, c, 'copy'); } }
       else if (o.op === 'recall') for (const e of select(s, p, o.to, self, target, ctx.it, o.trait)) recall(s, p, e, n);
       else if (o.op === 'spawn') { const P = s.P[p], th = def(ctx.id || self.id).theme, x = P.field.length + (s.hold === p ? 1 : 0) < tune.field_max && pick(s, Object.values(DEFS).filter(d => d.theme === th && d.type === 'unit' && d.cost === 1 && !d.kw.includes('장착'))); if (x) summon(s, p, inst(s, x.id)); }
-      else if (o.op === 'cheapSpell') { const c = pick(s, s.P[p].hand.filter(c => def(c.id).type === 'spell' && E.cost(s, p, c) > 0)); if (c) { c.dc -= n; ev(s, 'handBuff', { p, uid: c.uid }); } }
+      else if (o.op === 'cheapSpell') { const c = pick(s, s.P[p].hand.filter(c => def(c.id).type === 'spell' && E.cost(s, p, c) > E.floor(c))); if (c) { c.dc -= n; ev(s, 'handBuff', { p, uid: c.uid }); } }
     }
   }
 };

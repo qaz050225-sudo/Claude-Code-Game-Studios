@@ -19,7 +19,7 @@ const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, int =
 /** 저장된 값을 읽는다. 모르는 카드나 틀린 값만 빼고 나머지는 그대로 살린다. 통째로 깨졌으면 원본을 옆 칸에 남겨 둔다 */
 A.read = raw => {
   let x = {}; try { x = obj(JSON.parse(raw)); } catch { try { localStorage.setItem(KEY + '-broken', raw); } catch {} }
-  const S = { decks: copy(STARTERS), deck: 0, foe: 1, level: 1, mute: false, quiet: false, dev: false, fx: 1, cards: {}, tune: {}, ...x };
+  const S = { decks: copy(STARTERS), deck: 0, foe: 1, level: 1, mute: false, quiet: false, dev: false, fx: 1, cards: {}, tune: {}, guide: !('decks' in x), ...x }; /* 안내는 처음 켠 사람에게만 저절로 나온다 */
   if (!Array.isArray(S.decks)) S.decks = copy(STARTERS); S.decks = S.decks.filter(d => d && typeof d === 'object').map(d => ({ ...d, name: String(d.name ?? '').trim().slice(0, 12) || '이름 없는 덱', heroes: [...new Set(Array.isArray(d.heroes) ? d.heroes : [])].filter(h => DEFS[h]?.type === 'hero').slice(0, 2), cards: Object.fromEntries(Object.entries(obj(d.cards)).filter(([id, n]) => DEFS[id] && DEFS[id].type !== 'hero' && !DEFS[id].token && Number.isInteger(n) && n > 0)) }));
   if (!S.decks.length) S.decks = copy(STARTERS); S.deck = Math.min(int(S.deck, 0), S.decks.length - 1); S.foe = int(S.foe, 1); S.level = Math.min(2, int(S.level, 1)); if (!(S.fx > 0)) S.fx = 1; S.cards = obj(S.cards); S.tune = Object.fromEntries(Object.entries(obj(S.tune)).filter(([, v]) => Number.isFinite(v))); return S;
 };
@@ -69,6 +69,7 @@ A.settings = () => A.sheet('설정', '',
   toggle('배경 음악', !S.quiet, v => { S.quiet = Music.muted = !v; }),
   toggle('효과음', !S.mute, v => { S.mute = Sound.muted = !v; Sound.vol(); }),
   el('label', {}, '이펙트', seg([[.4, '잔잔하게'], [1, '화려하게']], S.fx, k => { S.fx = tune.fx = k; A.store(); A.settings(); }, '이펙트')),
+  toggle('대전 안내', S.guide, v => { S.guide = v; if (Battle.on) Battle.hud(); }),
   toggle('개발자 모드', S.dev, v => { S.dev = v; A.devMode(); }),
   el('div.two', {}, Battle.on ? btn('항복하기', () => sure('항복할까요?', '이번 대전은 패배로 끝나요.', '항복하기', () => { A.closeSheet(); Battle.surrender(); }, A.settings)) : null, btn('닫기', A.closeSheet, '.dark')),
   el('p.fine', {}, 'Even after. 아이콘: game-icons.net의 Lorc, Delapouite와 기여자들, CC BY 3.0. 글꼴: Hahmlet, Spectral, IBM Plex Sans KR, OFL. 3D: three.js, MIT. 전장 그림에 쓴 3D 모형과 재질: Poly Haven의 James Ray Cock, Rico Cilliers, Nicolò Zubbini, Yann Kervran, Rob Tuytel 외, ambientCG, CC0.'));
@@ -91,6 +92,14 @@ const flip = d => { const p = T.page + d; if (p < 0 || p >= T.pages) return; T.p
 const pager = (right = 0) => { const n = el('span.pageno'), a = step(-1, '이전 쪽', () => flip(-1), '.side'), b = step(1, '다음 쪽', () => flip(1), '.side'); b.style.right = right + 'px'; n.style.right = right + 'px'; T.onpage = () => { n.textContent = `${T.page + 1} / ${T.pages}`; a.hidden = !T.page; b.hidden = T.page >= T.pages - 1; n.hidden = T.pages < 2; }; return [a, b, n]; };
 
 /* ---------- 화면들 ---------- */
+/** 글자를 자모로 푼다. '발'까지 친 순간에도 '바람'이 찾아져서, 한글을 치는 동안 결과가 깜빡이지 않는다 */
+const CHO = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'], JUNG = 'ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ'.split(' '), JONG = ['', ...'ㄱ ㄲ ㄱㅅ ㄴ ㄴㅈ ㄴㅎ ㄷ ㄹ ㄹㄱ ㄹㅁ ㄹㅂ ㄹㅅ ㄹㅌ ㄹㅍ ㄹㅎ ㅁ ㅂ ㅂㅅ ㅅ ㅆ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ'.split(' ')];
+const spread = (t, first) => [...String(t ?? '').toLowerCase().replace(/\s/g, '')].map(c => { const n = c.charCodeAt(0) - 0xAC00; return n < 0 || n > 11171 ? c : first ? CHO[n / 588 | 0] : CHO[n / 588 | 0] + JUNG[(n % 588) / 28 | 0] + JONG[n % 28]; }).join('');
+/** 찾는 말로 시작하는 이름은 3, 이름에 있으면 2, 두 글자가 넘고 효과에 있으면 1, 없으면 0. 첫소리만 쳐도(ㅂㄹ) 이름을 찾는다 */
+A.match = (d, q) => { const w = q.replace(/\s/g, ''); if (!w) return 2; if (/^[ㄱ-ㅎ]+$/.test(w)) return spread(d.name, true).includes(w) ? 2 : 0; const k = spread(w), n = spread(d.name); return n.startsWith(k) ? 3 : n.includes(k) ? 2 : w.length > 1 && spread([...d.kw, d.trait, d.text, d.evo?.text, d.cond].join(' ')).includes(k) ? 1 : 0; };
+/** 카드 찾기 조건. open이 null이면 화면이 넉넉할 때만 펼친다. cost 7은 7 이상 */
+const seek = { open: null, q: '', cost: 0, type: '' }, seeking = () => !!(seek.q.trim() || seek.cost || seek.type);
+const found = () => list().filter(d => nat === 'all' || (nat === 'hero' ? d.type === 'hero' : d.theme === nat)).filter(d => nat === 'hero' || (!seek.type || d.type === seek.type) && (!seek.cost || (seek.cost === 7 ? d.cost >= 7 : d.cost === seek.cost))).map(d => [A.match(d, seek.q), d]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => ({ id: x[1].id }));
 let tab = 'lobby', nat = 'all', part = 'add', edit = false, heroes = [];
 const list = () => { const k = d => [{ hero: 0, unit: 1, spell: 1 }[d.type], 'cabfup'.indexOf(d.nat), d.cost ?? 0]; return Object.values(DEFS).filter(d => !d.token).sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }); };
 /** 카드를 깔 자리. 양옆에는 쪽을 넘기는 화살이 있다. */
@@ -107,9 +116,14 @@ const SCR = {
     $('#lobby .go').id = 'play';
   },
   cards() {
-    V.setStage('tray'); V.setVista('ink').catch(() => {}); const items = list().filter(d => nat === 'all' || (nat === 'hero' ? d.type === 'hero' : d.theme === nat)).map(d => ({ id: d.id }));
-    $('#cards').replaceChildren(el('div.top', {}, seg([['all', '전체'], ['hero', '영웅'], ...Object.entries(THEMES)], nat, k => { nat = k; A.go('cards'); }, '카드 종류')), ...pager());
-    grid(items, area(54 * U, 8 * U), { tap: c => A.detail(c.item.id), onpage: T.onpage });
+    V.setStage('tray'); V.setVista('ink').catch(() => {}); const open = seek.open ?? innerHeight >= 560, pages = pager(), onpage = T.onpage, hits = el('span.hits', { role: 'status' }), none = el('div.none', { hidden: true }, el('p', {}, '맞는 카드가 없어요'), btn('조건 지우기', () => { Object.assign(seek, { q: '', cost: 0, type: '' }); A.go('cards'); }, '.dark'));
+    let was = null, t; const draw = force => { const items = found(), key = items.map(x => x.id).join(); hits.textContent = `${items.length}장`; none.hidden = items.length > 0; if (key === was && !force) return; was = key; grid(items, area((open ? 102 : 54) * U, 8 * U), { tap: c => A.detail(c.item.id), onpage }); };
+    const chips = (k, items, label) => el('div.chips', { role: 'group', 'aria-label': label }, items.map(([v, name, say]) => el('button', { 'aria-pressed': seek[k] === v, 'aria-label': say, onclick: e => { Sound.play('tap'); const b = e.currentTarget; seek[k] = seek[k] === v ? { cost: 0, type: '' }[k] : v; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b && !!seek[k]); draw(); } }, el('i', {}, name))));
+    const q = el('input', { type: 'text', value: seek.q, maxLength: 16, placeholder: '이름이나 효과', 'aria-label': '카드 이름이나 효과로 찾기', enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, oninput: () => { seek.q = q.value; wipe.hidden = !q.value; clearTimeout(t); t = setTimeout(() => tab === 'cards' && q.isConnected && draw(), 90); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) q.blur(); if (e.key === 'Escape') { e.stopPropagation(); if (q.value) { q.value = ''; q.oninput(); } else q.blur(); } }, onblur: () => { if (T.late) { T.late = false; dispatchEvent(new Event('resize')); } } }), wipe = el('button.x', { 'aria-label': '찾는 말 지우기', hidden: !seek.q, onclick: () => { q.value = ''; q.oninput(); q.focus(); } }, ic('u-close'));
+    T.typing = () => document.activeElement === q; T.redraw = () => draw(true);
+    $('#cards').replaceChildren(el('div.top', {}, seg([['all', '전체'], ['hero', '영웅'], ...Object.entries(THEMES)], nat, k => { nat = k; A.go('cards'); }, '카드 종류'), el('button.step.look' + (seeking() ? '.on' : ''), { 'aria-label': '카드 찾기', 'aria-expanded': open, onclick: () => { Sound.play('tap'); seek.open = !open; A.go('cards'); if (!open && !document.body.classList.contains('touch')) $('#cards input').focus(); } }, ic('u-search'))),
+      open ? el('div.finder', {}, el('div.q', {}, q, wipe), nat === 'hero' ? null : chips('cost', [1, 2, 3, 4, 5, 6, 7].map(n => [n, n === 7 ? '7+' : String(n), n === 7 ? '비용 7 이상' : `비용 ${n}`]), '비용'), nat === 'hero' ? null : chips('type', [['unit', '유닛'], ['spell', '주문']], '유닛과 주문'), hits) : '', none, ...pages);
+    draw(true);
   },
   /** 덱 고르기: 영웅 두 장이 표지가 되어 옆으로 늘어선다 */
   deck(keep) {
@@ -152,7 +166,7 @@ A.fight = foe => {
   const e = Engine.checkDeck(deck()); if (e.length) { A.sheet('덱을 완성해 주세요', '', el('p', {}, `${deck().name}: ${e.join(', ')}`), btn('덱 고치기', () => { A.closeSheet(); A.go('deck'); }), btn('닫기', A.closeSheet, '.dark')); return; }
   foe ??= STARTERS.filter(d => d.name !== deck().name)[Math.random() * (STARTERS.length - 1) | 0]; leave(); $('#tabs').hidden = true; Music.go('battle'); Battle.start(copy(deck()), copy(foe), S.level);
 };
-const leave = () => { A.closeDetail(); T.hold = null; clearCards(heroes); clearCards(T.cards); for (const c of [...V.cards]) if (c.root.parent === V.tray || c.root.parent === V.lobby) V.removeCard(c); document.querySelectorAll('.scr').forEach(x => x.hidden = true); };
+const leave = () => { A.closeDetail(); T.hold = T.typing = T.redraw = null; clearCards(heroes); clearCards(T.cards); for (const c of [...V.cards]) if (c.root.parent === V.tray || c.root.parent === V.lobby) V.removeCard(c); document.querySelectorAll('.scr').forEach(x => x.hidden = true); };
 /** 왼쪽 메뉴 띠 */
 const console_ = () => {
   const nav = ([k, n, i, fn]) => el('button.nav', { 'aria-current': k === tab ? 'page' : null, onclick: () => { Sound.play('tap'); (fn || (() => { edit = false; A.go(k); }))(); } }, el('i', {}, ic(i)), el('span', {}, n));
@@ -178,7 +192,7 @@ A.start = async () => {
   document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches); $('#menu-btn').append(ic('u-gear')); $('#menu-btn').onclick = () => { Sound.play('tap'); A.settings(); }; $('#dev-btn').append(ic('u-dev')); $('#dev-btn').onclick = () => { Sound.play('tap'); Dev.toggle(); };
   const cv = $('#stage'); cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); down(e); }); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointerleave', () => { if (Battle.on && !dn) Battle.leave(); }); cv.addEventListener('pointercancel', () => { dn = null; Battle.cancel?.(); });
   addEventListener('contextmenu', e => e.preventDefault()); addEventListener('keydown', e => { const open = !$('#sheet').hidden; if (e.key === ' ' && (open || big)) return; if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName) && e.key !== 'Escape') return; if (e.key === 'Escape') { if (big) A.closeDetail(); else if (!$('#sheet').hidden && !$('#sheet').classList.contains('result')) A.closeSheet(); else Battle.cancel(); } else if (e.key === ' ' && Battle.on) { e.preventDefault(); $('#main').click(); } else if (!Battle.on && !open && !big && /ArrowLeft|ArrowRight/.test(e.key)) flip(e.key === 'ArrowLeft' ? -1 : 1); });
-  let rt; addEventListener('resize', () => { clearTimeout(rt); layout(); rt = setTimeout(() => { if (Battle.on) Battle.relayout(); else { const at = T.page; A.go(tab); if (at && T.cards.length) { T.page = at; deal(0); } } big?.pos(); V.regrade(); fades(); }, 160); });
+  let rt; let lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rt); if (T.typing?.() && innerWidth === lastW) { T.late = true; rt = setTimeout(() => T.redraw?.(), 160); return; } /* 글자판이 올라와 세로만 줄었다. 다시 그리면 글자판이 닫힌다 */ lastW = innerWidth; layout(); rt = setTimeout(() => { if (Battle.on) Battle.relayout(); else { const at = T.page; A.go(tab); if (at && T.cards.length) { T.page = at; deal(0); } } big?.pos(); V.regrade(); fades(); }, 160); });
   $('#turn button').onclick = async () => { $('#turn').classList.add('off'); try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {} };
   layout(); A.devMode(); A.go('lobby'); Relief.warm(); V.warmVista(); document.body.dataset.ready = '1';
   window.game = { get scene() { return Battle.on ? 'battle' : tab; }, get state() { return Battle.state; }, get busy() { return Battle.busy; }, press: q => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === q && b.offsetParent)?.click(), step: (n = 1, dt = 1 / 60) => { V.manual = true; for (let i = 0; i < n; i++) V.frame(dt); }, run: () => V.manual = false };

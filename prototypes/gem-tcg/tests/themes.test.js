@@ -77,3 +77,10 @@ test('AI는 비용 0으로 같은 카드를 되돌리기만 되풀이하지 않�
   // 바람 요정 두 장과 바람의 여왕이 모이면 끝없이 되돌리던 판들: [내 덱, 상대 덱, 씨앗]
   for (const [a, b, seed] of [[6, 9, 377], [8, 9, 481], [9, 1, 493], [9, 2, 499], [9, 4, 511], [9, 4, 515]]) A.notEqual(aiMatch([STARTERS[a], STARTERS[b]], seed).winner, null, `씨앗 ${seed}이 끝나지 않음`);
 });
+
+test('바람 요정: 되돌리고 또 깎아도 비용이 1 아래로 내려가지 않아, 정신이 바닥나면 끝난다', () => {
+  const s = game(['windlady', 'duneprince'], 7), cost = c => E.cost(s, 0, c); put(s, 0, 'p38'); E.dev.add(s, 0, 'p38'); let n = 0;
+  for (; n < 50; n++) { const c = s.P[0].hand.find(c => c.id === 'p38'); if (!E.playable(s, 0, c)) break; const before = s.P[0].mind; E.act(s, 0, { type: 'play', uid: c.uid, target: s.P[0].field.find(e => e.id === 'p38').uid }); A.ok(s.P[0].mind < before, '공짜로 냈다'); s.turn = 0; }
+  A.ok(n < 12, `정신 10으로 ${n}번`); const c = s.P[0].hand.find(c => c.id === 'p38'); A.equal(cost(c), 1); c.zero = true; A.equal(cost(c), 1); A.match(DEFS.p38.text, /이 카드 비용은 최소 1$/);
+  const t = game(['windlady', 'duneprince'], 7); use(t, 'p47', { target: put(t, 0, 'p37').uid }); A.equal(E.cost(t, 0, t.P[0].hand.find(c => c.id === 'p37')), 0, '다른 카드는 그대로 0까지 내려간다');
+});

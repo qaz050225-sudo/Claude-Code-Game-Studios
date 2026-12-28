@@ -63,7 +63,7 @@ const sync = (snap) => {
 /* ---------- 숫자와 글 ---------- */
 let tags = {}; const tagGem = (p, n) => { tags['g' + p].textContent = Math.max(0, n); tags['g' + p].classList.toggle('long', n > 99); tags['g' + p].setAttribute('aria-label', `${p ? '상대' : '내'} 보석 체력 ${Math.max(0, n)}`); V.gems[p].userData.life = Math.min(1, Math.max(0, n) / tune.gem_hp); };
 const place = (n, q, cx = .5) => { n.style.transform = `translate(${q.x}px, ${q.y}px) translate(${-cx * 100}%, -50%)`; };
-const tagsAt = () => { for (const p of [0, 1]) { const G = V.project(V.gems[p].localToWorld(V3(0, .12, .1))); place(tags['g' + p], G); const d = V.decks[p]; tags['d' + p].textContent = d.n; place(tags['d' + p], V.project(V3(d.root.position.x, d.h(), d.root.position.z))); } seatLights(); const D = $('#dial'); D.style.left = R.dial[0] + 'px'; D.style.top = R.dial[1] + 'px'; D.style.setProperty('--d', R.dialW / 100 + 'px'); $('#caption').style.left = R.mid + 'px'; $('#caption').style.top = R.top + 'px'; const c = $('#corner'); c.classList.remove('left'); const g = c.getBoundingClientRect(), r = $('#round').getBoundingClientRect(); c.classList.toggle('left', g.height > 0 && r.top < g.bottom + 4 && r.right > g.left - 4); /* 세로가 짧은 휴대폰에서는 톱니를 왼쪽 위로 비킨다 */ };
+const tagsAt = () => { for (const p of [0, 1]) { const G = V.project(V.gems[p].localToWorld(V3(0, .12, .1))); place(tags['g' + p], G); const d = V.decks[p]; tags['d' + p].textContent = d.n; place(tags['d' + p], V.project(V3(d.root.position.x, d.h(), d.root.position.z))); } seatLights(); const D = $('#dial'); D.style.left = R.dial[0] + 'px'; D.style.top = R.dial[1] + 'px'; D.style.setProperty('--d', R.dialW / 100 + 'px'); $('#caption').style.left = R.mid + 'px'; $('#caption').style.top = R.top + 'px'; const mid = V.project(V3(0, 0, R.cz)); $('#tip').style.top = mid.y + 'px'; $('#tip').style.left = R.mid + 'px'; const c = $('#corner'); c.classList.remove('left'); const g = c.getBoundingClientRect(), r = $('#round').getBoundingClientRect(); c.classList.toggle('left', g.height > 0 && r.top < g.bottom + 4 && r.right > g.left - 4); /* 세로가 짧은 휴대폰에서는 톱니를 왼쪽 위로 비킨다 */ };
 /** 단추 둘레에 박힌 작은 정신 보석 열 개. 위가 상대, 아래가 나. 가운데는 숫자 자리라 비워 둔다 */
 const pips = (n, max, up) => { let out = ''; for (let i = 0; i < tune.mind_max; i++) { const m = tune.mind_max - 1, h = (m - 1) / 2, a = (90 - Math.sign(i - m / 2) * (24 + (Math.abs(i - m / 2) - .5) * 46 / Math.max(1, h))) * Math.PI / 180, k = up ? -1 : 1, x = 60 + Math.cos(a) * 51.5, y = 60 + k * Math.sin(a) * 51.5, r = i < n ? 4.1 : 3.2; out += `<path d="M${x.toFixed(1)} ${(y - r * 1.15).toFixed(1)}l${r} ${r * .575}v${r * 1.15}l${-r} ${r * .575}l${-r} ${-r * .575}v${-r * 1.15}z" class="${i < n ? 'on' : i < max ? 'mt' : ''}"/>`; } return `<g class="${up ? 'foe' : 'me'}">${out}</g>`; };
 const num = (p, t, cls = '') => { const n = el('b', { className: cls }, t), q = V.project(V3(p.x, p.y + .25, p.z)); n.style.opacity = 0; $('#nums').append(n); const dx = Math.random() * 24 - 12; V.tween(.95, k => { const y = k < .25 ? -30 * V.ease.out(k * 4) : -30 - 16 * (k - .25), z = k < .12 ? .6 + k * 5 : 1.2 - Math.min(.2, (k - .12) * 1.5); n.style.transform = `translate(${q.x + dx}px, ${q.y + y}px) translate(-50%, -50%) scale(${z})`; n.style.opacity = k > .7 ? (1 - k) / .3 : 1; }, V.ease.lin).then(() => n.remove()); };
@@ -95,8 +95,27 @@ const hud = () => {
   else if (s.phase === 'response') { m.disabled = false; label = guards.length ? `수비 ${guards.length}` : s.atk.guards.length ? '이대로 진행' : E.guards(s, who()).length ? '막지 않기' : '대응 안\u00a0함'; look = 'guard'; }
   else { m.disabled = false; label = plan.length ? `공격 ${plan.length}` : s.passes ? '라운드 끝' : '넘기기'; look = plan.length ? 'strike' : 'go'; }
   m.className = look; m.lastElementChild.textContent = label; if (m._l !== look) { m._l = look; $('#face').innerHTML = FACES[look]; }
-  lights();
+  lights(); guide();
 };
+B.hud = () => hud();
+/* ---------- 첫 대전 안내: 판 한가운데 빈 띠에 지금 할 일 하나만 적는다. 아무것도 막지 않는다 ---------- */
+let did = {}, seen = new Set(), telling = null;
+const lesson = () => {
+  if (!mine() || asking || s.phase !== 'main' || s.turn) return null; const P = s.P[0], can = P.hand.some(c => E.playable(s, 0, c)), prep = E.isPrep(s), free = E.canFree(s, 0) && !did.free;
+  if (plan.length) return ['plan', '다른 유닛을 더 골라도 돼요. 다 골랐으면 공격을 누르세요'];
+  if (!prep && E.attackers(s, 0).length) return s.P[1].heroes.some(h => h.dead) ? ['gem', '영웅이 쓰러졌어요. 이제 유닛을 보석으로 끌어 깨면 이겨요'] : ['attack', '유닛을 적에게 끌어 공격하세요. 적 영웅이 쓰러지면 보석을 칠 수 있어요'];
+  if (can && !(did.play > 1)) return ['play', '밝은 카드를 판으로 끌어 내세요. 왼쪽 위 숫자만큼 정신을 써요'];
+  if (free && !can && P.hand.some(c => E.cost(s, 0, c) === P.mind + 1)) return ['free', '오른쪽 아래 단추로 정신을 1 더 받으면 낼 수 있는 카드가 있어요'];
+  if (!can && !did.pass) return ['pass', s.passes ? '상대가 넘겼어요. 낼 카드가 없으면 라운드 끝을 누르세요' : '낼 카드가 없으면 넘기세요. 둘 다 이어서 넘기면 라운드가 끝나요'];
+  if (prep && s.round > 1 && !seen.has('prep')) return ['prep', `${tune.prep_rounds}라운드까지는 병력을 모아요. 기습 유닛만 먼저 공격할 수 있어요`];
+  if (prep && s.round > 2 && !seen.has('hero')) return ['hero', '내 영웅을 눌러 보세요. 더 강해지는 조건이 적혀 있어요'];
+  return null;
+};
+const guide = () => {
+  const on = A.save.guide && !B.auto && !B.both && s?.winner === null; $('#skip').hidden = !on; telling = on ? lesson() : null; const n = $('#tip'); if (telling) n.textContent = telling[1]; n.classList.toggle('on', !!telling && !drag?.moved);
+};
+/** 내가 한 행동을 세어 다 익힌 안내는 접는다. 한 번 공격해 보면 안내가 끝난다 */
+const learn = a => { did[a.type] = (did[a.type] || 0) + 1; if (telling) seen.add(telling[0]); if (a.type === 'attack' && A.save.guide) { A.save.guide = false; A.store(); } };
 /** 지금 쓸 수 있는 카드와 유닛에 테두리를 켠다 */
 const lights = () => {
   const my = mine(), q = who();
@@ -210,7 +229,7 @@ const play = async evs => {
 const apply = async (p, a) => {
   if (!B.on) return; const before = E.clone(s); before.quiet = false;
   try { E.act(s, p, a); } catch (e) { Sound.play('no'); caption(e.message); wait(1.2).then(() => caption('')); hud(); return false; }
-  past.push(before); if (past.length > 40) past.shift(); await flow(); return true;
+  if (p === 0) learn(a); past.push(before); if (past.length > 40) past.shift(); await flow(); return true;
 };
 B.apply = apply;
 const flow = async () => {
@@ -265,12 +284,12 @@ B.move = e => {
   if (!drag) { if (e.pointerType !== 'mouse' || !s) return; const h = handAt(e.clientX, e.clientY); if (h !== hover) { hover = h; for (const p of [0, 1]) fan(p); if (h) Sound.play('card'); lights(); } return; }
   // 손가락을 댄 채 옆으로 훑으면 이웃 카드를 차례로 본다
   if (drag.h && drag.touch && !drag.moved && Math.abs(e.clientY - drag.y0) < innerHeight * .075) { drag.x = e.clientX; drag.y = e.clientY; const h = handAt(e.clientX, innerHeight - 4); if (h && h !== drag.h && h.p === drag.h.p) { drag.h = h; drag.slid = true; Sound.play('card'); fan(h.p); lights(); } return; }
-  const far = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0); drag.sway = Math.max(-.14, Math.min(.14, (drag.x - e.clientX) * .012 + (drag.sway || 0) * .7)); drag.x = e.clientX; drag.y = e.clientY; if (far > 10 && !drag.moved) { drag.moved = true; if (drag.h) fan(drag.h.p); } if (!drag.moved) return;
+  const far = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0); drag.sway = Math.max(-.14, Math.min(.14, (drag.x - e.clientX) * .012 + (drag.sway || 0) * .7)); drag.x = e.clientX; drag.y = e.clientY; if (far > 10 && !drag.moved) { drag.moved = true; $('#tip').classList.remove('on'); if (drag.h) fan(drag.h.p); } if (!drag.moved) return;
   if (drag.h) { const h = drag.h, d = DEFS[h.d.id], aim = d.type === 'spell' && d.target && (drag.y0 - e.clientY) * (h.p ? -1 : 1) > 40 && mine() && E.playable(s, h.p, h.d); drag.lift = !aim; if (aim) { drag.arrow ??= V.arrow(d.target.startsWith('ally') ? GOOD : FOE); drag.arrow.set(h.c.root.position, V.ground(e.clientX, e.clientY)); const T = E.targets(s, h.p, h.d, 'spell'); for (const u of U.values()) u.c.light(T.includes(u.uid) ? (d.target.startsWith('ally') ? GOOD : FOE) : null); } else { drag.arrow?.remove(); drag.arrow = null; } fan(h.p); return; }
   if (drag.u && mine()) { const p = who(), g = s.phase === 'response', L = g ? E.guards(s, p) : E.attackers(s, p), me = L.find(x => x.uid === drag.u.uid); if (!me) return; drag.act = g ? 'guard' : 'attack'; drag.arrow ??= V.arrow(g ? ME : FOE); drag.arrow.set(posOf(me.uid), V.ground(e.clientX, e.clientY)); const T = g ? s.atk.list.map(x => x.a) : E.attackTargets(s, p, me); for (const u of U.values()) u.c.light(T.includes(u.uid) ? (g ? ME : FOE) : null); for (const q of [0, 1]) V.gems[q].userData.hot = !g && T.includes(E.gemOf(q)); }
 };
 B.up = e => {
-  const d = drag; drag = null; if (!d || !B.on) return; d.arrow?.remove(); if (d.act) V.gems.forEach(g => g.userData.hot = false); const t = pick(e);
+  const d = drag; drag = null; if (!d || !B.on) return; if (s) guide(); d.arrow?.remove(); if (d.act) V.gems.forEach(g => g.userData.hot = false); const t = pick(e);
   if (asking) { const id = idOf(t); if (asking.ids.includes(id)) asking.ok(id); else if (!asking.must && !t.u && !t.g && d.moved !== true) asking.ok(null); else Sound.play('no'); return; }
   if (marks) { const h = d.h; if (h?.p === 0) { marks.has(h.uid) ? marks.delete(h.uid) : marks.add(h.uid); Sound.play('card'); fan(0); hud(); } return; }
   if (d.h) {
@@ -295,11 +314,11 @@ const layout = () => { $('#tags').style.visibility = marks ? 'hidden' : ''; $('#
 B.relayout = () => { layout(); V.fit(); if (s) { for (const u of U.values()) u.c.place(home(u), FLAT(), sizeOf(u), true); for (const p of [0, 1]) fan(p, true); tagsAt(); } };
 const clear = () => { gen++; clearArrows(); ahead.clear(); asking?.arrow?.remove(); asking = null; for (const u of U?.values() || []) V.removeCard(u.c); for (const L of H || []) for (const h of L) V.removeCard(h.c); for (const c of [...V.cards]) if (c.root.parent === V.battle) V.removeCard(c); stack.clear(); shown = replaced = castFrom = sel = drag = marks = hover = null; plan = []; guards = []; U = new Map(); H = [[], []]; $('#nums').replaceChildren(); $('#banner').style.opacity = 0; caption(''); V.gems.forEach(g => { g.visible = true; g.userData.hot = false; }); V.dim(0); if (s?.phase === 'mulligan') V.veil(0); };
 B.start = async (a, b, lv, seed = Math.random() * 1e9 | 0) => {
-  clear(); past = []; decks = [a, b]; level = lv; B.on = true; B.busy = true; B.place = B.arena && Arena.LIST[B.arena] ? B.arena : Arena.pick(DEFS[a.heroes[0]].theme, seed); A.closeSheet(); const g0 = gen; await arrive(B.place); if (g0 !== gen) return; layout(); A.layout(); V.setStage('battle'); $('#hud').hidden = false; $('#hud').classList.remove('over'); setTimeout(() => $('#arrive').classList.remove('on'), 60);
-  $('#tags').replaceChildren(...['g0', 'g1', 'd0', 'd1'].map(k => tags[k] = el('span', { className: k[0] === 'd' ? 'deck' : k === 'g1' ? 'foe' : '' }))); $('#main').onclick = press; $('#free').onclick = () => { if (mine()) apply(who(), { type: 'free' }); }; V.ontick = tagsAt; V.dusk(false);
+  clear(); past = []; did = {}; seen = new Set(); decks = [a, b]; level = lv; B.on = true; B.busy = true; B.place = B.arena && Arena.LIST[B.arena] ? B.arena : Arena.pick(DEFS[a.heroes[0]].theme, seed); A.closeSheet(); const g0 = gen; await arrive(B.place); if (g0 !== gen) return; layout(); A.layout(); V.setStage('battle'); $('#hud').hidden = false; $('#hud').classList.remove('over'); setTimeout(() => $('#arrive').classList.remove('on'), 60);
+  $('#tags').replaceChildren(...['g0', 'g1', 'd0', 'd1'].map(k => tags[k] = el('span', { className: k[0] === 'd' ? 'deck' : k === 'g1' ? 'foe' : '' }))); $('#main').onclick = press; $('#free').onclick = () => { if (mine()) apply(who(), { type: 'free' }); }; $('#skip').onclick = () => { Sound.play('tap'); A.save.guide = false; A.store(); if (marks) caption('바꿀 카드를 누르세요'); hud(); }; V.ontick = tagsAt; V.dusk(false);
   s = E.create({ decks, seed }); const g = gen; sync(true); tagsAt(); for (const p of [0, 1]) for (const h of H[p]) { h.c.root.position.copy(V.decks[p].tip()); h.c.root.quaternion.copy(V.lieQ()); h.c.root.scale.setScalar(R.deck); }
   if (!$('#token').firstChild) $('#token').append(A.ic('u-swords')); if (B.auto) { E.act(s, 0, aiAct(s, 0, level)); E.act(s, 1, aiAct(s, 1, level)); return flow(); }
-  await wait(.35); if (g !== gen) return; marks = new Set(); V.veil(.86, -9.4); layout(); fan(0); caption('바꿀 카드를 누르세요'); B.busy = false; hud();
+  await wait(.35); if (g !== gen) return; marks = new Set(); V.veil(.86, -9.4); layout(); fan(0); caption(A.save.guide ? '비용이 큰 카드를 눌러 바꿔 보세요' : '바꿀 카드를 누르세요'); B.busy = false; hud();
 };
 /** 상태를 통째로 바꿔 끼운다. 되돌리기와 상태 불러오기에 쓴다. */
 B.load = async x => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; V.veil(s.phase === 'mulligan' ? .86 : 0, -9.4); s.quiet = false; V.dusk(s.round > tune.prep_rounds); A.closeSheet(); $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) { stand(q.a, true, true); addArrow(q.a, q.t, FOE); } for (const q of s.atk.guards) stand(q.g, true, true), addArrow(q.g, q.a, ME, { guard: true }); } await flow(); };
