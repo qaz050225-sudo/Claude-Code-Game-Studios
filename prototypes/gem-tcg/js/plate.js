@@ -1,0 +1,88 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
+// Date: 2026-12-28
+// 카드 틀. 깎은 쇠와 돌을 끼워 맞춘 하나의 물건으로 그린다. 그림(js/art)도 틀도 SVG 좌표계 0 0 1000 1400의 다각형이다.
+// 종류마다 뼈대가 다르다. 영웅은 이마 장식이 달린 금빛 틀, 유닛은 비용 받침이 왼쪽 위를 받치는 쇠틀, 주문은 위가 크게 깎인 패.
+{
+const P = globalThis.Plate = {}, R = Relief, T = R.tool;
+/* ---------- 색. 여섯 단계: 0 반사광, 1 볕 드는 면, 2 앞면, 3 옆면, 4 그늘, 5 깊은 틈 ---------- */
+const GOLD = ['#fff3c4', '#f3cc6b', '#cb953f', '#93602c', '#5d3826', '#2e1c26'], GLOW = ['#fffbe6', '#ffe48d', '#f5b63d', '#c97a22', '#81461f', '#3a1f24'];
+const IRON = { a: ['#ffe2cc', '#d3a08a', '#94625a', '#653f45', '#412a35', '#211722'], b: ['#e6efff', '#a9bcdc', '#6c80a6', '#475779', '#2c3853', '#161d30'], c: ['#eef6da', '#adc4a0', '#6f8d74', '#486553', '#2c443b', '#152522'], h: ['#ffe6ec', '#dba9b7', '#a06b80', '#6f465c', '#472d40', '#241724'], u: ['#fbf1d8', '#c9bfa8', '#8a8a8c', '#5a6170', '#39404f', '#1b202c'], p: ['#fff0cf', '#d9bd86', '#94885c', '#5b6656', '#33484a', '#142528'] }; IRON.f = IRON.h;
+const IVORY = ['#ffffff', '#fdf4df', '#efe1c4', '#cdb898', '#927c68', '#4d3f42'], RUBY = ['#ffb59c', '#e0604a', '#b8352f', '#8f2430', '#64182b', '#3a0f20'], SAPH = ['#bfe0ff', '#5f9be0', '#2f63ad', '#22488a', '#182f61', '#0e1a3a'];
+const LIT = [-.55, -.835];
+/* ---------- 다각형 ---------- */
+const memo = new Map(), path = pts => { const k = typeof pts === 'string' ? pts : pts.join(); let p = memo.get(k); if (!p) { p = new Path2D(); (typeof pts === 'string' ? pts.split(' ').map(q => q.split(',').map(Number)) : pts).forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath(); if (memo.size > 3000) memo.clear(); memo.set(k, p); } return p; };
+const fill = (g, c, pts) => { g.fillStyle = c; g.fill(path(pts)); };
+const mir = pts => pts.map(([x, y]) => [1000 - x, y]).reverse();
+/** 왼쪽 반의 좌표(위에서 아래로)를 맞은편까지 이어 닫는다 */
+const both = L => [...L, ...L.filter(([x]) => x !== 500).map(([x, y]) => [1000 - x, y]).reverse()];
+const at = (pts, cx, cy, s) => pts.map(([x, y]) => [cx + x * s, cy + y * s]);
+const area = p => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0);
+/** 변마다 d만큼 안으로 */
+const inset = (p, d) => { const s = Math.sign(area(p)) || 1, n = p.length, e = p.map(([x, y], i) => { const [u, v] = p[(i + 1) % n], l = Math.hypot(u - x, v - y) || 1; return [-(v - y) / l * s, (u - x) / l * s]; }); return p.map(([x, y], i) => { const a = e[(i + n - 1) % n], b = e[i], c = 1 + a[0] * b[0] + a[1] * b[1]; return [x + (a[0] + b[0]) / Math.max(.35, c) * d, y + (a[1] + b[1]) / Math.max(.35, c) * d]; }); };
+/** 깎은 면 한 바퀴: 변이 바라보는 쪽에 따라 여섯 단계 가운데 하나로 칠한다. sink이면 안으로 파인 면 */
+const cut = (g, A, d, M, sink) => { const B = inset(A, d), s = Math.sign(area(A)) || 1; A.forEach(([x, y], i) => { const j = (i + 1) % A.length, [u, v] = A[j], l = Math.hypot(u - x, v - y) || 1, f = ((v - y) / l * s * LIT[0] - (u - x) / l * s * LIT[1]) * (sink ? -1 : 1), c = M[f > .8 ? 0 : f > .35 ? 1 : f > -.1 ? 2 : f > -.6 ? 3 : 4]; g.fillStyle = g.strokeStyle = c; const q = path([[x, y], [u, v], B[j], B[i]]); g.lineWidth = .8; g.fill(q); g.stroke(q); }); return B; };
+/* ---------- 그림 ---------- */
+const kept = {}, flip = s => s.replace(/([\d.]+),/g, (m, x) => 1000 - x + ',');
+/** 색면 목록을 [색, 경로]로 풀어 둔다. 배경, 대상, 앞을 가리는 것의 세 겹이다 */
+P.scene = id => kept[id] ??= (() => { const A = ART[id]; return [['back'], ['shape', 'planes', 'detail', 'light'], ['front']].map(L => L.flatMap(k => A[k] || []).flatMap(s => { const i = s.indexOf(' '), [l, r] = s.slice(0, i).split('/'), q = s.slice(i + 1); return [[A.pal[l], path(q)], ...(r ? [[A.pal[r], path(flip(q))]] : [])]; })); })();
+/** 이웃한 면 사이로 배경이 비치지 않게 같은 색 실선을 두른다 */
+const paint = (g, id, s = 1, dy = 0) => { g.lineWidth = 1.4; g.lineJoin = 'round'; P.scene(id).forEach((L, i) => { const k = i === 1 ? s : Math.max(s, .87); g.save(); g.translate(500, dy); g.scale(k, k); g.translate(-500, 0); for (const [c, p] of L) { g.fillStyle = g.strokeStyle = c; g.fill(p); g.stroke(p); } g.restore(); }); };
+/* ---------- 부품 ---------- */
+const OCT = [[-.42, -1], [.42, -1], [1, -.42], [1, .42], [.42, 1], [-.42, 1], [-1, .42], [-1, -.42]], HEX = [[0, -1.12], [1, -.56], [1, .56], [0, 1.12], [-1, .56], [-1, -.56]], TIP = [[-.92, -.84], [0, -1.04], [.92, -.84], [.92, .16], [.56, .78], [0, 1.24], [-.56, .78], [-.92, .16]];
+/** 능력치 받침: 틀과 같은 쇠테, 그 안의 깎은 보석, 숫자가 앉는 평평한 면 */
+const medal = (g, S, x, y, r, M, J, face) => { const o = at(S, x, y, r * 1.3); fill(g, 'rgba(10,6,14,.42)', at(S, x + r * .06, y + r * .12, r * 1.34)); fill(g, M[5], o); const a = cut(g, inset(o, r * .03), r * .1, M); fill(g, M[2], a); const b = cut(g, a, r * .07, M, true); fill(g, M[5], b); const c = inset(b, r * .035); fill(g, J[2], c); const d = cut(g, c, r * .16, J); fill(g, face, d); return d; };
+const stud = (g, x, y, r, M) => { fill(g, M[5], at(HEX, x + 1, y + 2, r * 1.25)); const o = at(HEX, x, y, r); fill(g, M[1], o); cut(g, o, r * .5, M); };
+/* ---------- 틀 ---------- */
+/** 화면마다 다른 자리: py 명판 가운데, ph 명판 높이, sy 능력치 가운데, r 능력치 크기 */
+P.spot = (type, o) => { const s = type === 'spell'; return o.field ? { sy: 1180, r: 135 } : o.full ? { py: o.small ? 806 : 884, ph: o.small ? 146 : 142, sy: 1262, r: 84 } : o.hand ? { py: s ? 1000 : 930, ph: 164, sy: 1144, r: 102 } : { py: s ? 1160 : 1016, ph: 164, sy: 1226, r: 104 }; };
+/** 바깥 윤곽(왼쪽 반) */
+P.rim = type => both(type === 'hero' ? [[500, 2], [446, 30], [134, 30], [26, 138], [26, 1290], [104, 1374], [420, 1374], [500, 1398]] : type === 'spell' ? [[500, 24], [304, 24], [26, 236], [26, 1286], [118, 1378], [500, 1378]] : [[500, 28], [112, 28], [26, 114], [26, 1296], [102, 1376], [416, 1376], [446, 1392], [500, 1392]]);
+const draw = (g, id, o) => {
+  const d = DEFS[id], type = d.type, hero = type === 'hero', spell = type === 'spell', m = R.MAT[d.nat], M = o.evolved ? GLOW : hero ? GOLD : IRON[d.nat], { py, ph, sy, r } = P.spot(type, o), low = o.field ? 1330 : py;
+  const A = P.rim(type), side = hero ? 80 : spell ? 84 : 70;
+  // 1 몸체와 바깥 깎은 면
+  fill(g, M[5], A); const B = cut(g, inset(A, 3), 11, M), sh = g.createLinearGradient(0, 0, 420, 1400); sh.addColorStop(0, M[2]); sh.addColorStop(.55, M[3]); sh.addColorStop(1, M[4]); fill(g, sh, B);
+  // 2 귀퉁이와 옆 기둥의 꺾인 면
+  if (hero) { for (const [a, b, pts] of [[1, 3, [[446, 44], [140, 44], [40, 144], [40, 330], [80, 300], [80, 186], [186, 80], [404, 80]]], [2, 4, [[40, 330], [80, 300], [80, 560], [56, 600], [40, 560]]], [3, 4, [[40, 560], [56, 600], [80, 560], [80, low], [40, low]]]]) { fill(g, M[a], pts); fill(g, M[b], mir(pts)); } fill(g, M[0], [[140, 44], [40, 144], [40, 156], [146, 52], [430, 52], [446, 44]]); fill(g, M[2], mir([[140, 44], [40, 144], [40, 150], [143, 50], [430, 50], [446, 44]])); }
+  else if (spell) { for (const [a, b, pts] of [[1, 4, [[309, 38], [40, 243], [84, 268], [330, 80]]], [2, 3, [[40, 243], [40, 420], [84, 380], [84, 268]]], [3, 4, [[40, 420], [84, 380], [84, low], [40, low]]]]) { fill(g, M[a], pts); fill(g, M[b], mir(pts)); } fill(g, M[2], [[309, 38], [691, 38], [670, 80], [330, 80]]); fill(g, M[1], [[309, 38], [560, 38], [520, 80], [330, 80]]); }
+  else { for (const [a, b, pts] of [[1, 4, [[118, 42], [40, 120], [70, 150], [148, 70]]], [2, 3, [[40, 120], [40, 300], [70, 270], [70, 150]]], [2, 4, [[40, 300], [70, 270], [70, 640], [40, 690]]], [3, 4, [[40, 690], [70, 640], [70, low], [40, low]]]]) { fill(g, M[a], pts); fill(g, M[b], mir(pts)); } fill(g, M[2], [[118, 42], [882, 42], [852, 70], [148, 70]]); fill(g, M[1], [[118, 42], [610, 42], [580, 70], [148, 70]]); }
+  // 3 그림 창
+  const W = both(hero ? [[500, 124], [446, 104], [404, 80], [196, 80], [80, 196], [80, low]] : spell ? [[500, 80], [332, 80], [84, 270], [84, low]] : [[500, 70], [158, 70], [70, 158], [70, low]]);
+  fill(g, M[5], inset(W, -7)); g.save(); g.clip(path(W)); paint(g, id, ...(o.field ? [1.14, -10] : o.full ? (o.small ? [.765, 44] : [.86, 42]) : o.hand ? [.94, 30] : [1, 40])); g.restore();
+  const w = cut(g, W, 8, M, true); g.save(); g.clip(path(w)); g.strokeStyle = 'rgba(18,8,20,.34)'; g.lineWidth = 26; g.lineJoin = 'miter'; g.stroke(path(w)); g.restore();
+  // 4 설명을 받치는 판과 명판
+  if (!o.field) {
+    const y = py, h = ph / 2, X = side - 14, base = [[X, y], [1000 - X, y], [1000 - X, 1268], [1000 - X - 74, 1342], [X + 74, 1342], [X, 1268]]; fill(g, M[5], inset(base, -5)); const c = cut(g, base, 9, M, true); fill(g, m.deep, c); g.save(); g.clip(path(c));
+    fill(g, 'rgba(8,5,14,.38)', [[0, y], [1000, y], [1000, 1400], [0, 1400]]); fill(g, 'rgba(255,236,214,.045)', [[0, y], [620, y], [330, 1400], [0, 1400]]); fill(g, 'rgba(8,5,14,.22)', [[1000, 1000], [1000, 1400], [560, 1400]]); g.restore();
+    if (!o.full && !o.hand && !spell && !d.kw.some(x => ICONS[x])) { const e = hero ? [[-60, 0], [-18, -14], [0, -58], [18, -14], [60, 0], [18, 14], [0, 58], [-18, 14]] : [[-62, -34], [0, 0], [62, -34], [62, -6], [0, 30], [-62, -6]], z = e.map(([a, b]) => [500 + a, sy - 6 + b]); fill(g, M[5], inset(z, -5)); fill(g, M[3], z); cut(g, z, 7, M); }
+    const N = [[24, y], [64, y - h], [936, y - h], [976, y], [936, y + h], [64, y + h]], n1 = inset(N, 3); fill(g, 'rgba(10,6,14,.45)', N.map(([a, b]) => [a, b + 13])); fill(g, M[5], N); const n2 = cut(g, n1, 8, M); fill(g, M[3], n2); const n3 = cut(g, inset(n2, 3), 5, M, true); fill(g, m.deep, n3); g.save(); g.clip(path(n3)); fill(g, m.enamel, [[0, y - h], [1000, y - h], [1000, y], [0, y]]); fill(g, 'rgba(12,8,18,.34)', [[0, y - h], [1000, y - h], [1000, y + h], [0, y + h]]); fill(g, 'rgba(255,240,220,.07)', [[0, y - h], [700, y - h], [640, y], [0, y]]); g.restore();
+    // 명판을 기둥에 무는 걸쇠
+    for (const f of [p => p, mir]) { const L = f([[6, y - 34], [44, y - h - 26], [92, y - h - 8], [70, y], [92, y + h + 8], [44, y + h + 26], [6, y + 34]]); fill(g, M[5], inset(L, -3)); const q = cut(g, L, 10, M); fill(g, f === mir ? M[3] : M[2], q); } stud(g, 42, y, 17, hero ? RUBY : M); stud(g, 958, y, 17, hero ? RUBY : M);
+  }
+  // 5 이마 장식과 아래 쐐기
+  if (hero) { const K = [[500, 2], [574, 58], [548, 116], [500, 148], [452, 116], [426, 58]]; fill(g, 'rgba(10,6,14,.4)', K.map(([x, y]) => [x + 3, y + 12])); fill(g, M[5], inset(K, -3)); const q = cut(g, K, 13, M); fill(g, M[3], q); const j = inset(q, 5); fill(g, m.fx[2], j); cut(g, j, 13, [m.fx[1], m.fx[0], m.fx[2], m.enamel, m.deep, m.deep]); }
+  if (!spell) { const y = 1374, L = o.field ? 300 : 360, V = [[L, y - 8], [L + 60, y - 40], [1000 - L - 60, y - 40], [1000 - L, y - 8], [560, y + 4], [500, y + (hero ? 23 : 17)], [440, y + 4]]; fill(g, M[5], inset(V, -3)); const q = cut(g, V, 9, M); fill(g, M[3], q); }
+  else stud(g, 500, 1352, 20, M);
+  // 6 비용 받침
+  if (!hero && !o.field) { const c = o.full ? 104 : 118; medal(g, OCT, c * 1.32, c * 1.32, c, M, SAPH, '#152a57'); }
+  // 7 능력치 받침
+  if (!spell) { const q = r * 1.3 + 4, hx = o.hx ?? 1000 - q; if (o.hx === undefined) for (const f of [p => p, mir]) { const L = f([[q, sy + r * .1], [q + r * 1.5, sy + r * .62], [q + r * 1.9, Math.min(1368, sy + r * 1.22)], [q, Math.min(1376, sy + r * 1.3)]]); fill(g, M[5], inset(L, -3)); const k = cut(g, L, 9, M); fill(g, f === mir ? M[4] : M[3], k); } medal(g, TIP, q, sy, r, M, IVORY, '#f3e7cf'); medal(g, HEX, hx, sy, r, M, RUBY, '#a32a2e'); }
+};
+/* ---------- 바탕(그림과 틀)은 같은 크기끼리 나눠 쓴다 ---------- */
+const bases = new Map();
+const base = (id, o, w) => { const k = [id, w, o.field ? 'f' : o.full ? 'u' : o.hand ? 'h' : 'c', o.small && o.full ? 1 : 0, o.evolved ? 1 : 0, o.hx ?? ''].join(); let c = bases.get(k); if (c) { bases.delete(k); bases.set(k, c); return c; } c = R.canvas(w, Math.round(w * 1.4)); const g = c.getContext('2d'); g.setTransform(w / 1000, 0, 0, w / 1000, 0, 0); draw(g, id, o); bases.set(k, c); let px = 0; for (const v of bases.values()) px += v.width * v.height; for (const [q, v] of bases) { if (px < 9e6 || bases.size < 3) break; px -= v.width * v.height; v.width = 0; bases.delete(q); } return c; };
+/** 카드 한 장: 바탕 위에 이름, 효과, 숫자를 얹는다. o는 Relief.label과 같다 */
+P.label = (c, id, o = {}) => {
+  const d = DEFS[id], g = c.getContext('2d'), spell = d.type === 'spell', hero = d.type === 'hero', see = !o.field && !o.full && o.hand ? o.hand : 1, { py, ph, sy, r } = P.spot(d.type, o), q = r * 1.3 + 4, hx = !spell && see < .96 ? see * 1000 - q + 6 : undefined;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.drawImage(base(id, { ...o, hx }, c.width), 0, 0); const k = c.width / 100; g.setTransform(k, 0, 0, k, 0, 0); g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
+  if (!o.field) {
+    const left = see < .96, [z, L] = T.title(g, d.name, ph * .1 * (o.full ? .65 : .68), left ? see * 100 - 13 : 81, false); T.font(g, 'name', z); g.textAlign = left ? 'left' : 'center'; g.fillStyle = '#fff4de'; const M = g.measureText(L[0]); g.fillText(L[0], left ? 10 : 50, py / 10 + (M.actualBoundingBoxAscent - M.actualBoundingBoxDescent) / 2 - z * .05);
+    if (o.full && d.text) T.effect(g, d.text, 50, (py + ph / 2) / 10 + 2.6, spell ? 130 : sy / 10 - r * .115, 79, o.small ? 8 : 6.7);
+    if (!hero) { const n = o.cost ?? d.cost, a = (o.full ? 104 : 118) * .132; T.numeral(g, n, a, a, (o.full ? 104 : 118) * .142, n < d.cost ? '#b4f0a8' : n > d.cost ? '#ffb3a3' : '#fff8e8'); }
+    if (o.n) { fill(g, '#241a2a', [[71, 7], [73.5, 4.4], [94, 4.4], [96.4, 7], [96.4, 18.6], [94, 21], [73.5, 21], [71, 18.6]]); fill(g, R.PAPER, [[72.4, 7.4], [74.2, 5.8], [93.4, 5.8], [95, 7.4], [95, 18], [93.4, 19.6], [74.2, 19.6], [72.4, 18]]); T.numeral(g, '×' + o.n, 83.7, 12.8, 13, R.INK); }
+  }
+  if (!spell) { const a = o.atk ?? d.atk, h = o.hp ?? d.hp, x = o.max ?? d.hp, z = r * (o.field ? .164 : .154); T.numeral(g, a, q / 10, sy / 10 + r * .003, z, a > d.atk ? '#2c6f39' : a < d.atk ? '#a3301f' : '#241a2a'); T.numeral(g, h, (hx ?? 1000 - q) / 10, sy / 10, z, h < x ? R.HURT : x > d.hp ? '#c9efb9' : '#fff6e6'); }
+  const kw = (o.kw || d.kw).filter(x => ICONS[x]); if (kw.length && !(o.full && spell) && see >= .96) { const s = o.field ? 15 : o.full ? 8.4 : 11, gp = s * 1.16, w = kw.length * gp + s * .5, y = o.field ? 11.5 : sy / 10 + (o.field ? 0 : o.full ? 0 : -1); if (o.field) { const h = s * .72, p = [[50 - w / 2 - 2, y], [50 - w / 2 + 1, y - h], [50 + w / 2 - 1, y - h], [50 + w / 2 + 2, y], [50 + w / 2 - 1, y + h], [50 - w / 2 + 1, y + h]]; fill(g, (hero ? GOLD : IRON[d.nat])[1], p); fill(g, '#1c1524', inset(p, .8)); } kw.forEach((x, i) => { g.fillStyle = o.field ? '#fff4de' : R.DIM; R.drawIcon(g, x, 50 + (i - (kw.length - 1) / 2) * gp, y, s); }); }
+};
+}

@@ -27,6 +27,8 @@
 | `js/ai.js` | 상대 AI | `aiAct`, `aiMatch` |
 | `js/view.js` | 3D 장면, 카메라, 판 위 자리(`V.R`), 이펙트 | `View` |
 | `js/relief.js` | 카드 앞면 그리기, 그림 읽기 | `Relief` |
+| `js/plate.js` | 새 카드 틀. 영웅, 유닛, 주문의 뼈대와 명판, 설명판, 능력치 받침을 다각형으로 그린다. `ART`에 그림이 있는 카드만 이 틀을 쓴다 | `Plate` |
+| `js/art/a.js` | 새 카드 그림. SVG 다각형 좌표(0 0 1000 1400)를 직접 적는다. `pal` 색, `back` 배경, `shape` 큰 덩어리, `planes` 구조면, `detail`, `light` 강조광, `front` 앞을 가리는 것 | `ART` |
 | `js/battle.js` | 엔진이 낸 사건을 받아 전투를 연출하고 입력을 받음 | `Battle` |
 | `js/app.js` | 로비, 덱, 카드, 대전, 설정 | `App` |
 | `js/arena.js`, `js/music.js`, `js/sound.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 효과음, 아이콘 벡터, 개발자 모드 | |

@@ -39,15 +39,15 @@ const BOX = `float px1(vec2 p){ return max(length(vec2(dFdx(p.x),dFdy(p.x))),1e-
 const blank = (() => { const t = new T3.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
 /** 물러난 카드가 섞여 드는 색. 전투에서는 어두워지고 메뉴에서는 바탕색에 잠긴다 */
 const FOG = V.fog = { value: new T3.Color('#000') };
-const faceMat = (u, o) => new T3.ShaderMaterial({ transparent: true, uniforms: Object.assign(u, { uArt: { value: blank }, uLab: { value: blank }, uOn: { value: 0 }, uCrop: { value: new T3.Vector3(1, .5, .5) }, uFog: FOG, uBase: { value: new T3.Color(o.base) }, uEdge: { value: new T3.Color(o.edge) }, uLine: { value: new T3.Color(o.line) }, uHero: { value: o.hero ? 1 : 0 }, uShade: { value: new T3.Vector3(0, 0, 0) }, uGray: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 }, uDim: { value: 0 } }),
+const faceMat = (u, o) => new T3.ShaderMaterial({ transparent: true, uniforms: Object.assign(u, { uArt: { value: blank }, uLab: { value: blank }, uOn: { value: 0 }, uCrop: { value: new T3.Vector3(1, .5, .5) }, uFog: FOG, uBase: { value: new T3.Color(o.base) }, uEdge: { value: new T3.Color(o.edge) }, uLine: { value: new T3.Color(o.line) }, uHero: { value: o.hero ? 1 : 0 }, uCut: { value: o.cut ? 1 : 0 }, uShade: { value: new T3.Vector3(0, 0, 0) }, uGray: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 }, uDim: { value: 0 } }),
   vertexShader: DEF + BENDV + 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(bend(position),1.); }',
-  fragmentShader: `uniform sampler2D uArt,uLab; uniform vec3 uCrop,uBase,uEdge,uLine,uShade,uFog; uniform float uOn,uHero,uGray,uFlash,uDis,uDim; varying vec2 v; ${NOISE} ${BOX}
+  fragmentShader: `uniform sampler2D uArt,uLab; uniform vec3 uCrop,uBase,uEdge,uLine,uShade,uFog; uniform float uOn,uHero,uCut,uGray,uFlash,uDis,uDim; varying vec2 v; ${NOISE} ${BOX}
   vec2 flip(vec2 p){ return vec2(p.x,1.-p.y); }
-  void main(){ float d=box(v,.05), e=px1(v), a=smoothstep(e*.6,-e*.6,d); if(a<.01) discard; float ds=0.; if(uDis>0.){ ds=vn(v*7.)*.6+vn(v*17.)*.4; if(ds<uDis) discard; }
-    vec2 uv=v/vec2(1.,1.4)+.5; vec3 c=mix(uBase,texture2D(uArt,flip(uCrop.yz+(uv-uCrop.yz)/uCrop.x),-.75).rgb,uOn);
+  void main(){ float d=box(v,.05), e=px1(v), a=smoothstep(e*.6,-e*.6,d); vec2 uv=v/vec2(1.,1.4)+.5; vec4 l=texture2D(uLab,uv,-1.); if(uCut>.5) a=l.a; if(a<.01) discard; float ds=0.; if(uDis>0.){ ds=vn(v*7.)*.6+vn(v*17.)*.4; if(ds<uDis) discard; }
+    vec3 c=l.rgb/max(l.a,.01); if(uCut<.5){ c=mix(uBase,texture2D(uArt,flip(uCrop.yz+(uv-uCrop.yz)/uCrop.x),-.75).rgb,uOn);
     float y=1.-uv.y; c=mix(c,vec3(.0052,.0065,.0095),smoothstep(uShade.x,uShade.y,y)*uShade.z);
     float in1=smoothstep(-.022-e*.5,-.022+e*.5,d); c=mix(c,uEdge,in1); if(uHero>.5) c=mix(c,uLine,smoothstep(-.034-e*.5,-.034+e*.5,d)*(1.-in1)*1.);
-    vec4 l=texture2D(uLab,uv,-1.); c=c*(1.-l.a)+l.rgb; float g=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(g)*.42,uGray); c=mix(c,uFog,uDim); c=mix(c,vec3(1.,.95,.86),uFlash);
+    c=c*(1.-l.a)+l.rgb; } float g=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(g)*.42,uGray); c=mix(c,uFog,uDim); c=mix(c,vec3(1.,.95,.86),uFlash);
     if(uDis>0.) c+=smoothstep(.09,0.,ds-uDis)*vec3(.9,.62,.3); gl_FragColor=vec4(c,a);
     #include <colorspace_fragment>
   }` });
@@ -56,24 +56,27 @@ let moved = true; const O = new T3.Object3D(), C = new T3.Color();
 const rng = s => () => (s = s * 16807 % 2147483647) / 2147483647;
 /* ---------- 카드 ---------- */
 const plane = () => V._pl ??= new T3.PlaneGeometry(1, 1.4, 10, 14); // 가이드대로 10x14로 나눔
-/** 옆면과 그림자를 맡는 얇은 종이판 */
-const body = () => V._bd ??= (() => { const r = .05, x = .492, y = .692, s = new T3.Shape(); s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); const g = new T3.ExtrudeGeometry(s, { depth: .026, bevelEnabled: false, curveSegments: 5 }); g.translate(0, 0, -.03); return g; })();
+/** 옆면과 그림자를 맡는 얇은 판. 새 틀을 쓰는 카드는 종류마다 윤곽이 다르다 */
+const body = type => type ? (V._bt ??= {})[type] ??= (() => { const g = new T3.ExtrudeGeometry(new T3.Shape(Plate.rim(type).map(([x, y]) => new T3.Vector2((x - 500) * .00098, (700 - y) * .00098))), { depth: .026, bevelEnabled: false }); g.translate(0, 0, -.03); return g; })() : V._bd ??= (() => { const r = .05, x = .492, y = .692, s = new T3.Shape(); s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); const g = new T3.ExtrudeGeometry(s, { depth: .026, bevelEnabled: false, curveSegments: 5 }); g.translate(0, 0, -.03); return g; })();
 const bodyMat = (color, u) => { const m = new T3.MeshStandardMaterial({ color, metalness: 0, roughness: .95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = DEF + BENDV + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=bend(transformed);'); }; m.customProgramCacheKey = () => 'body'; const cap = m.clone(); cap.onBeforeCompile = m.onBeforeCompile; cap.customProgramCacheKey = m.customProgramCacheKey; cap.colorWrite = cap.depthWrite = false; return [cap, m]; }; // 넓은 면은 그림자만 만든다. 보이는 면은 잘게 나눈 앞면과 뒷면이 맡는다
 const backMat = () => { if (!V._bk) { V._bk = faceMat(deformU(), { base: '#1b2b3e', edge: '#0d1722', line: '#bd995c', hero: false }); Relief.art('back', false).then(t => { V._bk.uniforms.uArt.value = t.t; V._bk.uniforms.uOn.value = 1; }).catch(() => {}); } return V._bk; };
+/** 새 틀의 윤곽까지 거리. 좌우가 같아서 오른쪽 반의 꼭짓점 아홉 개만 쓴다 */
+const EDGE = 'float edge(vec2 p){ p.x=abs(p.x); float m=9.; bool on=false; for(int i=0;i<8;i++){ vec2 a=uP[i],b=uP[i+1],q=b-a,w=p-a; m=min(m,length(w-q*clamp(dot(w,q)/max(dot(q,q),1e-6),0.,1.))); if((a.y>p.y)!=(b.y>p.y)&&p.x<a.x+q.x*(p.y-a.y)/q.y) on=!on; } return on?-m:m; }';
+const NOEDGE = [...Array(9)].map(() => new T3.Vector2()), edgeOf = type => (V._ed ??= {})[type] ??= (() => { const P = Plate.rim(type).filter(([x]) => x <= 500).map(([x, y]) => new T3.Vector2((500 - x) / 1000, (700 - y) / 1000)); if (P[0].x) P.unshift(new T3.Vector2(0, P[0].y)); while (P.length < 9) P.push(P.at(-1).clone()); return P; })();
 const UP = v3(), FWD = v3();
 class Card {
   constructor(id, o = {}) {
     this.id = id; this.o = o; this.busy = 0; this.k = 12; this.root = new T3.Group(); this.root.add(this.in = new T3.Group()); this.to = { p: v3(), q: new T3.Quaternion(), s: 1 };
     const d = id ? DEFS[id] : null, m = d ? Relief.MAT[d.nat] : null, hero = d?.type === 'hero', u = this.d = deformU();
-    this.body = new T3.Mesh(body(), bodyMat(m ? m.deep : '#0d1722', u)); this.body.castShadow = true; this.in.add(this.body);
+    this.own = !!(d && globalThis.ART?.[id]); this.body = new T3.Mesh(body(this.own && d.type), bodyMat(m ? m.deep : '#0d1722', u)); this.body.castShadow = true; this.in.add(this.body);
     const back = new T3.Mesh(plane(), backMat()); if (d) { back.rotation.y = Math.PI; back.position.z = -.032; } this.in.add(back); this.bk = back;
-    if (d) { this.mat = faceMat(u, { base: m.enamel, edge: hero ? Relief.BRASS : m.deep, line: m.deep, hero }); this.u = this.mat.uniforms; this.mesh = new T3.Mesh(plane(), this.mat); this.in.add(this.mesh); this.cv = Relief.canvas(4, 4); this.set(o); }
+    if (d) { this.mat = faceMat(u, { base: m.enamel, edge: hero ? Relief.BRASS : m.deep, line: m.deep, hero, cut: this.own }); this.u = this.mat.uniforms; this.mesh = new T3.Mesh(plane(), this.mat); this.in.add(this.mesh); this.cv = Relief.canvas(4, 4); if (this.own) this.u.uOn.value = 1; this.set(o); }
     else { this.mesh = back; this.mat = null; this.u = { uDim: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 } }; }
     this.mesh.userData.card = this;
   }
   /** 화면에 보이는 폭(기기 픽셀)에 맞는 그림과 글자를 준비한다 */
   sharp(px) {
-    if (!this.mat) return; const small = px < 230; if (small !== this.o.small) { this.o.small = small; if (this.o.full) this.set({}); } px *= ren.getPixelRatio(); const big = px > 470; if (this.big === undefined) { this.big = big; this.paint(false); if (big) this.paint(true); } else if (big && !this.big) { this.big = true; this.paint(true); }
+    if (!this.mat) return; const small = px < 230; if (small !== this.o.small) { this.o.small = small; if (this.o.full) this.set({}); } px *= ren.getPixelRatio(); const big = px > 470; if (this.own) ; else if (this.big === undefined) { this.big = big; this.paint(false); if (big) this.paint(true); } else if (big && !this.big) { this.big = true; this.paint(true); }
     const w = Math.max(64, Math.min(1400, Math.ceil(px * 1.5 / 96) * 96)); if (this.tx && (w === this.cv.width || (w < this.cv.width && w > this.cv.width * .55))) return; this.cv.width = w; this.cv.height = Math.round(w * 1.4); this.tx?.dispose(); this.tx = new T3.CanvasTexture(this.cv); this.tx.colorSpace = T3.SRGBColorSpace; this.tx.anisotropy = 4; this.tx.premultiplyAlpha = true; this.u.uLab.value = this.tx; this.draw();
   }
   /** 그림을 붙인다. 작은 그림을 먼저 보여 주고 큰 그림이 오면 바꾼다 */
@@ -85,8 +88,8 @@ class Card {
     if (x.field) u.uCrop.value.set(1.2, .5, .72); else u.uCrop.value.set(1, .5, .5); if (x.field) u.uShade.value.set(.72, .98, .5); else if (x.full) u.uShade.value.set(x.small ? .49 : .56, x.small ? .7 : .76, spell ? .72 : .78); else if (x.hand) u.uShade.value.set(.5, .74, .82); else u.uShade.value.set(.6, .84, .74);
     if (x.evolved) { u.uEdge.value.set('#ffe2a3'); u.uLine.value.set('#7a4d17'); } if (JSON.stringify(this.o) !== this.key) this.draw();
   }
-  /** 고를 수 있음 표시: 카드 둘레의 선 하나 */
-  light(c) { if (!c) { if (this.rim) this.rim.visible = false; return; } if (!this.rim) { this.rim = new T3.Mesh(V._rim ??= new T3.PlaneGeometry(1.4, 1.8), new T3.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new T3.Color() }, uA: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `uniform vec3 uC; uniform float uA; varying vec2 v; ${BOX} void main(){ float d=box(v,.05),e=px1(v); if(d<-.03) discard; float l=smoothstep(.034+e*.6,.034-e*.6,d), g=exp(-max(d-.03,0.)*26.)*.34*smoothstep(.2,.1,d); gl_FragColor=vec4(uC,max(l,g*uA));\n#include <colorspace_fragment>\n}` })); this.rim.position.z = -.034; this.in.add(this.rim); } this.rim.visible = true; this.rim.material.uniforms.uC.value.set(c); }
+  /** 고를 수 있음 표시: 카드 둘레의 선 하나. 새 틀은 깎인 윤곽을 그대로 따라간다 */
+  light(c) { if (!c) { if (this.rim) this.rim.visible = false; return; } if (!this.rim) { this.rim = new T3.Mesh(V._rim ??= new T3.PlaneGeometry(1.4, 1.8), new T3.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new T3.Color() }, uA: { value: 1 }, uP: { value: this.own ? edgeOf(DEFS[this.id].type) : NOEDGE }, uN: { value: this.own ? 1 : 0 } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `uniform vec3 uC; uniform float uA; uniform vec2 uP[9]; uniform int uN; varying vec2 v; ${BOX} ${EDGE} void main(){ float d=uN>0?edge(v):box(v,.05),e=px1(v); if(d<-.03) discard; float l=smoothstep(.034+e*.6,.034-e*.6,d), g=exp(-max(d-.03,0.)*26.)*.34*smoothstep(.2,.1,d); gl_FragColor=vec4(uC,max(l,g*uA));\n#include <colorspace_fragment>\n}` })); this.rim.position.z = -.034; this.in.add(this.rim); } this.rim.visible = true; this.rim.material.uniforms.uC.value.set(c); }
   place(p, q, s, snap) { this.to.p.copy(p); if (q) this.to.q.copy(q); if (s) this.to.s = s; if (snap) { this.root.position.copy(p); if (q) this.root.quaternion.copy(q); this.root.scale.setScalar(this.to.s); this.keep(); } if (this.mat) { const w = this.to.s * V.px(Math.max(.5, depthOf(this.to.p))); this.sharp(w); } return this; }
   /** 눕는 만큼 길이를 늘여 어느 자세에서도 화면에서 5:7을 지킨다 */
   keep() { const u = UP.set(0, 1, 0).applyQuaternion(this.root.quaternion).dot(FWD.set(0, 0, -1).applyQuaternion(cam.quaternion)); this.in.scale.y = Math.min(LEN, 1 / Math.sqrt(Math.max(.1, 1 - u * u))); }
