@@ -49,7 +49,7 @@ A.detail = (id, o = {}) => {
   A.closeDetail(true); const d = DEFS[id], L = o.live, D = $('#detail'); Sound.play('card');
   big = new V.Card(id, { ...(L ? { atk: L.atk, hp: L.hp, max: L.max, cost: L.cost, kw: L.kw, evolved: L.evolved, dead: L.dead } : {}), full: true }); big.body.castShadow = false; V.scene.add(big.root); V.cards.add(big); big.k = 14;
   const pos = () => { const H = Math.min(innerHeight * (Battle.on ? .92 : .84), innerWidth * .56), dep = Battle.on ? 5 : 13.3; big.place(V.screen(-.48, 0, dep), V.camQ().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(bigTilt[1] * .16, bigTilt[0] * .2, 0))), H / 1.4 / V.px(dep)); }; big.pos = pos; bigTilt = [0, 0]; pos();
-  big.root.position.copy(Battle.on ? V.screen(-.46, -.35, 5.5) : V.screen(-.48, -.1, 13.3)); big.root.quaternion.copy(big.to.q); big.root.scale.setScalar(big.to.s * (Battle.on ? .72 : .9)); if (Battle.on) V.veil(.95); else { big.body.castShadow = true; const t = TONE[d.nat]; dress(t); V.setWash({ c: [t.field, t.field2], a: [t.col, t.col2], x: innerWidth * .5 - 34 * U, ink: t.fg }); } V.tray.visible = false;
+  big.root.position.copy(Battle.on ? V.screen(-.46, -.35, 5.5) : V.screen(-.48, -.1, 13.3)); big.root.quaternion.copy(big.to.q); big.root.scale.setScalar(big.to.s * (Battle.on ? .72 : .9)); if (Battle.on) V.veil(.95); else { big.body.castShadow = true; dress(TONE[d.nat]); V.setWash({ a: Arena.home(d.theme, [id]), x: 1, look: 'detail' }); } V.tray.visible = false;
   const sign = n => (n > 0 ? '+' : '') + n, st = o.stats && !(d.type === 'spell') && el('table.stat', {}, el('tr', {}, ['', '처음', '지금', '변화'].map(x => el('th', {}, x))), el('tr', {}, el('th', {}, '공격력'), el('td', {}, o.stats.atk.base), el('td', {}, el('b', {}, o.stats.atk.now)), el('td', { className: o.stats.atk.diff > 0 ? 'up' : o.stats.atk.diff < 0 ? 'down' : '' }, o.stats.atk.diff ? sign(o.stats.atk.diff) : '없음')), el('tr', {}, el('th', {}, '체력'), el('td', {}, o.stats.hp.base), el('td', {}, el('b', {}, `${o.stats.hp.now}/${o.stats.hp.max}`)), el('td', { className: o.stats.hp.diff > 0 ? 'up' : o.stats.hp.diff < 0 ? 'down' : '' }, [o.stats.hp.diff && `최대 ${sign(o.stats.hp.diff)}`, o.stats.hp.hurt && `받은 피해 ${o.stats.hp.hurt}`].filter(Boolean).join(', ') || '없음')));
   /* 능력치가 달라진 까닭은 기록에서 수치가 맞는 것만 적는다. 판에 있는 동안 이어지는 변화다 */
   const now = o.notes?.length || o.why?.length ? el('ul.now', {}, (o.notes || []).map(x => el('li', {}, x)), (o.why || []).slice(-6).map(w => el('li', {}, `${w.r > 0 ? w.r + '라운드 ' : ''}${w.by || '까닭 모름'}: ${[w.a && `공격력 ${sign(w.a)}`, w.h && `체력 ${sign(w.h)}`].filter(Boolean).join(', ')}, 판에 있는 동안`))) : null;
@@ -82,20 +82,12 @@ A.settings = () => A.sheet('설정', '',
   el('p.fine', {}, 'Even after. 아이콘: game-icons.net의 Lorc, Delapouite와 기여자들, CC BY 3.0. 글꼴: Hahmlet, Spectral, IBM Plex Sans KR, OFL. 3D: three.js, MIT.'));
 A.devMode = () => { $('#dev-btn').hidden = !S.dev; document.body.classList.toggle('dev-on', S.dev); if (!S.dev) { $('#dev').hidden = true; Battle.peek = Battle.both = Battle.auto = false; } };
 
-/* ---------- 색: 고른 덱의 색이 메뉴 전체에 번진다. field 카드 자리, col 글 자리, 2는 결 사이로 비치는 밑색 ---------- */
-const TONE = {
-  a: { field: '#f2b994', field2: '#ee9e93', col: '#f1d8e2', col2: '#f4c8c7', fg: '#3c201b', fg2: '#6f4842', act: '#8a372c', act2: '#9f473b', on: '#fdf4f7', rule: '#c9a49d', tint: '#e7c4d2' },
-  b: { field: '#a6beef', field2: '#b9a5e0', col: '#e1d9f2', col2: '#ced2f2', fg: '#1f283f', fg2: '#475373', act: '#3a5095', act2: '#4961aa', on: '#f8f5fd', rule: '#a2aecb', tint: '#d2c7e9' },
-  c: { field: '#a3d2ac', field2: '#7bc5b1', col: '#e4e6c4', col2: '#cde1bb', fg: '#133020', fg2: '#395d48', act: '#01663e', act2: '#047a4b', on: '#f7f7f0', rule: '#97b7a3', tint: '#d4d7aa' },
-  f: { field: '#eeb0c2', field2: '#d6a2d1', col: '#f5decb', col2: '#f6cdc2', fg: '#3a1f2a', fg2: '#6c4755', act: '#843558', act2: '#994569', on: '#fcf5f0', rule: '#c6a3af', tint: '#ebccb2' },
-  u: { field: '#99ccea', field2: '#9cb7e6', col: '#f1d9da', col2: '#e7cddd', fg: '#162b3e', fg2: '#3b5771', act: '#0c5891', act2: '#1f6aa7', on: '#fdf4f4', rule: '#98b1ca', tint: '#e9c5c7' },
-  p: { field: '#8ed3ce', field2: '#75c2d4', col: '#eae4c4', col2: '#cde1bb', fg: '#042f32', fg2: '#2a5d60', act: '#066166', act2: '#037579', on: '#f8f7ef', rule: '#8db7b9', tint: '#dcd4aa' },
-};
-TONE.h = TONE.f;
-const toneOf = d => DEFS[d.heroes[0]]?.nat ?? 'u', dress = t => { for (const k of ['field', 'col', 'fg', 'fg2', 'act', 'act2', 'on', 'rule', 'tint']) document.documentElement.style.setProperty('--' + k, t[k]); };
+/* ---------- 색: 바탕은 고른 덱이 싸울 전장의 풍경이고, 단추의 색만 덱 계열을 따른다 ---------- */
+const TONE = { a: ['#a23d2a', '#b64a34'], b: ['#38599f', '#4a6db8'], c: ['#1c6f50', '#227a58'], f: ['#a04168', '#b04c75'], u: ['#28628f', '#3678aa'], p: ['#14706f', '#1a7c7a'] }; TONE.h = TONE.f;
+const toneOf = d => DEFS[d.heroes[0]]?.nat ?? 'u', dress = ([a, b]) => { const q = document.documentElement.style; q.setProperty('--act', a); q.setProperty('--act2', b); };
 let repaint = () => {}, painted = false;
-/** 화면을 칠한다. foe를 주면 카드 자리가 반으로 갈려 상대 덱의 색이 함께 놓인다 */
-const paint = (nat, foe) => { repaint = () => { const t = TONE[nat], x = col(); dress(t); V.setWash({ c: [t.col, t.col2], a: [t.field, t.field2], b: foe && [TONE[foe].field, TONE[foe].field2], x, split: foe && x + (innerWidth - x) / 2, ink: t.fg }, !painted); painted = true; }; repaint(); };
+/** 화면을 칠한다. f를 주면 카드 자리가 비스듬히 갈려 상대 덱의 전장이 함께 놓인다 */
+const paint = (d, f) => { repaint = () => { const x = col(), at = q => Arena.home(themeOf(q), q.heroes); dress(TONE[toneOf(d)]); V.setWash({ a: at(d), b: f && at(f), x, split: f && x + (innerWidth - x) / 2 }, !painted); painted = true; }; repaint(); };
 
 /* ---------- 카드 벽: 위아래로 밀어 넘긴다. 눌리는 것은 DOM 단추이고, 보이는 줄의 카드만 만든다 ---------- */
 const T = { live: new Map(), spare: new Map() }, DEEP = 13.6;
@@ -155,12 +147,12 @@ const cover = (d, ...acts) => { const e = Engine.checkDeck(d); return el('div.co
 const SCR = {
   /** 로비: 지금 덱의 영웅 두 장과 대전 단추 */
   lobby() {
-    V.setStage('lobby'); const d = deck(), x = col(), W = innerWidth - x; paint(toneOf(d)); pair(d, x + W / 2, innerHeight / 2, Math.min(innerHeight * .8, (W - 72 * U) / 1.49));
+    V.setStage('lobby'); const d = deck(), x = col(), W = innerWidth - x; paint(d); pair(d, x + W / 2, innerHeight / 2, Math.min(innerHeight * .8, (W - 72 * U) / 1.49));
     const play = Engine.checkDeck(d).length ? btn('덱 고치기', mend) : btn('대전', () => A.go('ready')); play.id = 'play'; $('#lobby').replaceChildren(cover(d, play, btn('덱 바꾸기', () => A.go('deck'), '.dark')));
   },
   /** 카드: 왼쪽에서 거르고 오른쪽에서 밀어 본다 */
   cards() {
-    V.setStage('tray'); paint(toneOf(deck())); const host = $('#cards'), hits = el('span', { role: 'status' }), clear = btn('조건 지우기', () => { Object.assign(seek, blankSeek); A.go('cards'); }, '.text'), none = el('p.none', { style: `left:${col()}px`, hidden: true }, '맞는 카드가 없어요');
+    V.setStage('tray'); paint(deck()); const host = $('#cards'), hits = el('span', { role: 'status' }), clear = btn('조건 지우기', () => { Object.assign(seek, blankSeek); A.go('cards'); }, '.text'), none = el('p.none', { style: `left:${col()}px`, hidden: true }, '맞는 카드가 없어요');
     let was = null, t; const draw = (keep, force) => { const items = found(), key = items.map(x => x.id).join(); hits.textContent = `${items.length}장`; none.hidden = items.length > 0; clear.hidden = !seeking(); if (key === was && !force) return; was = key; wall(host, items, { w: 106, h: w => w * 1.4, keep, cards: (it, w, h) => [{ id: it.id, x: 0, y: 0, h }], cell: it => pressable(el('button', { 'aria-label': DEFS[it.id].name }), () => A.detail(it.id)) }); };
     const chips = (k, items, label) => el('div.chips.' + k, { role: 'group', 'aria-label': label }, items.map(([v, name, say]) => el('button', { 'aria-pressed': seek[k] === v, 'aria-label': say, onclick: e => { Sound.play('tap'); const b = e.currentTarget; seek[k] = seek[k] === v ? blankSeek[k] : v; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b && !!seek[k]); draw(); } }, el('i', {}, name))));
     const q = el('input', { type: 'text', value: seek.q, maxLength: 16, placeholder: '이름이나 효과', 'aria-label': '카드 이름이나 효과로 찾기', enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, oninput: () => { seek.q = q.value; wipe.hidden = !q.value; clearTimeout(t); t = setTimeout(() => tab === 'cards' && q.isConnected && draw(), 90); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) q.blur(); if (e.key === 'Escape') { e.stopPropagation(); if (q.value) { q.value = ''; q.oninput(); } else q.blur(); } }, onblur: () => { if (T.late) { T.late = false; dispatchEvent(new Event('resize')); } } }), wipe = el('button.x', { 'aria-label': '찾는 말 지우기', hidden: !seek.q, onclick: () => { q.value = ''; q.oninput(); q.focus(); } }, ic('u-close'));
@@ -170,14 +162,14 @@ const SCR = {
   },
   /** 덱: 가진 덱을 한눈에 늘어놓고 누르면 고른다 */
   deck(keep) {
-    if (edit) return SCR.edit(keep); V.setStage('tray'); const d = deck(); paint(toneOf(d));
+    if (edit) return SCR.edit(keep); V.setStage('tray'); const d = deck(); paint(d);
     const c = cover(d, btn('덱 고치기', mend), btn('덱 관리', manage, '.dark')); if (howOf(d)) c.querySelector('p').after(el('p.how', {}, howOf(d))); $('#deck').replaceChildren(c);
     wall($('#deck'), S.decks.map((x, i) => ({ d: x, i })), { w: 172, h: w => w * .66 + 34 * U, keep, at: S.deck, cards: ({ d, i }, w, h) => { const H = w * .655; return d.heroes.map((id, k) => ({ id, x: d.heroes.length < 2 ? 0 : (k ? 1 : -1) * H * .385, y: -17 * U, h: H })); },
       cell: ({ d, i }) => el('button.deckcell', { 'aria-pressed': i === S.deck, onclick: () => { if (i === S.deck) return; Sound.play('card'); S.deck = i; A.store(); refocus(() => SCR.deck(true)); } }, d.heroes.length ? null : el('i', {}, '영웅 없음'), el('span', {}, d.name)) });
   },
   /** 덱 고치기: 오른쪽에서 넣고, 왼쪽 목록에서 뺀다 */
   edit(keep) {
-    V.setStage('tray'); const d = deck(), n = deckCount(d), err = Engine.checkDeck(d), max = Math.max(4, ...[0, 1, 2, 3, 4, 5, 6, 7].map(c => curve(d, c))), bad = Status.deckIssues(d), off = k => bad.some(x => x.at === k), th = themeOf(d), scroll = $('#deck .list')?.scrollTop || 0; paint(toneOf(d)); $('#tabs').hidden = true;
+    V.setStage('tray'); const d = deck(), n = deckCount(d), err = Engine.checkDeck(d), max = Math.max(4, ...[0, 1, 2, 3, 4, 5, 6, 7].map(c => curve(d, c))), bad = Status.deckIssues(d), off = k => bad.some(x => x.at === k), th = themeOf(d), scroll = $('#deck .list')?.scrollTop || 0; paint(d); $('#tabs').hidden = true;
     const items = part === 'hero' ? list().filter(x => x.type === 'hero').map(x => ({ id: x.id, on: d.heroes.includes(x.id) })) : list().filter(x => x.type !== 'hero' && x.theme === (th ?? x.theme)).map(x => ({ id: x.id, n: d.cards[x.id] || 0, cap: (d.cards[x.id] || 0) >= tune.copies })), again = () => { A.store(); refocus(() => SCR.edit(true)); };
     const change = (id, k) => { const v = Math.max(0, Math.min(tune.copies, (d.cards[id] || 0) + k)); if (v === (d.cards[id] || 0)) { Sound.play('no'); return; } if (v) d.cards[id] = v; else delete d.cards[id]; Sound.play('play'); again(); };
     const hero = id => { const i = d.heroes.indexOf(id); if (i >= 0) d.heroes.splice(i, 1); else { const t = DEFS[id].theme, old = Object.entries(d.cards).filter(([c]) => DEFS[c].theme !== t), turn = clear => { if (clear) for (const [c] of old) delete d.cards[c]; d.heroes = [id]; A.closeSheet(); Sound.play('play'); again(); };
@@ -191,7 +183,7 @@ const SCR = {
   },
   /** 대전 준비: 내 덱의 색과 상대 덱의 색이 나란히 놓인다 */
   ready() {
-    V.setStage('duel'); const x = col(), W = (innerWidth - x) / 2, foe = foes(), H = Math.min(innerHeight * .56, (W - 46 * U) / 1.49), y = innerHeight * .44; S.foe %= foe.length; const f = foe[S.foe], d = deck(); paint(toneOf(d), toneOf(f));
+    V.setStage('duel'); const x = col(), W = (innerWidth - x) / 2, foe = foes(), H = Math.min(innerHeight * .56, (W - 46 * U) / 1.49), y = innerHeight * .44; S.foe %= foe.length; const f = foe[S.foe], d = deck(); paint(d, f);
     const mv = k => i => { const m = k === 'foe' ? foe.length : S.decks.length; S[k] = (S[k] + i + m) % m; A.store(); A.go('ready'); };
     const one = (label, d, left, set, bad) => el('div.camp', { style: `left:${left}px;width:${W}px;top:${y + H / 2 + 12 * U}px` }, step(-1, `${label} 이전 덱`, () => set(-1)), el('div', {}, el('p', {}, label), el('h2', {}, d.name), el('p.how' + (bad ? '.bad' : ''), {}, bad || howOf(d) || THEMES[themeOf(d)] || '')), step(1, `${label} 다음 덱`, () => set(1)));
     pair(d, x + W / 2, y, H, H > 300); pair(f, x + W * 1.5, y, H, H > 300); /* 작은 화면에서는 읽히지 않는 효과 글 대신 그림과 이름을 키우고, 싸우는 방식은 아래 한 줄로 적는다 */ const bad = Engine.checkDeck(d)[0], go = bad ? btn('덱 고치기', mend) : btn('시작', () => A.fight(foes()[S.foe])); go.id = 'quick';

@@ -34,10 +34,23 @@ const medal = (g, S, x, y, r, M, J, face) => { const o = at(S, x, y, r * 1.3); f
 const stud = (g, x, y, r, M) => { fill(g, M[5], at(HEX, x + 1, y + 2, r * 1.25)); const o = at(HEX, x, y, r); fill(g, M[1], o); cut(g, o, r * .5, M); };
 /* ---------- 틀 ---------- */
 /** 화면마다 다른 자리: py 명판 가운데, ph 명판 높이, sy 능력치 가운데, r 능력치 크기 */
-P.spot = (type, o) => { const s = type === 'spell'; return o.field ? { sy: 1180, r: 135 } : o.full ? { py: o.small ? 806 : 884, ph: o.small ? 146 : 142, sy: 1262, r: 84 } : o.hand ? { py: s ? 1000 : 930, ph: 164, sy: 1144, r: 102 } : { py: s ? 1160 : 1016, ph: 164, sy: 1226, r: 104 }; };
-/** 바깥 윤곽(왼쪽 반) */
-P.rim = type => both(type === 'hero' ? [[500, 2], [446, 30], [134, 30], [26, 138], [26, 1290], [104, 1374], [420, 1374], [500, 1398]] : type === 'spell' ? [[500, 24], [304, 24], [26, 236], [26, 1286], [118, 1378], [500, 1378]] : [[500, 28], [112, 28], [26, 114], [26, 1296], [102, 1376], [416, 1376], [446, 1392], [500, 1392]]);
+P.spot = (type, o) => { const s = type === 'spell'; return o.field ? { sy: 1000, r: 146 } : o.full ? { py: o.small ? 806 : 884, ph: o.small ? 146 : 142, sy: 1262, r: 84 } : o.hand ? { py: s ? 1000 : 930, ph: 164, sy: 1144, r: 102 } : { py: s ? 1160 : 1016, ph: 164, sy: 1226, r: 104 }; };
+/** 바깥 윤곽(왼쪽 반). field: 판에 놓인 카드. 위아래를 잘라 그림을 크게 보이는 거의 네모난 패다(세로 220~1180) */
+const PAWN = { hero: [[500, 220], [446, 238], [132, 238], [24, 346], [24, 1072], [116, 1164], [500, 1164]], unit: [[500, 232], [112, 232], [26, 318], [26, 1078], [112, 1164], [500, 1164]] };
+P.rim = (type, field) => both(field ? PAWN[type] || PAWN.unit :type === 'hero' ? [[500, 2], [446, 30], [134, 30], [26, 138], [26, 1290], [104, 1374], [420, 1374], [500, 1398]] : type === 'spell' ? [[500, 24], [304, 24], [26, 236], [26, 1286], [118, 1378], [500, 1378]] : [[500, 28], [112, 28], [26, 114], [26, 1296], [102, 1376], [416, 1376], [446, 1392], [500, 1392]]);
+/** 판에 놓인 카드: 가는 테 안에 그림을 가득 담고 아래 두 귀에 능력치만 얹는다 */
+const pawn = (g, id, o) => {
+  const d = DEFS[id], hero = d.type === 'hero', m = R.MAT[d.nat], M = o.evolved ? GLOW : hero ? GOLD : IRON[d.nat], { sy, r } = P.spot(d.type, o), A = P.rim(d.type, true), t = hero ? 34 : 24;
+  fill(g, M[5], A); const B = cut(g, inset(A, 4), 13, M); fill(g, M[3], B); const C = inset(B, t - 14); g.save(); g.clip(path(B)); fill(g, M[2], [[0, 0], [1000, 0], [620, 700], [0, 1400]]); g.restore(); fill(g, M[5], inset(C, -5)); const W = cut(g, C, 9, M, true);
+  g.save(); g.clip(path(W)); paint(g, id, 1.02, 146); fill(g, 'rgba(14,8,22,.5)', [[0, 985], [330, 1035], [670, 1035], [1000, 985], [1000, 1300], [0, 1300]]); fill(g, 'rgba(14,8,22,.42)', [[0, 1086], [1000, 1086], [1000, 1300], [0, 1300]]); g.strokeStyle = 'rgba(14,6,18,.42)'; g.lineWidth = 20; g.lineJoin = 'miter'; g.stroke(path(W)); g.restore();
+  if (hero) { for (const f of [p => p, mir]) { const l = f !== mir, q = f([[24, 346], [132, 238], [286, 238], [250, 286], [158, 286], [72, 372], [72, 494], [24, 544]]); fill(g, M[5], inset(q, -5)); fill(g, M[l ? 1 : 2], q); cut(g, q, 9, M); }
+    const K = [[500, 196], [580, 246], [556, 304], [500, 338], [444, 304], [420, 246]]; fill(g, 'rgba(10,6,14,.45)', K.map(([x, y]) => [x + 3, y + 12])); fill(g, M[5], inset(K, -4)); const q = cut(g, K, 14, M); fill(g, M[3], q); const j = inset(q, 5); fill(g, m.fx[2], j); cut(g, j, 14, [m.fx[1], m.fx[0], m.fx[2], m.enamel, m.deep, m.deep]);
+    if (o.evolved) for (const f of [p => p, mir]) { const l = f !== mir; for (const [A, a] of [[[[412, 222], [240, 222], [186, 278], [322, 296], [404, 282]], 1], [[[412, 284], [322, 298], [262, 354], [378, 352], [434, 314]], 2]]) { const q = f(A); fill(g, M[5], inset(q, -7)); fill(g, M[l ? a : a + 1], q); cut(g, q, 8, M); } } }
+  const q = r * 1.3 + 4, V = [[380, 1142], [430, 1120], [570, 1120], [620, 1142], [560, 1170], [500, hero ? 1186 : 1178], [440, 1170]]; fill(g, M[5], inset(V, -4)); fill(g, hero ? m.enamel : M[2], V); cut(g, V, 9, M);
+  medal(g, TIP, q, sy, r, M, IVORY, '#f3e7cf'); medal(g, HEX, 1000 - q, sy, r, M, RUBY, '#a32a2e');
+};
 const draw = (g, id, o) => {
+  if (o.field) return pawn(g, id, o);
   const d = DEFS[id], type = d.type, hero = type === 'hero', spell = type === 'spell', m = R.MAT[d.nat], M = o.evolved ? GLOW : hero ? GOLD : IRON[d.nat], { py, ph, sy, r } = P.spot(type, o), low = o.field ? 1330 : py;
   const A = P.rim(type), side = hero ? 80 : spell ? 84 : 70;
   // 1 몸체와 바깥 깎은 면
@@ -94,11 +107,11 @@ P.label = (c, id, o = {}) => {
     if (o.n && o.cap) { /* 더 넣을 수 없는 카드. 흐리게 하지 않고 글로 적는다 */ const p = [[47, 7.4], [49.5, 4.4], [94, 4.4], [96.4, 7.4], [96.4, 18.6], [94, 21.6], [49.5, 21.6], [47, 18.6]]; fill(g, '#f3cc6b', p); fill(g, '#241a2a', inset(p, 1.3)); T.numeral(g, '×' + o.n, 57.5, 13, 12.5, '#ffdf9e'); T.font(g, 'name', 11.5); g.textAlign = 'left'; g.fillStyle = '#ffdf9e'; g.fillText('최대', 67.5, 17.1); }
     else if (o.n) { fill(g, '#241a2a', [[71, 7], [73.5, 4.4], [94, 4.4], [96.4, 7], [96.4, 18.6], [94, 21], [73.5, 21], [71, 18.6]]); fill(g, R.PAPER, [[72.4, 7.4], [74.2, 5.8], [93.4, 5.8], [95, 7.4], [95, 18], [93.4, 19.6], [74.2, 19.6], [72.4, 18]]); T.numeral(g, '×' + o.n, 83.7, 12.8, 13, R.INK); }
   }
-  if (!spell) { const a = o.atk ?? d.atk, h = o.hp ?? d.hp, x = o.max ?? d.hp, z = r * (o.field ? .164 : .154); T.numeral(g, a, q / 10, sy / 10 + r * .003, z, a > d.atk ? '#2c6f39' : a < d.atk ? '#a3301f' : '#241a2a'); T.numeral(g, h, (hx ?? 1000 - q) / 10, sy / 10, z, h < x ? R.HURT : x > d.hp ? '#c9efb9' : '#fff6e6'); }
+  if (!spell) { const a = o.atk ?? d.atk, h = o.hp ?? d.hp, x = o.max ?? d.hp, z = r * (o.field ? .186 : .154); T.numeral(g, a, q / 10, sy / 10 + r * .003, z, a > d.atk ? '#2c6f39' : a < d.atk ? '#a3301f' : '#241a2a'); T.numeral(g, h, (hx ?? 1000 - q) / 10, sy / 10, z, h < x ? R.HURT : x > d.hp ? '#c9efb9' : '#fff6e6'); }
   if (o.mark) { // 카드의 지금 상태. 아래 두 능력치 사이(손패 고르기는 그림 한가운데)에 그림표와 글로 적는다
-    const [ic, word, ink, bg] = MARKS[o.mark], big = o.mark === 'swap', down = o.mark === 'down', s = 13.5, y = big ? 44 : down ? 72 : sy / 10 - r * .19, w = big ? 28 : down ? 41 : 13, h = big ? 11.5 : down ? 15.5 : 8.8, p = [[50 - w, y], [50 - w + 4.5, y - h], [50 + w - 4.5, y - h], [50 + w, y], [50 + w - 4.5, y + h], [50 - w + 4.5, y + h]]; fill(g, '#120e1b', p); fill(g, bg, inset(p, 1));
+    const [ic, word, ink, bg] = MARKS[o.mark], big = o.mark === 'swap', down = o.mark === 'down', s = 13.5, y = big ? 44 : down ? 66 : sy / 10 - r * .19, w = big ? 28 : down ? 41 : 13, h = big ? 11.5 : down ? 15.5 : 8.8, p = [[50 - w, y], [50 - w + 4.5, y - h], [50 + w - 4.5, y - h], [50 + w, y], [50 + w - 4.5, y + h], [50 - w + 4.5, y + h]]; fill(g, '#120e1b', p); fill(g, bg, inset(p, 1));
     g.fillStyle = ink; if (big || !ic) { T.font(g, 'name', big ? 13.5 : 22); g.textAlign = 'center'; const M = g.measureText(word); g.fillText(word, 50, y + (M.actualBoundingBoxAscent - M.actualBoundingBoxDescent) / 2); } else R.drawIcon(g, ic, 50, y, s);
   }
-  const kw = (o.kw || d.kw).filter(x => ICONS[x]); if (kw.length && !(o.full && spell) && see >= .96) { const s = o.field ? 15 : o.full ? 8.4 : 11, gp = s * 1.16, w = kw.length * gp + s * .5, y = o.field ? 11.5 : sy / 10 + (o.field ? 0 : o.full ? 0 : -1); if (o.field) { const h = s * .72, p = [[50 - w / 2 - 2, y], [50 - w / 2 + 1, y - h], [50 + w / 2 - 1, y - h], [50 + w / 2 + 2, y], [50 + w / 2 - 1, y + h], [50 - w / 2 + 1, y + h]]; fill(g, (hero ? GOLD : IRON[d.nat])[1], p); fill(g, '#1c1524', inset(p, .8)); } kw.forEach((x, i) => { g.fillStyle = o.field ? '#fff4de' : R.DIM; R.drawIcon(g, x, 50 + (i - (kw.length - 1) / 2) * gp, y, s); }); }
+  const kw = (o.kw || d.kw).filter(x => ICONS[x]); if (kw.length && !(o.full && spell) && see >= .96) { const s = o.field ? 15 : o.full ? 8.4 : 11, gp = s * 1.16, w = kw.length * gp + s * .5, y = o.field ? (hero ? 40 : 32) : sy / 10 + (o.field ? 0 : o.full ? 0 : -1); if (o.field) { const h = s * .72, p = [[50 - w / 2 - 2, y], [50 - w / 2 + 1, y - h], [50 + w / 2 - 1, y - h], [50 + w / 2 + 2, y], [50 + w / 2 - 1, y + h], [50 - w / 2 + 1, y + h]]; fill(g, (hero ? GOLD : IRON[d.nat])[1], p); fill(g, '#1c1524', inset(p, .8)); } kw.forEach((x, i) => { g.fillStyle = o.field ? '#fff4de' : R.DIM; R.drawIcon(g, x, 50 + (i - (kw.length - 1) / 2) * gp, y, s); }); }
 };
 }

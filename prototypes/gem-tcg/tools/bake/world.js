@@ -30,7 +30,7 @@ const maker = C => {
   /** 볕을 받는 정도에서 단계를 정한다. 윗면은 본디 색에 가깝고 앞면과 오른면은 그늘이다 */
   const lit = n => 2.45 + (G.SUN[1] - dot(n, G.SUN)) * (C.hard ?? 2.4);
   /** 면 하나(볼록). a는 단계를 더 밀어 주는 값 */
-  w.face = (m, P, a = 0) => { P = P.map(T); const n = unit(cross(sub(P[1], P[0]), sub(P[2], P[0]))), c = paint(m, lit(n) + a + dark); for (let i = 1; i < P.length - 1; i++) for (const p of [P[0], P[i], P[i + 1]]) { pos.push(...p); col.push(...c); } };
+  w.face = (m, P, a = 0) => { P = P.map(T); if (w.raw) { w.raw.push([m, a, far, P.map(p => p.map(v => +v.toFixed(4)))]); return; } const n = unit(cross(sub(P[1], P[0]), sub(P[2], P[0]))), c = paint(m, lit(n) + a + dark); for (let i = 1; i < P.length - 1; i++) for (const p of [P[0], P[i], P[i + 1]]) { pos.push(...p); col.push(...c); } };
   const up = P => area2(P) > 0 ? [...P].reverse() : P; // 위에서 볼 때 바깥 면이 위를 보도록
   /** 바닥에 붙는 색면 */
   w.flat = (m, P, y, a = 0) => w.face(m, up(P).map(([x, z]) => [x, y, z]), a);
@@ -41,14 +41,14 @@ const maker = C => {
   /** 우묵한 자리: 안벽과 바닥 */
   w.pit = (m, P, y1, y0, floor = m, a = 0) => { w.wall(m, P, y0, y1, -1); if (floor) w.flat(floor, P, y0, a); };
   /** 바닥에 파인 자리를 색면으로 그린다. 해를 등진 안벽(뒤와 왼쪽)은 그늘지고 맞은편 턱은 볕을 받는다 */
-  w.sink = (m, P, d, y, floor, a = 0) => { P = up(P); const Q = inset(P, d), s = Math.hypot(G.SUN[0], G.SUN[2]); w.flat(floor, P, y, a); P.forEach((p, i) => { const j = (i + 1) % P.length, ex = P[j][0] - p[0], ez = P[j][1] - p[1], l = Math.hypot(ex, ez) || 1, f = (-ez / l * G.SUN[0] + ex / l * G.SUN[2]) / s; w.face(m, [[p[0], y + .001, p[1]], [P[j][0], y + .001, P[j][1]], [Q[j][0], y + .001, Q[j][1]], [Q[i][0], y + .001, Q[i][1]]], f > 0 ? 1 + f * 1.5 : .1 + f * .55); }); };
+  w.sink = (m, P, d, y, floor, a = 0) => { if (w.raw) { w.pit(m, P, y, y - d * .5, floor, a); return; } P = up(P); const Q = inset(P, d), s = Math.hypot(G.SUN[0], G.SUN[2]); w.flat(floor, P, y, a); P.forEach((p, i) => { const j = (i + 1) % P.length, ex = P[j][0] - p[0], ez = P[j][1] - p[1], l = Math.hypot(ex, ez) || 1, f = (-ez / l * G.SUN[0] + ex / l * G.SUN[2]) / s; w.face(m, [[p[0], y + .001, p[1]], [P[j][0], y + .001, P[j][1]], [Q[j][0], y + .001, Q[j][1]], [Q[i][0], y + .001, Q[i][1]]], f > 0 ? 1 + f * 1.5 : .1 + f * .55); }); };
   /** 두 평면도 사이의 띠(꼭짓점 수가 같아야 한다) */
   w.band = (m, A, B, y0, y1 = y0, a = 0) => { A = up(A); B = up(B); A.forEach((p, i) => { const j = (i + 1) % A.length; w.face(m, [[p[0], y0, p[1]], [A[j][0], y0, A[j][1]], [B[j][0], y1, B[j][1]], [B[i][0], y1, B[i][1]]], a); }); };
   w.line = (m, P, d, y, a = 0) => w.band(m, P, inset(P, d), y, y, a);
   w.at = (x, y, z, rot, s, fn) => { const o = mx, q = rot * Math.PI / 180, c = Math.cos(q) * s, n = Math.sin(q) * s; mx = [o[0] * c + o[2] * -n, o[1] * c + o[3] * -n, o[0] * n + o[2] * c, o[1] * n + o[3] * c, o[0] * x + o[2] * z + o[4], o[1] * x + o[3] * z + o[5], o[6] + y * o[7], o[7] * s]; fn(); mx = o; };
   w.far = (g, fn) => { const o = far; far = 1 - (1 - far) * (1 - g); fn(); far = o; }; w.dim = (a, fn) => { const o = dark; dark += a; fn(); dark = o; };
   /** 높이 h인 물건이 바닥 m에 드리우는 그늘 */
-  w.cast = (m, P, h, y, a = 1.5) => { const k = 1 / G.SUN[1], d = [-G.SUN[0] * k * h, -G.SUN[2] * k * h]; w.flat(m, hull([...P, ...P.map(([x, z]) => [x + d[0], z + d[1]])]), y, a); };
+  w.cast = (m, P, h, y, a = 1.5) => { if (w.raw) return; const k = 1 / G.SUN[1], d = [-G.SUN[0] * k * h, -G.SUN[2] * k * h]; w.flat(m, hull([...P, ...P.map(([x, z]) => [x + d[0], z + d[1]])]), y, a); };
   /* 자주 쓰는 물건 */
   w.box = (m, x, y, z, W, H, D, o) => w.solid(m, box4(x - W / 2, z - D / 2, x + W / 2, z + D / 2), y, y + H, o);
   w.post = (m, x, y, z, r, h, r1 = r, n = 6, o = {}) => w.solid(m, ngon(n, x, z, r, .5), y, y + h, { ...o, top: ngon(n, x, z, r1, .5) });
@@ -207,5 +207,7 @@ const LIST = G.LIST = {
 /** 전장 하나를 짓는다. 삼각형 꼭짓점과 색(선형)을 돌려준다. n은 판을 이루는 꼭짓점 수, 그 뒤는 둘레 풍경 */
 /** 앞에 보이는 면부터 그리게 줄을 세운다. 가려진 바닥은 깊이 검사에서 바로 걸러져 같은 점을 여러 번 칠하지 않는다. 판은 나중에 얹은 면이 위에 있으니 거꾸로, 풍경은 가까운 것부터 */
 const front = (w, n) => { const T = [], P = w.pos, near = i => { let d = 0; for (let k = 0; k < 3; k++) d += Math.hypot(P[i + k * 3], P[i + 1 + k * 3] - 9.6, P[i + 2 + k * 3] - 8); return d; }; for (let i = 0; i < P.length; i += 9) T.push([i, i < n * 3 ? -1e6 - i : near(i)]); T.sort((a, b) => a[1] - b[1]); for (const k of ['pos', 'col']) { const S = w[k], o = []; for (const [i] of T) for (let j = 0; j < 9; j++) o.push(S[i + j]); w[k] = o; } };
+/** 둘레 풍경의 면만 [재질, 단계, 거리, 꼭짓점들]로 돌려준다 */
+G.raw = id => { const A = LIST[id], w = maker(A); w.raw = []; A.around(w); return { pal: A.pal, key: A.key, amb: A.amb, fog: A.fog, sky: A.sky, faces: w.raw }; };
 G.build = id => { const A = LIST[id], w = maker(A); stage(w, A); const n = w.pos.length / 3; A.around(w); front(w, n); const s = A.sky, H = [[-60, 90, 0], [9, 90, 0], [3.4, 9, 1], [-9, 3.4, 2]]; H.slice(1).forEach(([a, b, i]) => { const c = lin(s[i]), q = [[-110, a, -58], [110, a, -58], [110, b, -58], [-110, b, -58]]; for (const k of [0, 1, 2, 0, 2, 3]) { w.pos.push(...q[k]); w.col.push(...c); } }); return { pos: new Float32Array(w.pos), col: new Float32Array(w.col), n }; };
 }

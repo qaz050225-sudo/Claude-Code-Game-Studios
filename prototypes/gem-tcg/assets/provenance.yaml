@@ -25,3 +25,10 @@
   tool: "ffmpeg, 소리는 그대로 두고 태그만 지움"
   date: 2026-12-28
   ships: true
+- path: assets/arena/*.js
+  origin: original
+  source: {product: "이 저장소의 tools/bake 코드로 지은 전장", version: "2026-12-29"}
+  licence: {id: LicenseRef-Project}
+  tool: "Blender 5.2.6 (bpy, Cycles), Pillow. 바깥 모델, 사진, 텍스처, 이미지 생성 AI를 쓰지 않음"
+  date: 2026-12-29
+  ships: true
