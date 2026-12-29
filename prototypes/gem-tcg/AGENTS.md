@@ -11,6 +11,7 @@
 - **화면 점검**: `node tools/qa/flow.js 1/4`부터 `4/4`(playwright 필요). 저장, 중복 클릭, 자산 누락, 취소, 키보드, 크기 변경을 실제로 누르고, 마지막에는 아무 데나 마구 누른다. 뒤에 이름을 붙이면 그 시험만 한다
 - **화면 찍기**: `node tools/qa/shots.js 폴더 1920x1080 all`. 연속 대전 메모리는 `node tools/qa/soak.js 12`, 로딩과 프레임은 `perf.js`, 끌 때의 입력 처리는 `input.js`, 카드 목록이 멈추는 시간은 `wall.js`(같은 폴더, 비교할 게임 폴더를 인자로 받음)
 - **점검 결과**: `QA.md`(전체)와 `battlefield.md`(전투 화면 명세서의 요구 번호별 결과). 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
+- **그림체 계획서**: `art-style.md`. 통과점 10개와 그리는 규칙. 카드 그림을 손대기 전에 읽는다. 평가 결과는 `evidence/art_review/`
 - **카드 그림 목록**: `cards.md`. 카드 id마다 그린 것과 파일. `node tools/art/list.js > cards.md`로 다시 만든다
 - **덱끼리 AI 대전 승률**: `node tests/sim.js 20`
 - **APK**: `bash android/build.sh`(우분투, 필요한 패키지는 파일 첫머리) 또는 Android Studio에서 `android/` 폴더를 연다.
