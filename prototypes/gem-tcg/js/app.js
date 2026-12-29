@@ -114,7 +114,7 @@ const wall = (host, items, o) => {
       const cx = x0 + side + (i % cols) * (cw + gap) + cw / 2, cy = top + (i / cols | 0) * pitch + ch / 2; let L = T.live.get(i), fresh = !L;
       if (fresh) {
         const b = o.cell(items[i]); b.classList.add('cell'); b.style.cssText += `left:${cx - x0 - cw / 2}px;top:${cy - ch / 2}px;width:${cw}px;height:${ch}px`; run.append(b); L = { b, cards: [] }; T.live.set(i, L);
-        for (const q of o.cards(items[i], cw, ch)) { const key = q.id + ':' + Math.round(q.h), old = T.spare.get(key)?.shift(), c = old ?? V.addCard(q.id, { n: q.n || 0 }, V.tray); c.key = key; c.slot = q; c.item = items[i]; c.k = 13; if (old) c.set({ n: q.n || 0 }); if ((c.piled || 0) !== (q.n || 0)) { c.stack(q.n || 0); c.piled = q.n || 0; } c.u.uDim.value = q.dim || 0; c.old = !!old; L.cards.push(c); }
+        for (const q of o.cards(items[i], cw, ch)) { const key = q.id + ':' + Math.round(q.h), old = T.spare.get(key)?.shift(), c = old ?? V.addCard(q.id, { n: q.n || 0 }, V.tray); c.later = true; c.key = key; c.slot = q; c.item = items[i]; c.k = 13; if (old) c.set({ n: q.n || 0 }); if ((c.piled || 0) !== (q.n || 0)) { c.stack(q.n || 0); c.piled = q.n || 0; } c.u.uDim.value = q.dim || 0; c.old = !!old; L.cards.push(c); }
         b.onpointerenter = () => L.cards.forEach(c => { c.to.s = c.size * 1.035; }); b.addEventListener('pointerleave', () => L.cards.forEach(c => { c.to.s = c.size; }));
       }
       for (const c of L.cards) { const p = px2w(cx + c.slot.x, cy - y0 + c.slot.y, DEEP), k = c.size = c.slot.h / 1.4 / V.px(DEEP); c.place(p, V.faceQ(), k, !first && (fresh || y0 !== last)); if (first && fresh && !c.old) { c.root.position.copy(p).y -= .16; c.root.quaternion.copy(c.to.q); c.root.scale.setScalar(k * .94); } }

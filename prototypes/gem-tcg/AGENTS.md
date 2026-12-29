@@ -7,10 +7,11 @@
 
 ## 바로 실행
 - **게임**: `index.html`을 크롬으로 연다. 설치, 빌드, 인터넷이 필요 없다.
-- **테스트**: `node --test tests/engine.test.js tests/themes.test.js`
+- **테스트**: `node --test tests/*.test.js`
 - **화면 점검**: `node tools/qa/flow.js 1/4`부터 `4/4`(playwright 필요). 저장, 중복 클릭, 자산 누락, 취소, 키보드, 크기 변경을 실제로 누르고, 마지막에는 아무 데나 마구 누른다. 뒤에 이름을 붙이면 그 시험만 한다
-- **화면 찍기**: `node tools/qa/shots.js 폴더 1920x1080 all`. 연속 대전 메모리는 `node tools/qa/soak.js 12`, 로딩과 프레임은 `node tools/qa/perf.js`
-- **점검 결과**: `QA.md`. 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
+- **화면 찍기**: `node tools/qa/shots.js 폴더 1920x1080 all`. 연속 대전 메모리는 `node tools/qa/soak.js 12`, 로딩과 프레임은 `perf.js`, 끌 때의 입력 처리는 `input.js`, 카드 목록이 멈추는 시간은 `wall.js`(같은 폴더, 비교할 게임 폴더를 인자로 받음)
+- **점검 결과**: `QA.md`(전체)와 `battlefield.md`(전투 화면 명세서의 요구 번호별 결과). 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
+- **카드 그림 목록**: `cards.md`. 카드 id마다 그린 것과 파일. `node tools/art/list.js > cards.md`로 다시 만든다
 - **덱끼리 AI 대전 승률**: `node tests/sim.js 20`
 - **APK**: `bash android/build.sh`(우분투, 필요한 패키지는 파일 첫머리) 또는 Android Studio에서 `android/` 폴더를 연다.
 - `index.html?render=cheap`은 그림자와 고해상도를 끈 가벼운 모드다. 자동 점검에 쓴다.
@@ -25,16 +26,20 @@
 | `js/themes.js` | 임페라토르, 카이반, 나머지 대천경 카드와 아이콘 지정 | |
 | `js/engine.js` | 규칙. 화면을 전혀 모른다 | `Engine` |
 | `js/ai.js` | 상대 AI | `aiAct`, `aiMatch` |
-| `js/view.js` | 3D 장면, 카메라, 판 위 자리(`V.R`), 이펙트 | `View` |
-| `js/relief.js` | 카드 앞면 그리기, 그림 읽기 | `Relief` |
-| `js/plate.js` | 새 카드 틀. 영웅, 유닛, 주문의 뼈대와 명판, 설명판, 능력치 받침을 다각형으로 그린다. `ART`에 그림이 있는 카드만 이 틀을 쓴다 | `Plate` |
-| `js/art/a.js` | 새 카드 그림. SVG 다각형 좌표(0 0 1000 1400)를 직접 적는다. `pal` 색, `back` 배경, `shape` 큰 덩어리, `planes` 구조면, `detail`, `light` 강조광, `front` 앞을 가리는 것 | `ART` |
+| `js/view.js` | 3D 장면, 카메라, 판 위 자리(`V.R`), 이펙트. 이펙트도 번지는 빛 없이 단색 색면으로 그린다 | `View` |
+| `js/board.js` | 전장 여섯 곳의 판과 풍경을 삼각형과 꼭짓점 색으로 짓는다. 그림 파일이 없다 | `Board` |
+| `js/status.js` | 엔진 상태를 화면에 적을 말과 표시로 바꾼다. 차례, 공격권, 단추 문구, 못 하는 까닭, 카드 표시, 능력치 변화, 전투 미리보기. 상태를 고치지 않는다 | `Status` |
+| `js/chronicle.js` | 엔진 사건을 전투 기록 글로 바꾼다. 상대가 뽑은 카드 이름은 적지 않는다 | `Chronicle` |
+| `js/relief.js` | 카드에 쓰는 색, 글꼴, 숫자와 효과 글 그리는 도구 | `Relief` |
+| `js/plate.js` | 카드 틀과 뒷면. 영웅, 유닛, 주문의 뼈대와 명판, 설명판, 능력치 받침을 다각형으로 그린다 | `Plate` |
+| `js/art/draw.js` | 카드 그림을 그리는 붓. 좌표 0 0 1000 1400의 단색 다각형만 쓴다 | `Draw` |
+| `js/art/green.js`, `red.js`, `blue.js`, `pink.js`, `west.js`, `sand.js` | 카드 170장의 그림. 카드마다 `ART.id = k => {...}` 하나와 무엇을 그렸는지 한 줄 | `ART` |
+| `js/art/a.js`, `js/art/kit.js` | 그림체의 기준인 무신 한 장과 그것을 그리는 옛 붓. **무신은 고치지 않는다** | `ART`, `Kit` |
 | `js/battle.js` | 엔진이 낸 사건을 받아 전투를 연출하고 입력을 받음 | `Battle` |
 | `js/app.js` | 로비, 덱, 카드, 대전, 설정 | `App` |
 | `js/arena.js`, `js/music.js`, `js/sound.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 효과음, 아이콘 벡터, 개발자 모드 | |
 | `android/` | 게임을 담는 안드로이드 앱(WebView) | |
-| `tools/art/` | 카드 그림(`icon.py`)을 굽는 Blender 파이썬 스크립트, 묶는 `pack.py` | |
-| `tools/arena/` | 전장 6곳의 3D 장면(`src/`)과 굽기, 색 보정, 묶기. 재료는 Poly Haven에서 따로 받는다 | |
+| `tools/art/` | 카드 그림 검사(`check.js`), 목록(`list.js`), 글꼴 줄이기(`fonts.py`) | |
 | `tools/qa/` | 화면을 누르는 시험, 화면 찍기, 연속 대전, 성능 | |
 
 흐름: 사람이나 AI가 `Engine.act(state, player, action)`을 부른다. 엔진이 상태를 바꾸고 사건을 `state.ev`에 쌓는다. `battle.js`가 사건을 차례로 연출한다. 화면 쪽에서 피해를 계산하지 않는다.
@@ -54,7 +59,9 @@
 - 세력은 대천경, 임페라토르, 카이반 셋. 세력마다 유닛과 주문 50종. 영웅은 8, 6, 6명.
 - 카드 이름이 실제 국가를 떠올리게 하지 않는다.
 - 전장은 덱 세력에 맞춰 무작위. 세력마다 두 곳.
-- 카드 그림은 **일러스트가 아니라 아이콘 방식**이고 무광 부조로 만든다.
+- 카드 그림은 **평평한 지오메트릭**이다. 큼직하고 각진 단색 면, 카드마다 다른 구도와 색. 기준은 무신. 눈코입은 사람도 짐승도 그리지 않고 실루엣으로 알아보게 한다. 입체로 깎은 느낌, 그라데이션, 발광, 반짝이 별, 만화 폭발, 큰 머리, 잔기교는 쓰지 않는다. 이미지 생성 AI와 그림 파일도 쓰지 않는다.
+- 계급장 같은 꺾쇠, 사방으로 뻗는 햇살, 십자 깃발처럼 군대나 특정 국가를 떠올리게 하는 모양은 쓰지 않는다.
+- 전장, 이펙트, 단추, 아이콘 판도 카드와 같은 각진 색면이다. 판은 카드보다 어둡고 색이 옅다.
 - 필드 카드는 **판 위에 눕힌다**. 화면 쪽으로 세우지 않는다. 내 패와 상대 패는 부채꼴, 덱은 각자 시점에서 판 오른쪽 아래.
 - 전투는 게임처럼, 메뉴는 잘 만든 웹사이트처럼 보여야 한다(나중 요청이 최신). 메뉴 색은 칙칙하지도 눈부시지도 않은 파스텔 질감. 두꺼운 금속 테, 글자 외곽선과 그림자와 발광, 과한 이펙트는 쓰지 않는다.
 - 음악: 로비는 Boundless Imagination과 The Gathering, 전투는 Hidden Deck과 Strategic Horizons에 내 덱 세력의 곡을 더해 무작위로. 대천경 Mystic Bamboo Grove, Misty Mountain Strategy, Drifting Cherry Blossoms. 임페라토르 Iron Empire, Liberty's March, HMS Victory at Sea. 카이반 Achaemenid Procession. **같은 곡이 잇달아 나오면 안 된다**(`music.js`의 `M.pick`이 섞은 묶음에서 뽑고 직전 곡을 뺀다). 끝에서 작아지고 약 3초 쉰 뒤 다음 곡, 계속 반복.
@@ -65,14 +72,14 @@
 
 ## 자주 하는 작업
 - **수치 조절**: `config.js`의 `value`. 게임 안 설정에서 개발자 모드를 켜면 실시간으로도 바뀐다.
-- **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 아이콘은 `icons.js`에 넣고 이름을 연결한다. 그림은 `tools/art/defs.json`과 `icons.json`에 같은 id를 더하고 `python3 tools/art/icon.py 1024 16 폴더 id`로 구운 뒤 `python3 tools/art/pack.py cards 폴더`로 묶는다. 묶을 때는 모든 카드의 그림이 폴더에 있어야 한다. 그림이 없으면 단색 카드로 보인다.
+- **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 그림은 세력에 맞는 `js/art/` 파일에 `ART.id = k => {...}`를 더한다. 이웃 카드의 코드를 보고 구도와 색이 겹치지 않게 새로 짠다. `node tools/art/check.js id`가 구멍과 잘못된 면을 찾는다.
 - **메뉴 색**: `app.js`의 `TONE`(카드 계열 여섯 가지, 색 열한 개씩). 바꾸면 flow B01 "색" 시험이 대비 4.5를 잰다. 바탕의 결과 번진 경계는 `view.js`의 `V.wash`가 그린다.
-- **카드 벽**: `app.js`의 `wall()`. 투명한 단추가 스크롤되고 `view.js`의 카드가 그 자리를 따라간다. 화면에 보이는 만큼만 카드를 만든다.
+- **카드 벽**: `app.js`의 `wall()`. 투명한 단추가 스크롤되고 `view.js`의 카드가 그 자리를 따라간다. 화면에 보이는 만큼만 카드를 만들고, 그림은 한 프레임에 7ms까지만 그린다(`Card.later`).
 - **첫 대전 안내**: 문구와 순서는 `battle.js`의 `lesson()`. 640×360에서 턴 장치에 닿지 않게 한 문구는 38자 안으로 쓴다.
-- **카드 자리**: `view.js`의 `V.R`([나, 상대] 순서). 전장 그림 속 판과 고리는 `tools/arena/src/lib.js`의 `BOARD`를 따르므로 둘을 같이 고치고 다시 굽는다. 공격과 수비에 나선 카드는 `battle.js`의 `stand()`가 가운데 띠로 한 걸음 내보낸다. 카드는 `V.lieQ()`로 눕히고, 비스듬히 보여 줄어드는 만큼 `Card.keep()`이 길이를 늘여 화면에서 5:7로 보이게 한다.
-- **전장 추가**: `tools/arena/src/`에 장면을 만들고 `bash tools/arena/bake.sh`로 굽는다. `arena.js`의 `LIST`에 이름을 더하고 `assets/arena/`에 `이름.js`, `이름_l.js`, `이름_pano.js`를 둔다.
-- **큰 그림**: 가로 1700px가 넘는 PC 화면은 `assets/arena/이름_l.js`(3840폭), 나머지는 `이름.js`를 읽는다. 큰 것이 없으면 작은 것으로 돌아간다(`Arena.best`).
-- **그림과 글꼴**: file://에서도 열리도록 base64로 `.js`와 `.css`에 넣었다. `fetch`를 쓰지 않는다.
+- **카드 자리**: `view.js`의 `V.R`([나, 상대] 순서). 판의 홈과 받침은 `js/board.js`가 짓는다. 자리를 옮기면 둘을 같이 고친다. 공격과 수비에 나선 카드는 `battle.js`의 `stand()`가 가운데 띠로 한 걸음 내보낸다. 카드는 `V.lieQ()`로 눕히고, 비스듬히 보여 줄어드는 만큼 `Card.keep()`이 길이를 늘여 화면에서 5:7로 보이게 한다.
+- **전장 추가**: `arena.js`의 `LIST`에 이름, 세력, 빛, 떠다니는 것을 더하고 `board.js`에 같은 이름의 색과 풍경을 짓는 함수를 더한다. flow B01 "전장" 시험이 여섯 곳을 센다.
+- **화면 글과 표시**: 전투 화면에 새 말을 적을 때는 `status.js`에서 엔진 상태를 읽어 만든다. `battle.js`에 화면만의 차례 값을 두지 않는다.
+- **글꼴**: file://에서도 열리도록 base64로 `assets/fonts.css`에 넣었다. 쓰는 글자만 들어 있어서 새 글자는 `tools/art/fonts.py`로 다시 만든다. 화살표와 가운뎃점은 없다. `fetch`를 쓰지 않는다.
 
 ## 지킬 것
 - 새 파일 첫머리에 `PROTOTYPE - NOT FOR PRODUCTION`을 적는다.
@@ -90,4 +97,4 @@
 - 없는 것: 희귀도, 온라인 대전, 카드 모으기, 나머지 세 세력.
 
 ## 라이선스
-아이콘 game-icons.net CC BY 3.0(설정 화면의 출처 표시를 지우지 말 것), 글꼴 OFL, three.js MIT, 전장 재료 CC0. 음악은 파일에 Suno 제작 표시가 있어 상업 이용 전에 요금제 조건을 확인해야 한다. 자세한 것은 `assets/provenance.yaml`.
+아이콘 game-icons.net CC BY 3.0(설정 화면의 출처 표시를 지우지 말 것), 글꼴 OFL, three.js MIT, 카드, 전장, 이펙트 그림은 이 저장소의 코드. 음악은 파일에 Suno 제작 표시가 있어 상업 이용 전에 요금제 조건을 확인해야 한다. 자세한 것은 `assets/provenance.yaml`.

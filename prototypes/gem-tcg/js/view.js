@@ -60,6 +60,8 @@ const backMat = () => { if (!V._bk) { V._bk = faceMat(deformU(), '#cb953f'); con
 const EDGE = 'float edge(vec2 p){ p.x=abs(p.x); float m=9.; bool on=false; for(int i=0;i<8;i++){ vec2 a=uP[i],b=uP[i+1],q=b-a,w=p-a; m=min(m,length(w-q*clamp(dot(w,q)/max(dot(q,q),1e-6),0.,1.))); if((a.y>p.y)!=(b.y>p.y)&&p.x<a.x+q.x*(p.y-a.y)/q.y) on=!on; } return on?-m:m; }';
 const edgeOf = type => (V._ed ??= {})[type] ??= (() => { const P = Plate.rim(type).filter(([x]) => x <= 500).map(([x, y]) => new T3.Vector2((500 - x) / 1000, (700 - y) / 1000)); if (P[0].x) P.unshift(new T3.Vector2(0, P[0].y)); while (P.length < 9) P.push(P.at(-1).clone()); return P; })();
 const UP = v3(), FWD = v3();
+/** 그릴 차례를 기다리는 카드. 한 프레임에 7ms까지만, 그래도 한 장은 그린다 */
+const queue = new Set(), paintSome = () => { if (!queue.size) return; const t = performance.now(); for (const c of queue) { c.paint(); if (performance.now() - t > 7) break; } };
 class Card {
   constructor(id, o = {}) {
     this.id = id; this.o = o; this.busy = 0; this.k = 12; this.root = new T3.Group(); this.root.add(this.in = new T3.Group()); this.to = { p: v3(), q: new T3.Quaternion(), s: 1 };
@@ -75,7 +77,9 @@ class Card {
     if (!this.mat) return; const small = px < 230; if (small !== this.o.small) { this.o.small = small; if (this.o.full) this.set({}); } px *= ren.getPixelRatio();
     const w = Math.max(64, Math.min(1400, Math.ceil(px * 1.5 / 96) * 96)); if (this.tx && (w === this.cv.width || (w < this.cv.width && w > this.cv.width * .55))) return; this.cv.width = w; this.cv.height = Math.round(w * 1.4); this.tx?.dispose(); this.tx = new T3.CanvasTexture(this.cv); this.tx.colorSpace = T3.SRGBColorSpace; this.tx.anisotropy = 4; this.tx.premultiplyAlpha = true; this.u.uLab.value = this.tx; this.draw();
   }
-  draw() { if (!this.tx) return; this.key = JSON.stringify(this.o); Plate.label(this.cv, this.id, this.o); this.tx.needsUpdate = true; }
+  /** later가 켜진 카드(카드 벽)는 줄을 서서 프레임마다 조금씩 그린다. 그리기 전에는 보이지 않는다 */
+  draw() { if (!this.tx) return; this.key = JSON.stringify(this.o); if (this.later) queue.add(this); else this.paint(); }
+  paint() { queue.delete(this); if (this.tx) { Plate.label(this.cv, this.id, this.o); this.tx.needsUpdate = true; } }
   /** o: Plate.label이 읽는 값과 {field, full, dead, evolved} */
   set(o) {
     Object.assign(this.o, o); this.u.uGray.value = this.o.dead ? 1 : 0; if (JSON.stringify(this.o) !== this.key) this.draw();
@@ -114,7 +118,7 @@ class Pile {
 }
 V.Card = Card; V.cards = new Set();
 V.addCard = (id, o, g = V.battle) => { const c = new Card(id, o); g.add(c.root); V.cards.add(c); return c; };
-V.removeCard = c => { V.cards.delete(c); c.dispose(); };
+V.removeCard = c => { V.cards.delete(c); queue.delete(c); c.dispose(); };
 
 /* ---------- 보석: 육각으로 깎은 수정을 황동 받침에 물렸다. 넓은 윗면이 보는 사람을 향하고, 그 위에 체력 숫자가 놓인다 ---------- */
 const HEX = i => [Math.sin(i / 6 * Math.PI * 2), Math.cos(i / 6 * Math.PI * 2)];
@@ -313,7 +317,7 @@ V.setStage = s => { stage = s; pts.material.uniforms.uFloor.value = s === 'battl
 V.veil = (k, z = -6.2) => { if (!V._vl) { V._vl = new T3.Mesh(new T3.PlaneGeometry(60, 60), new T3.MeshBasicMaterial({ color: '#0d1722', transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); V._vl.renderOrder = 60; cam.add(V._vl); } V._vl.position.z = z; const m = V._vl.material, o = m.opacity; tween(.2 * tune.speed, t => { m.opacity = o + (k - o) * t; V._vl.visible = m.opacity > .01; }); };
 /** 2초 평균이 45프레임을 밑돌면 그리는 픽셀을 줄인다 */
 let slow = 0, frames = 0; const pace = dt => { if (CHEAP || V.manual || document.hidden) return; frames++; slow += dt; if (slow < 2) return; const f = frames / slow; slow = frames = 0; if (f < 45 && ratio > .55) { ratio *= .85; fit(); if (stage === 'battle') globalThis.Battle?.relayout(); } }; V.fps = () => ratio;
-V.frame = dt => {
+V.frame = dt => { paintSome();
   time += dt; const d2 = dt * tune.speed; for (const w of [...tweens]) { w.t += d2; const k = Math.min(1, w.t / w.dur); w.fn(w.e(k)); if (k >= 1) { tweens.delete(w); w.ok(); } }
   if (stage === 'battle') { const A = seats.st.array, T = seats.to, f = 1 - Math.exp(-dt * 14); let d = false; for (let i = 0; i < A.length; i++) { const x = T[i] - A[i]; if (Math.abs(x) > .002) { A[i] += x * f; d = true; } } if (d) seats.st.needsUpdate = true; }
   for (const c of V.cards) c.tick(dt); if (stage === 'battle' && spot && (moteT += dt * spot.mote[3] * V.calm()) > 1) { moteT = 0; const [k, c, z, , v] = spot.mote; V.spark(v3((Math.random() - .5) * 16, .4 + Math.random() * 2, -4.5 + Math.random() * 7), { kind: k, color: c, n: 1 / Math.max(.4, V.calm()), size: z, life: 6, pow: .5, up: v * 1.4, grav: v * .06, drag: .12, sway: .16 }); }

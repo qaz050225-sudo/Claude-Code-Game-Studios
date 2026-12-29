@@ -20,7 +20,7 @@ let on = false, gain, ac, wait = 0, leave = 0, last = 0;
 const a = M.el = new Audio(); a.preload = 'auto';
 /** 파일로 열면 오디오 요소의 음량을, 서버에서 열면(아이폰은 요소 음량을 못 바꾼다) Web Audio를 쓴다. */
 const level = v => { if (gain) gain.gain.value = v; else a.volume = Math.max(0, Math.min(1, v)); };
-const load = () => { M.name = M.pick(M.place, M.theme); a.src = `assets/music/${M.name}.mp3`; M.state = 'play'; leave = 0; level(0); a.play().catch(() => { M.state = 'off'; }); };
+const load = () => { M.name = M.pick(M.place, M.theme); a.src = `assets/music/${M.name}.mp3`; M.state = 'play'; leave = 0; level(0); a.play().catch(e => { if (e.name !== 'AbortError') M.state = 'off'; }); }; /* 읽는 도중 자리를 옮기거나 화면이 가려져 멈춘 것(AbortError)은 막힌 것이 아니다. 꺼 버리면 다음에 누를 때까지 조용해진다 */
 const rest = s => { a.pause(); M.state = 'rest'; wait = s; };
 /** 지금 있어야 할 크기: 곡의 앞뒤와 자리를 옮길 때 완만하게 */
 M.gain = (t, len, out = 0) => { const f = tune.music_fade, up = Math.min(1, t / tune.music_in), down = len ? Math.max(0, Math.min(1, (len - t) / f)) : 1, k = Math.min(up, down) * Math.max(0, 1 - out); return k * k * (3 - 2 * k); };
