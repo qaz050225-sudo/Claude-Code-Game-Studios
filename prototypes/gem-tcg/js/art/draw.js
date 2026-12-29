@@ -22,6 +22,8 @@ D.MAT = { skin: '#d79a72', tan: '#b5764e', dark: '#7d4c38', steel: '#8fa2c2*1.4'
 D.WARM = { gold: '#4a1030', rim: '#4a1030', red: '#32082e', core: '#4a0f30', fire: '#4a0f30', mane: '#32082e', wood: '#2c1030' };
 /** 물건 색 하나를 빛과 그늘 사이 어디에 둘지 */
 const shade = (b, t, key, amb, k) => { t = Math.max(0, Math.min(8, 2.7 + (t - 2.7) * k * 1.08)); if (t < 2.3) { const f = ((2.3 - t) / 2.3) ** .85, L = b[0] + (1 - b[0]) * (.42 + .56 * b[0]); return mix(b, [L, b[1] * .5 + key[1] * .8, b[2] * .5 + key[2] * .8], f); } const f = (t - 2.3) / 5.7, g = f ** .62, c = 1 + 1.1 * f * (1 - f), l = Math.min(.2, amb[0] * .62) + b[0] * .06; return [b[0] + (l - b[0]) * f ** .88, (b[1] + (amb[1] * .8 + b[1] * .22 - b[1]) * g) * c, (b[2] + (amb[2] * .8 + b[2] * .12 - b[2]) * g) * c]; };
+/** 전장도 카드와 같은 물감으로 칠한다. 본디 색을 t단계로 옮기고, 멀리 있으면 g만큼 공기 색에 잠긴다 */
+D.tone = (base, t, key, amb, fog, g = 0) => { const c = shade(lab(base), t, lab(key), lab(amb), 1); return hex(g ? mix(c, lab(fog), g) : c); };
 /* ---------- 점과 윤곽 ---------- */
 const P = D.pts = s => { if (typeof s !== 'string') return s; const o = []; let q = null; for (const t of s.trim().split(/\s+/)) { if (t[0] === '(') { q = num(t.slice(1)); continue; } const v = num(t); if (q) { const a = o[o.length - 1]; for (const f of [.3, .68]) o.push(mix(mix(a, q, f), mix(q, v, f), f)); q = null; } o.push(v); } return o; };
 const area = p => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0);

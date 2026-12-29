@@ -71,7 +71,18 @@ const draw = (g, id, o) => {
 /* ---------- 바탕(그림과 틀)은 같은 크기끼리 나눠 쓴다 ---------- */
 const bases = new Map();
 const base = (id, o, w) => { const k = [id, w, o.field ? 'f' : o.full ? 'u' : o.hand ? 'h' : 'c', o.small && o.full ? 1 : 0, o.evolved ? 1 : 0, o.hx ?? ''].join(); let c = bases.get(k); if (c) { bases.delete(k); bases.set(k, c); return c; } c = R.canvas(w, Math.round(w * 1.4)); const g = c.getContext('2d'); g.setTransform(w / 1000, 0, 0, w / 1000, 0, 0); draw(g, id, o); bases.set(k, c); let px = 0; for (const v of bases.values()) px += v.width * v.height; for (const [q, v] of bases) { if (px < 9e6 || bases.size < 3) break; px -= v.width * v.height; v.width = 0; bases.delete(q); } return c; };
-/** 카드 한 장: 바탕 위에 이름, 효과, 숫자를 얹는다. o는 Relief.label과 같다 */
+/** 뒷면. 모든 세력이 같이 쓰므로 특정 색을 내세우지 않는다: 남빛 색면 위의 황동 테와 상아빛 육각 보석 */
+P.back = c => {
+  const g = c.getContext('2d'), M = ['#d5e2ee', '#91a7bd', '#566c84', '#3c5067', '#293a4d', '#141d28']; g.setTransform(c.width / 1000, 0, 0, c.width / 1000, 0, 0); g.lineJoin = 'round';
+  const face = (col, pts) => { g.fillStyle = g.strokeStyle = col; g.lineWidth = 1.2; const q = path(pts); g.fill(q); g.stroke(q); }, A = P.rim('unit'); fill(g, M[5], A); const B = cut(g, inset(A, 3), 13, M); fill(g, M[3], B); const G = inset(B, 30); fill(g, M[5], inset(G, -5)); const F = cut(g, G, 9, GOLD); fill(g, '#16263a', F);
+  g.save(); g.clip(path(F)); const o = [500, 700], N = [500, 60], S = [500, 1350], W = [150, 700], E = [850, 700]; // 네 귀 색면과 가운데 큰 마름모
+  for (const [col, p] of [['#27405d', [[0, 0], N, W, [0, 700]]], ['#1f3550', [[1000, 0], N, E, [1000, 700]]], ['#192c43', [[0, 1400], S, W, [0, 700]]], ['#122133', [[1000, 1400], S, E, [1000, 700]]], ['#416487', [N, W, o]], ['#325070', [N, E, o]], ['#2a4562', [S, W, o]], ['#1e344d', [S, E, o]], ['#5a80a4', [N, [320, 380], [500, 700]]], ['#16283c', [S, [690, 1010], [500, 700]]]]) face(col, p);
+  g.restore(); const H = at(HEX, 500, 700, 236); fill(g, M[5], inset(H, -7)); const K = cut(g, H, 26, GOLD), J = inset(K, 4), I = at(HEX, 500, 700, 96); fill(g, GOLD[5], K); J.forEach((p, i) => { const j = (i + 1) % 6; face(['#cbb696', '#9a8169', '#7d6757', '#a58c70', '#dccbab', '#f4e8cc'][i], [p, J[j], I[j], I[i]]); }); face('#e6d6b6', I); face('#f8efd8', [I[5], I[0], I[1], [500, 700]]); face('#cfbd9d', [I[3], I[2], [500, 700]]);
+  for (const y of [176, 1236]) { const d = [[500, y - 34], [522, y], [500, y + 34], [478, y]]; fill(g, GOLD[5], inset(d, -4)); face(GOLD[1], [d[0], d[3], d[2]]); face(GOLD[3], [d[0], d[1], d[2]]); }
+};
+/** 카드 한 장: 바탕 위에 이름, 효과, 숫자를 얹는다. o: {atk, hp, max, cost, kw, n, field, full, hand, small, evolved, mark}. full이면 효과 글까지, small은 화면에서 작게 보이는 카드, hand는 손에 든 카드가 옆 카드에 가려지지 않고 보이는 폭(0~1) */
+/** 상태 판: [그림표, 글, 글색, 바탕] */
+const MARKS = { done: ['u-hour', '행동 끝', '#d9cfba', '#3a4150'], down: [null, '쓰러짐', '#ffd9cf', '#6b2a24'], swap: [null, '교체', '#fff1e6', '#9e3a2a'] };
 P.label = (c, id, o = {}) => {
   const d = DEFS[id], g = c.getContext('2d'), spell = d.type === 'spell', hero = d.type === 'hero', see = !o.field && !o.full && o.hand ? o.hand : 1, { py, ph, sy, r } = P.spot(d.type, o), q = r * 1.3 + 4, hx = !spell && see < .96 ? see * 1000 - q + 6 : undefined;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.drawImage(base(id, { ...o, hx }, c.width), 0, 0); const k = c.width / 100; g.setTransform(k, 0, 0, k, 0, 0); g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
@@ -82,6 +93,10 @@ P.label = (c, id, o = {}) => {
     if (o.n) { fill(g, '#241a2a', [[71, 7], [73.5, 4.4], [94, 4.4], [96.4, 7], [96.4, 18.6], [94, 21], [73.5, 21], [71, 18.6]]); fill(g, R.PAPER, [[72.4, 7.4], [74.2, 5.8], [93.4, 5.8], [95, 7.4], [95, 18], [93.4, 19.6], [74.2, 19.6], [72.4, 18]]); T.numeral(g, '×' + o.n, 83.7, 12.8, 13, R.INK); }
   }
   if (!spell) { const a = o.atk ?? d.atk, h = o.hp ?? d.hp, x = o.max ?? d.hp, z = r * (o.field ? .164 : .154); T.numeral(g, a, q / 10, sy / 10 + r * .003, z, a > d.atk ? '#2c6f39' : a < d.atk ? '#a3301f' : '#241a2a'); T.numeral(g, h, (hx ?? 1000 - q) / 10, sy / 10, z, h < x ? R.HURT : x > d.hp ? '#c9efb9' : '#fff6e6'); }
+  if (o.mark) { // 카드의 지금 상태. 아래 두 능력치 사이(손패 고르기는 그림 한가운데)에 그림표와 글로 적는다
+    const [ic, word, ink, bg] = MARKS[o.mark], big = o.mark === 'swap', down = o.mark === 'down', s = 13.5, y = big ? 44 : down ? 72 : sy / 10 - r * .19, w = big ? 28 : down ? 33 : 13, h = big ? 11.5 : down ? 13 : 8.8, p = [[50 - w, y], [50 - w + 4.5, y - h], [50 + w - 4.5, y - h], [50 + w, y], [50 + w - 4.5, y + h], [50 - w + 4.5, y + h]]; fill(g, '#120e1b', p); fill(g, bg, inset(p, 1));
+    g.fillStyle = ink; if (big || !ic) { T.font(g, 'name', big ? 13.5 : 17); g.textAlign = 'center'; const M = g.measureText(word); g.fillText(word, 50, y + (M.actualBoundingBoxAscent - M.actualBoundingBoxDescent) / 2); } else R.drawIcon(g, ic, 50, y, s);
+  }
   const kw = (o.kw || d.kw).filter(x => ICONS[x]); if (kw.length && !(o.full && spell) && see >= .96) { const s = o.field ? 15 : o.full ? 8.4 : 11, gp = s * 1.16, w = kw.length * gp + s * .5, y = o.field ? 11.5 : sy / 10 + (o.field ? 0 : o.full ? 0 : -1); if (o.field) { const h = s * .72, p = [[50 - w / 2 - 2, y], [50 - w / 2 + 1, y - h], [50 + w / 2 - 1, y - h], [50 + w / 2 + 2, y], [50 + w / 2 - 1, y + h], [50 - w / 2 + 1, y + h]]; fill(g, (hero ? GOLD : IRON[d.nat])[1], p); fill(g, '#1c1524', inset(p, .8)); } kw.forEach((x, i) => { g.fillStyle = o.field ? '#fff4de' : R.DIM; R.drawIcon(g, x, 50 + (i - (kw.length - 1) / 2) * gp, y, s); }); }
 };
 }

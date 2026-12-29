@@ -1,0 +1,107 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
+// Date: 2026-12-29
+// 엔진 상태에서 화면에 적을 말을 뽑는다. 화면도 모르고 상태를 바꾸지도 않는다. 진행 단계, 할 수 없는 까닭, 능력치 변화, 결과 미리보기.
+{
+const S = globalThis.Status = {}, E = Engine;
+
+/* ---------- 진행 단계 ---------- */
+/** 라운드, 공격권, 행동권, 지금 단계. o는 화면만 아는 것: {busy, auto, both, asking, marks, plan, guards}
+ *  step: swap 카드 교체, main 행동, response 대응, choice 강제 선택, ask 대상 고르기, foe 상대 행동, busy 처리 중, auto 자동 대전, over 끝 */
+S.turn = (s, o = {}) => {
+  const prep = E.isPrep(s), me = o.both ? s.turn : 0;
+  const step = s.winner !== null ? 'over' : s.phase === 'mulligan' ? (o.marks ? 'swap' : 'busy') : o.asking ? 'ask' : o.auto ? 'auto' : s.turn !== me ? 'foe' : o.busy ? 'busy' : s.phase;
+  return { round: Math.max(1, s.round), prep, token: prep || s.token < 0 ? null : s.token, used: !prep && s.attacked, fight: s.atk ? s.atk.p : null, actor: s.winner !== null || s.phase === 'mulligan' ? null : s.turn, step };
+};
+/** 라운드 이름과 공격권을 적는 말 */
+S.roundText = t => t.prep ? `준비 ${t.round}/${tune.prep_rounds}` : `${t.round}라운드`;
+S.tokenText = t => t.fight !== null ? `${t.fight === 0 ? '내' : '상대'} 공격 중` : t.prep ? '기습만 공격' : t.token === null ? '' : `${t.token === 0 ? '내' : '상대'} 공격${t.used ? ' 끝' : '권'}`;
+/** 큰 단추: 문구가 곧 누르면 일어나는 일이다. on이 false면 눌러도 되는 일이 없다 */
+S.button = (s, t, o = {}) => {
+  const plan = o.plan?.length || 0, guards = o.guards?.length || 0;
+  switch (t.step) {
+    case 'swap': return { look: 'go', on: true, label: o.marks.size ? `${o.marks.size}장 교체` : '이대로 시작', tab: '', hint: '고른 카드를 바꾸고 대전을 시작합니다' };
+    case 'ask': return o.asking.must ? { look: 'ask', on: false, label: '고르세요', tab: '', hint: '대상을 하나 골라야 합니다' } : { look: 'ask', on: true, label: '취소', tab: '', hint: '고르기를 그만두고 되돌아갑니다' };
+    case 'main': return plan ? { look: 'strike', on: true, label: `공격 ${plan}`, tab: '공격 확정', hint: `고른 유닛 ${plan}명으로 공격합니다` } : s.passes ? { look: 'go', on: true, label: '라운드 끝', tab: '내 차례', hint: '둘 다 넘겨서 라운드를 끝냅니다' } : { look: 'go', on: true, label: '넘기기', tab: '내 차례', hint: '행동을 상대에게 넘깁니다' };
+    case 'response': return { look: 'guard', on: true, label: guards ? `수비 ${guards}` : s.atk.guards.length ? '이대로 진행' : E.guards(s, s.turn).length ? '막지 않기' : '대응 안\u00a0함', tab: guards ? '수비 확정' : E.guards(s, s.turn).length ? '막을 차례' : '대응할 차례', hint: guards ? `고른 유닛 ${guards}명으로 막습니다` : '더 하지 않고 공격을 처리합니다' };
+    case 'foe': return { look: 'wait', on: false, label: '상대 차례', tab: '', hint: '상대가 행동하고 있습니다' };
+    case 'auto': return { look: 'busy', on: false, label: '자동 대전', tab: '', hint: '' };
+    case 'over': return { look: 'busy', on: false, label: '끝', tab: '', hint: '' };
+  }
+  return { look: 'busy', on: false, label: '진행 중', tab: '', hint: '효과를 처리하고 있습니다' };
+};
+
+/* ---------- 할 수 없는 까닭 ---------- */
+/** p의 유닛이나 영웅 e가 지금 나설 수 없는 까닭. 나설 수 있으면 빈 글 */
+S.whyAct = (s, p, e) => {
+  if (s.winner !== null || s.phase === 'mulligan' || e.p !== p) return '';
+  if (e.dead) return '쓰러진 영웅은 나설 수 없어요';
+  if (s.turn !== p) return '상대가 행동할 차례예요';
+  if (s.phase === 'response') return s.atk.p === p ? '공격은 이미 시작됐어요. 주문으로만 대응할 수 있어요' : !e.kw['수비'] ? '수비가 있어야 막을 수 있어요' : e.guarded === s.round ? '이번 라운드에 이미 막았어요' : e.atk <= 0 ? '공격력이 0이면 막을 수 없어요' : '';
+  if (s.phase !== 'main') return '';
+  if (e.acted === s.round) return '이번 라운드에 이미 공격했어요';
+  if (E.isPrep(s) && !e.kw['기습']) return '준비 라운드에는 기습만 공격할 수 있어요';
+  if (!E.isPrep(s) && s.token !== p) return '이번 라운드 공격권은 상대에게 있어요';
+  if (!E.isPrep(s) && s.attacked) return '이번 라운드 공격은 이미 했어요';
+  return e.atk <= 0 ? '공격력이 0이면 공격할 수 없어요' : '';
+};
+/** 패의 카드를 지금 낼 수 없는 까닭 */
+S.whyCard = (s, p, c) => {
+  if (s.winner !== null || s.phase === 'mulligan') return '';
+  if (s.turn !== p) return '상대가 행동할 차례예요';
+  if (s.phase === 'response' && DEFS[c.id].type !== 'spell') return '대응할 때는 주문만 쓸 수 있어요';
+  const n = E.cost(s, p, c) - s.P[p].mind; if (n > 0) return `정신이 ${n} 모자라요`;
+  return E.playable(s, p, c) ? '' : '고를 대상이 없어요';
+};
+/** 고를 수 없는 곳을 눌렀을 때의 까닭. t는 uid 또는 보석 번호, o: {p, how: attack|guard|card|replace|smite, want: 카드의 대상 종류} */
+S.whyTarget = (s, t, o) => {
+  if (t === null || t === undefined) return '';
+  const gem = E.isGem(t), e = gem ? null : E.find(s, t), side = gem ? -1 - t : e?.p, ally = side === o.p; if (!gem && !e) return '';
+  if (e?.dead) return '이미 쓰러진 영웅이에요';
+  if (o.how === 'attack') return ally ? '내 편은 공격할 수 없어요' : gem ? '상대 영웅이 쓰러져야 보석을 칠 수 있어요' : '';
+  if (o.how === 'guard') return '나를 공격하는 카드만 막을 수 있어요';
+  if (o.how === 'replace') return '내 필드의 유닛을 골라 주세요';
+  if (o.how === 'smite') return '상대 필드의 유닛을 골라 주세요';
+  if (gem) return '보석은 고를 수 없어요';
+  const w = o.want || ''; if (w.startsWith('ally') !== ally) return ally ? '적을 골라 주세요' : '내 편을 골라 주세요';
+  return w.endsWith('Unit') && e.kind === 'hero' ? '영웅에게는 쓸 수 없어요. 유닛을 골라 주세요' : '';
+};
+
+/* ---------- 카드 상태 ---------- */
+/** 판 위 카드의 상태. done: 이번 라운드에 할 일을 마침(지금 싸우는 중이면 아직 아니다), down: 쓰러진 영웅 */
+S.mark = (s, e) => e.dead ? 'down' : s.atk && (s.atk.list.some(x => x.a === e.uid) || s.atk.guards.some(x => x.g === e.uid)) ? '' : s.round > 0 && (e.acted === s.round || e.guarded === s.round) ? 'done' : '';
+/** 상세 화면에 적을 상태 문장. 키워드가 아니라 지금만 그런 것 */
+S.notes = (s, e) => {
+  const L = []; if (e.dead) L.push('쓰러졌어요. 다시 일어나지 않고, 상대가 보석을 칠 수 있게 돼요');
+  if (s.round > 0 && !e.dead) { if (e.acted === s.round) L.push('이번 라운드에 공격했어요'); if (e.guarded === s.round) L.push('이번 라운드에 막았어요'); }
+  if (e.kw?.['무적'] && !e.dead) L.push('무적은 이번 라운드가 끝나면 사라져요');
+  return L;
+};
+/** 처음 값과 지금 값. 체력은 남은 양과 최대치를 따로 본다 */
+S.stats = e => { const d = DEFS[e.id]; return { atk: { base: d.atk, now: e.atk, diff: e.atk - d.atk }, hp: { base: d.hp, now: Math.max(0, e.hp), max: e.max, diff: e.max - d.hp, hurt: Math.max(0, e.max - Math.max(0, e.hp)) } }; };
+
+/* ---------- 결과 미리보기 ---------- */
+/** 상태를 베끼고, 아무도 볼 수 없는 것은 다른 씨앗으로 다시 섞는다. 진짜 난수와 숨은 카드가 새지 않는다 */
+const guess = (s, p, k) => {
+  const c = E.clone(s), Q = c.P[1 - p]; c.seed = Math.imul(k + 1, 0x5bd1e995) | 0; c.quiet = false; let r = c.seed >>> 0; const rnd = () => (r = Math.imul(r ^ r >>> 15, 0x2c1b3c6d) + 0x6D2B79F5 >>> 0) / 4294967296;
+  const mixUp = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }; mixUp(c.P[p].deck);
+  const pool = [...Q.hand, ...Q.deck]; mixUp(pool); const n = Q.hand.length; Q.hand = pool.slice(0, n); Q.deck = pool.slice(n); return c;
+};
+/** 행동 a를 했을 때 판이 어떻게 되는지. 상대가 막거나 대응하지 않는다고 본다.
+ *  list: [{t, from, lo, hi, dead, gone, sure}] 체력이 달라지거나 사라지는 것만. 난수를 한 번이라도 썼거나 숨은 카드에 따라 갈리면 sure가 false다. 할 수 없는 행동이면 null */
+S.preview = (s, p, a, times = 6) => {
+  const ids = [...s.P[0].heroes, ...s.P[1].heroes, ...s.P[0].field, ...s.P[1].field].filter(e => !e.dead).map(e => [e.uid, Math.max(0, e.hp)]), gems = [0, 1].map(q => [E.gemOf(q), Math.max(0, s.P[q].gem)]), runs = []; let luck = false;
+  for (let k = 0; k < times; k++) {
+    const c = guess(s, p, k), seed = c.seed; try { E.act(c, p, a); for (let i = 0; i < 6 && c.phase === 'response' && c.winner === null; i++) E.act(c, c.turn, { type: 'respond' }); } catch { return null; }
+    if (c.seed !== seed) luck = true;
+    const left = new Set(c.ev.filter(e => e.t === 'recall').map(e => e.uid));
+    runs.push(new Map([...ids.map(([t]) => { const e = E.find(c, t); return [t, left.has(t) ? 'gone' : !e || e.dead ? 0 : e.hp]; }), ...gems.map(([t]) => [t, Math.max(0, c.P[-1 - t].gem)])]));
+    if (k === 1 && !luck && !c.ev.some(e => e.t === 'hand')) break; /* 난수도 숨은 카드도 없었다. 더 해 봐야 같다 */
+  }
+  const list = []; for (const [t, from] of [...ids, ...gems]) {
+    const R = runs.map(r => r.get(t)), n = R.filter(x => x !== 'gone'), one = R.every(x => x === R[0]); if (one && R[0] === from) continue;
+    list.push({ t, from, lo: n.length ? Math.min(...n) : null, hi: n.length ? Math.max(...n) : null, gone: one && !n.length, dead: one && R[0] === 0, sure: one && !luck });
+  }
+  return { list, sure: !luck && list.every(x => x.sure) };
+};
+}

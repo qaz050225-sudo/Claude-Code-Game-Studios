@@ -21,12 +21,21 @@
   <section id="ready" class="scr" hidden></section>
   <nav id="tabs" aria-label="메뉴"></nav>
   <section id="hud" hidden>
-        <div id="caption" role="status"></div>
+    <div id="tags"></div><div id="fore" aria-live="polite"></div>
+    <div id="caption" role="status"></div>
     <div id="tip" role="status"></div><button id="skip" class="btn dark small" hidden>안내 끄기</button>
-    <button id="free" class="btn dark small"></button><div id="dial"><div id="round"></div><svg id="pips" viewBox="0 0 120 120" preserveAspectRatio="none" aria-hidden="true"></svg><b id="foe-mind"></b><b id="my-mind"></b><button id="main"><svg id="face" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><span></span></button><i id="token"></i></div>
-    <div id="tags"></div><div id="nums" aria-hidden="true"></div><div id="banner"></div>
+    <div id="dial">
+      <div id="round" role="status"><i id="token" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 2L42 12V30L24 46L6 30V12Z"/><path d="M24 7V40L10 28V14.500Z"/><path d="M24 7L38 14.500V28L24 40Z"/><path d="M24 10L29 26H26V33H22V26H19Z"/></svg></i><b></b><small></small></div>
+      <div id="foe-mind" class="mind" role="img"><span>상대 정신</span><b></b><i></i><svg viewBox="0 0 100 10" aria-hidden="true"></svg></div>
+      <div id="step"></div>
+      <button id="main"><svg id="face" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><span></span></button>
+      <div id="my-mind" class="mind" role="img"><span>내 정신</span><b></b><i></i><svg viewBox="0 0 100 10" aria-hidden="true"></svg></div>
+    </div>
+    <button id="free" class="btn dark small" hidden>정신 +1</button><button id="back" class="btn dark small" hidden>공격 되돌리기</button>
+    <div id="nums" aria-hidden="true"></div><div id="banner"></div>
+    <aside id="log" aria-label="전투 기록" hidden><header><h2>전투 기록</h2><button class="x" aria-label="기록 닫기"></button></header><div class="scroll" tabindex="0"></div></aside>
   </section>
-  <div id="corner"><button class="round-btn" id="dev-btn" aria-label="개발자 모드" hidden></button><button class="round-btn" id="menu-btn" aria-label="설정"></button></div>
+  <div id="corner"><button class="round-btn" id="dev-btn" aria-label="개발자 모드" hidden></button><button class="round-btn" id="log-btn" aria-label="전투 기록" aria-expanded="false"></button><button class="round-btn" id="menu-btn" aria-label="설정"></button></div>
   <div id="arrive" aria-live="polite"></div>
   <p id="notice" role="alert" hidden></p>
   <aside id="detail" hidden></aside>
@@ -42,11 +51,14 @@
 <script src="js/arena.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/status.js"></script>
+<script src="js/chronicle.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/music.js"></script>
 <script src="js/relief.js"></script>
 <script src="js/art/kit.js"></script>
 <script src="js/art/draw.js"></script>
+<script src="js/board.js"></script>
 <script src="js/plate.js"></script>
 <script src="js/art/a.js"></script>
 <script src="js/art/red.js"></script>
