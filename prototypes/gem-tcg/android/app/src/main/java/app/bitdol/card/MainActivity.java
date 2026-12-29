@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
             String path = u.getPath();
             if (HOST.equals(u.getHost()) && path != null) {
                 try {
-                    return new WebResourceResponse(type(path), path.endsWith(".mp3") ? null : "utf-8", 200, "OK",
+                    return new WebResourceResponse(type(path), type(path).startsWith("audio/") ? null : "utf-8", 200, "OK",
                             Collections.singletonMap("Cache-Control", "no-cache"), read(path.substring(1)));
                 } catch (IOException ignored) { }
             }
@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
         if (p.endsWith(".js")) return "text/javascript";
         if (p.endsWith(".css")) return "text/css";
         if (p.endsWith(".mp3")) return "audio/mpeg";
+        if (p.endsWith(".webm")) return "audio/webm";
         return "text/plain";
     }
 }
