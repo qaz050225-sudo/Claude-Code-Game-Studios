@@ -41,7 +41,7 @@
 | `js/app.js` | 로비, 덱, 카드, 대전, 설정 | `App` |
 | `js/arena.js`, `js/music.js`, `js/sound.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 효과음, 아이콘 벡터, 개발자 모드 | |
 | `android/` | 게임을 담는 안드로이드 앱(WebView) | |
-| `tools/art/` | 카드 그림 검사(`check.js`), 목록(`list.js`), 글꼴 줄이기(`fonts.py`) | |
+| `tools/art/` | 카드 그림 검사(`check.js`), 그림만 모아 뽑고 읽히는 정도 재기(`sheet.js`), 목록(`list.js`), 글꼴 줄이기(`fonts.py`) | |
 | `tools/qa/` | 화면을 누르는 시험, 화면 찍기, 연속 대전, 성능 | |
 
 흐름: 사람이나 AI가 `Engine.act(state, player, action)`을 부른다. 엔진이 상태를 바꾸고 사건을 `state.ev`에 쌓는다. `battle.js`가 사건을 차례로 연출한다. 화면 쪽에서 피해를 계산하지 않는다.
