@@ -53,7 +53,7 @@ C.read = (L, evs, o = {}) => {
       case 'evolve': { const x = DEFS[e.e.id].evo; (L.why[e.uid] ??= []).push({ r: L.round, a: x.a, h: x.h, by: '진화' }); add(e.e.p, 'evolve', `${nm(e.e.id)} 진화`); break; }
       case 'recall': add(e.e.p, 'act', `${nm(e.e.id)}, 패로 돌아감`, true); delete L.why[e.uid]; break;
       case 'smite': add(side(L, e.uid), 'die', `${who(L, e.uid)} 제거 대상으로 지목`, true); break;
-      case 'die': add(e.e.p, 'die', e.e.kind === 'hero' ? `${nm(e.e.id)} 쓰러짐` : `${nm(e.e.id)} 제거`); break;
+      case 'die': if (e.e.kind === 'hero') (L.fell ??= []).push({ r: L.round, p: e.e.p, id: e.e.id }); add(e.e.p, 'die', e.e.kind === 'hero' ? `${nm(e.e.id)} 쓰러짐` : `${nm(e.e.id)} 제거`); break;
       case 'hand': { const open = e.p === 0 || o.seen; add(e.p, 'draw', open ? `${nm(e.c.id)} ${e.how === 'draw' ? '뽑음' : '패에 들어옴'}` : e.how === 'draw' ? '카드 1장 뽑음' : '패에 카드 1장 들어옴', true); break; }
       case 'burn': add(e.p, 'die', `패가 가득 차 ${nm(e.c.id)} 사라짐`, true); break;
       case 'handBuff': add(e.p, 'buff', '패의 카드가 강해짐', true); break;

@@ -26,13 +26,18 @@ const HALF = R.size[0] * .7 / Math.sin(50 * Math.PI / 180), edge = t => { const 
 /** 연결선은 두 줄 사이의 길을 따라 꺾여 간다. 같은 곳을 노리는 선은 한 줄기로 모인다 */
 const routes = () => { for (const g of [false, true]) { const L = arrows.filter(a => !!a.guard === g), T = [...new Set(L.map(a => a.to))]; for (const a of L) { const s0 = edge(a.from), e0 = edge(a.to), mid = (s0.z + e0.z) / 2 + (T.indexOf(a.to) - (T.length - 1) / 2) * .16 + (g ? .06 : 0); a.set(s0, e0, Math.abs(s0.x - e0.x) < .2 ? [] : [V3(s0.x, .2, mid), V3(e0.x, .2, mid)]); } } };
 /** 판을 떠난 카드. 그 카드에서 나가거나 그 카드를 노리던 선도 함께 거둔다 */
-const gone = uid => { U.delete(uid); ahead.delete(uid); const L = arrows.filter(a => a.from === uid || a.to === uid); if (!L.length) return; arrows = arrows.filter(a => !L.includes(a)); for (const a of L) a.remove(); routes(); };
+const gone = uid => { U.delete(uid); ahead.delete(uid); const L = arrows.filter(a => a.from === uid || a.to === uid); if (!L.length) return; arrows = arrows.filter(a => !L.includes(a)); for (const a of L) a.from === uid && !a.guard ? a.shatter() : a.remove(); /* 치러 가기 전에 쓰러지면 그 공격선이 끊어진다 */ routes(); };
 const info = e => ({ atk: e.atk, hp: Math.max(0, e.hp), max: e.max, kw: e.kw instanceof Array ? e.kw : Object.keys(e.kw), evolved: e.evolved, dead: e.dead, cnt: e.cnt, field: true });
 const addEnt = (e, i) => { const u = { uid: e.uid, id: e.id, p: e.p, kind: e.kind, i, e: info(e), c: V.addCard(e.id, info(e)) }; u.c.ent = u; U.set(e.uid, u); u.c.place(home(u), FLAT(), sizeOf(u), true); return u; };
 const refresh = (e) => { const u = ent(e.uid); if (!u) return; u.e = info(e); u.c.set(u.e); };
 /** 손패 크기(픽셀) */
 const handH = p => innerHeight * (p ? .17 : .275), zoomH = () => Math.min(innerHeight * .8, Math.max(236, innerHeight * .46));
 let hover = null;
+/** 확대한 손패를 옆으로 비켜 세운다. 고른 공격과 수비, 그 대상, 예상 숫자를 덮지 않는 자리 가운데 제자리에서 가장 가까운 곳 */
+const aside = (x, y, k) => {
+  const ids = new Set([...plan.flatMap(q => [q.a, q.t]), ...guards.flatMap(q => [q.g, q.a]), ...fore.map(d => d.at)]); if (!ids.size) return x; const w = k / 2.8, top = y - k / 2, L = []; for (const t of ids) { const u = ent(t); if (!u) continue; const q = V.project(home(u)), r = sizeOf(u) * V.px(V.depth()) * .5; if (q.y + r * 1.2 > top) L.push([q.x - r, q.x + r]); } if (!L.length) return x;
+  const lo = Math.max(R.left, 0) * .3 + w, hi = R.dial[0] - R.dialW * .56 - w, cost = c => L.reduce((a, [p, q]) => a + Math.max(0, Math.min(q, c + w) - Math.max(p, c - w)), 0) * 6 + Math.abs(c - x); let best = x, b = cost(x); for (let i = 0; i <= 24; i++) { const c = lo + (hi - lo) * i / 24, v = cost(c); if (v < b - 1) { b = v; best = c; } } return best;
+};
 /** 부채꼴로 편다. 상대 패는 위에서 거꾸로 펼쳐지고 뒷면만 보인다. 눈여겨보는 카드는 크게 세우고 이웃이 비켜 준다. */
 const fan = (p, snap) => {
   const L = H[p], n = L.length, ch = handH(p), cw = ch / 1.4, W = Math.min(innerWidth - 2 * Math.max(R.left, R.right), ch * 8), rad = ch * (p ? 5.2 : Math.max(15, n * 2.7)), dep = V.depth() - 2.4, st = n < 2 ? 0 : Math.min(cw * (p ? .7 : 1.02) / rad, 2 * Math.asin(Math.min(.95, (W - cw) / 2 / rad)) / (n - 1)), up = p ? -1 : 1, vis = Math.min(1, Math.round(st * rad / cw * 20) / 20), cx = R.mid, big = L.findIndex(h => hot(h)),
@@ -41,6 +46,7 @@ const fan = (p, snap) => {
     const a = (i - (n - 1) / 2) * st, is = i === big, x = cx + Math.sin(a) * rad, drop = rad * (1 - Math.cos(a)); let y = p ? ch * .02 - drop : innerHeight - ch * .47 + drop - rise, k = ch, ang = -a * up, d = dep - i * .05, px = x; h.fx = x;
     if (big >= 0 && !is) px += Math.sign(i - big) * cw * .34 / Math.max(1, Math.abs(i - big) * .8);
     if (is) { k = zoomH(); y = p ? k / 2 + 8 : innerHeight - k / 2 - 8; ang = 0; d = dep - 1.6; px = Math.max(k * .38, Math.min(innerWidth - k * .38, x)); if (h === hover && drag?.touch) y = Math.max(k / 2 + 6, Math.min(y, drag.y - k / 2 - 40)); }
+    if (is && !p && !drag?.lift) px = aside(px, y, k);
     if (drag?.h === h && drag.lift) { px = drag.x; y = drag.y - (drag.touch ? ch * .5 : 0); k = ch * 1.12; ang = drag.sway || 0; d = dep - 1.6; }
     if (marks && !p) { const cols = Math.min(5, n), r = i / cols | 0, inRow = Math.min(cols, n - r * cols), rows = Math.ceil(n / cols), mh = Math.min(innerHeight * (rows > 1 ? .39 : .62), (innerWidth - 40) / inRow * 1.28); px = innerWidth / 2 + (i % cols - (inRow - 1) / 2) * mh / 1.4 * 1.08; y = innerHeight * (rows > 1 ? .42 : .445) + (r - (rows - 1) / 2) * mh * 1.05 + (marks.has(h.uid) ? mh * .035 : 0); k = mh; ang = 0; d = dep - 3; }
     if (h.id) h.c.set({ full: !!marks || k > ch * 1.4, hand: i === n - 1 || (drag?.h === h && drag.lift) ? 1 : vis });
@@ -71,7 +77,7 @@ const sync = (snap) => {
 let tags = {}; const tagGem = (p, n) => { if (!tags['g' + p]) return; tags['g' + p].textContent = Math.max(0, n); tags['g' + p].classList.toggle('long', n > 99); tags['g' + p].setAttribute('aria-label', `${p ? '상대' : '내'} 보석 체력 ${Math.max(0, n)}`); V.gems[p].userData.life = Math.min(1, Math.max(0, n) / tune.gem_hp); };
 const place = (n, q, cx = .5) => { n.style.transform = `translate(${q.x}px, ${q.y}px) translate(${-cx * 100}%, -50%)`; };
 const tagsAt = () => {
-  if (fore.length) foreAt(); for (const p of [0, 1]) { const G = V.project(V.gems[p].localToWorld(V3(0, .12, .1))); place(tags['g' + p], G); place(tags['n' + p], { x: G.x, y: R.gem[p][1] + R.gem[p][2] * 1.42 }); const d = V.decks[p]; tags['d' + p].firstChild.textContent = d.n; place(tags['d' + p], V.project(V3(d.root.position.x, d.h(), d.root.position.z))); }
+  if (fore.length) foreAt(); for (const p of [0, 1]) { const G = V.project(V.gems[p].localToWorld(V3(0, .12, .1))); place(tags['g' + p], G); place(tags['n' + p], { x: p ? G.x : Math.max(G.x, tags.n0.offsetWidth * .66 + 6), y: R.gem[p][1] + R.gem[p][2] * 1.42 }, p ? .5 : .66); /* 내 표는 왼쪽으로 물려 영웅의 공격력을 가리지 않되 화면 밖으로는 나가지 않는다 */ const d = V.decks[p]; tags['d' + p].firstChild.textContent = d.n; place(tags['d' + p], V.project(V3(d.root.position.x, d.h(), d.root.position.z))); }
   const n = H[1].length, l = H[1][n - 1]; tags.h1.hidden = !n; if (n) { tags.h1.firstChild.textContent = n; const c = $('#caption'), y = handH(1) * .2, x = Math.max(...H[1].map(h => h.fx || 0)) + handH(1) * .52; place(tags.h1, { x: R.top - c.offsetHeight < y + tags.h1.offsetHeight / 2 + 4 ? Math.max(x, R.mid + 15 * parseFloat(getComputedStyle(c).fontSize)) : x, y }, 0); /* 가장 긴 알림이 떠도 겹치지 않는 자리 */ } seatLights();
   const D = $('#dial'), k = R.dialW / 100; D.style.left = R.dial[0] + 'px'; D.style.setProperty('--d', k + 'px'); const y = Math.max(6, V.project(V3(0, 0, -.17)).y - $('#main').offsetTop - k * 25), h = D.offsetHeight; D.style.top = y + 'px'; /* 할 일 단추를 싸움 길과 한 줄에 놓는다. 단추 모양이 바뀌어도 기둥 위쪽은 움직이지 않는다 */ for (const q of ['#free', '#back']) { const f = $(q); if (f.hidden) continue; f.style.left = R.dial[0] + 'px'; f.style.top = y + h + 6 + 'px'; const d = tags.d0, u = V.decks[0], v = V.project(V3(u.root.position.x, u.h(), u.root.position.z)); place(d, { x: v.x, y: Math.max(v.y, y + h + 10 + f.offsetHeight + d.offsetHeight / 2) }); /* 작은 화면에서는 단추 아래로 덱 숫자를 내린다 */ }
   $('#caption').style.left = R.mid + 'px'; $('#caption').style.top = R.top + 'px'; const mid = V.project(V3(0, 0, R.cz)); $('#tip').style.top = mid.y + 'px'; $('#tip').style.left = R.mid + 'px';
@@ -82,9 +88,9 @@ const nums = [], num = (p, t, cls = '', key, amount = 0) => { const old = key &&
 /** 놓인 카드 밑의 그림자와, 유닛 카드를 끌 때 놓을 수 있는 칸 */
 const seatLights = () => { const L = []; for (const u of U.values()) { const r = u.c.root.position, q = seatOf(u), dz = r.z - q.z; if (Math.abs(r.x - q.x) + Math.max(0, Math.abs(dz) - R.step) < .5) L.push([u.p, u.kind, u.i, r.y, dz]); } const h = drag?.h && drag.moved && drag.lift ? drag.h : null; let open = null; if (h && mine() && !asking && h.p === who() && DEFS[h.d.id].type === 'unit' && E.playable(s, h.p, h.d) && s.P[h.p].field.length < tune.field_max) open = { p: h.p, at: freeSlot(h.p), free: [...Array(R.slots).keys()].filter(i => ![...U.values()].some(u => u.p === h.p && u.kind === 'unit' && u.i === i)) }; V.seats(L, open); };
 /** 판 위쪽의 알림 한 줄. caption은 지금 할 일처럼 남아 있는 글, note는 잠깐 보이고 남은 글로 돌아가는 까닭 */
-let stay = '', guess = '', noteId = 0; const paint = (t, no) => { const c = $('#caption'); if (t) c.textContent = t; c.classList.toggle('on', !!t); c.classList.toggle('no', !!no); };
+let stay = '', guess = '', urgent = false, noteId = 0; const paint = (t, no) => { const c = $('#caption'); if (t) c.textContent = t; c.classList.toggle('on', !!t); c.classList.toggle('no', !!no); };
 const caption = t => { stay = t; noteId++; paint(t || guess); };
-const note = (t, d = 1.6, no = true) => { if (!t) return; const id = ++noteId; paint(t, no); wait(d).then(() => id === noteId && (noteId++, paint(stay || guess))); };
+const note = (t, d = 1.6, no = true) => { if (!t) return; const id = ++noteId; paint(t, no); wait(d).then(() => id === noteId && (noteId++, paint(urgent ? guess : stay || guess))); };
 /** 화면을 가로지르는 띠. 카드의 이름 띠와 같은 각진 판 두 장이 차례로 지나간다. */
 const banner = async (t, sub, dur = 1, cls = '') => {
   const b = $('#banner'); b.className = cls; const a = el('i'), c = el('i'), h = el('b', {}, t), p = sub ? el('span', {}, sub) : null; b.replaceChildren(a, c, el('div', {}, h, p)); b.style.opacity = 1; const cut = (k, o = 0) => { const q = Math.max(0, Math.min(1, (k - o) / (1 - o))); return `inset(0 ${100 - 100 * q}% 0 0)`; };
@@ -108,6 +114,7 @@ const hud = () => {
   for (const [n, p, name] of [['#my-mind', 0, '내 정신'], ['#foe-mind', 1, '상대 정신']]) { const m = $(n), P = s.P[p], key = `${P.mind}/${P.max}`; if (m._k === key) continue; m._k = key; m.setAttribute('aria-label', `${name} ${key}`); m.querySelector('b').textContent = P.mind; m.querySelector('i').textContent = '/' + P.max; m.querySelector('svg').innerHTML = pips(P.mind, P.max); }
   const m = $('#main'); m.disabled = !k.on; m.className = k.look; m.title = k.hint; m.lastElementChild.textContent = k.label; if (m._l !== k.look) { m._l = k.look; $('#face').innerHTML = FACES[k.look]; }
   const f = $('#free'), back = my && !asking && plan.length + guards.length > 0; f.hidden = back || !(my && s.phase === 'main' && E.canFree(s, q)) || !!asking; $('#back').hidden = !back; $('#back').textContent = s.phase === 'response' ? '수비 되돌리기' : '공격 되돌리기';
+  for (const p of [0, 1]) { const n = tags['n' + p]; if (n) { n.textContent = innerWidth < 760 ? S.gemText(s, p).replace(/^.*보석 /, '') : S.gemText(s, p); /* 좁은 화면에서는 색과 자리로 누구 것인지 알 수 있으니 짧게 적는다 */ n.classList.toggle('open', S.gem(s, p) === 'open'); } }
   lights(); guide(); foresee();
 };
 B.hud = () => hud();
@@ -149,8 +156,8 @@ const tentative = () => {
   const L = plan.filter(x => x.a !== hit).map(x => ({ ...x })); if (hit) L.push({ a: hit, t: over }); return L.length ? { type: 'attack', list: L } : null;
 };
 const foresee = () => {
-  const a = s?.winner === null ? tentative() : null, key = a ? JSON.stringify(a) + s.turn + s.round + past.length : ''; if (key === foreKey) return; foreKey = key; fore = []; const n = $('#fore'), r = a && S.preview(s, who(), a), w = r?.list.length ? a.type === 'attack' ? '카드 위 숫자는 상대가 막지 않을 때의 예상 체력이에요' : '카드 위 숫자는 더 대응이 없을 때의 예상 체력이에요' : ''; if (w !== guess) { const old = guess; guess = w; if (!stay && ($('#caption').textContent === old || !$('#caption').classList.contains('on'))) paint(w); } if (!r) { n.replaceChildren(); return; }
-  fore = r.list.map(x => { const hero = x.t > 0 && ent(x.t)?.kind === 'hero', end = x.dead ? x.t < 0 ? '깨짐' : hero ? '쓰러짐' : '제거' : x.gone ? '떠남' : null, now = x.lo === null ? '떠남' : x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`, d = el('span', { className: (x.dead ? 'end ' : x.sure && x.lo > x.from ? 'up ' : '') + (x.sure ? '' : 'maybe') }, el('i', {}, x.from), el('b', {}, end ?? `${now}${x.sure ? '' : '?'}`)); d.at = x.t; return d; });
+  const a = s?.winner === null ? tentative() : null, key = a ? JSON.stringify(a) + s.turn + s.round + past.length : ''; if (key === foreKey) return; foreKey = key; fore = []; const n = $('#fore'), r = a && S.preview(s, who(), a), w = r?.list.length ? r.list.some(x => x.early) ? '먼저 쓰러뜨리면 그 공격은 들어오지 않아요' : a.type === 'attack' ? '카드 위 숫자는 상대가 막지 않을 때의 예상 체력이에요' : '카드 위 숫자는 더 대응이 없을 때의 예상 체력이에요' : ''; const cut = new Set(r?.list.filter(x => x.early).map(x => x.t)); for (const q of arrows) q.root.material.opacity = !q.guard && cut.has(q.from) ? .32 : 1; /* 들어오지 못할 공격선은 옅게 */ if (w !== guess) { const old = guess; guess = w; urgent = cut.size > 0; if (urgent || !stay && ($('#caption').textContent === old || !$('#caption').classList.contains('on')) || $('#caption').textContent === old) paint(urgent ? w : stay || w); } if (!r) { n.replaceChildren(); return; }
+  fore = r.list.map(x => { const hero = x.t > 0 && ent(x.t)?.kind === 'hero', end = x.dead ? x.t < 0 ? '깨짐' : hero ? '쓰러짐' : x.early ? '먼저 제거' : '제거' : x.gone ? '떠남' : null, now = x.lo === null ? '떠남' : x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`, d = el('span', { className: (x.dead ? 'end ' : x.sure && x.lo > x.from ? 'up ' : '') + (x.sure ? '' : 'maybe') }, el('i', {}, x.from), el('b', {}, end ?? `${now}${x.sure ? '' : '?'}`)); d.at = x.t; return d; });
   n.replaceChildren(...fore); foreAt();
 };
 const foreAt = () => { for (const d of fore) { const u = ent(d.at), q = d.at < 0 ? V.project(V.gems[-1 - d.at].position.clone()) : u ? V.project(u.c.root.position.clone()) : null; d.hidden = !q; if (q) { if (d.at < 0) q.y -= R.gem[-1 - d.at][2] * 1.25; place(d, q); } } };
@@ -159,11 +166,11 @@ const foreAt = () => { for (const d of fore) { const u = ent(d.at), q = d.at < 0
 const impact = (pos, n, how = 'a', soft) => { V.shake(.018 + Math.min(.05, n * .007)); if (!soft) V.ring(pos, Relief.MAT[how].fx[1], 1.5 + Math.min(1.6, n * .16)); V.burst(pos, 6 + Math.min(16, n * 2), '#8d8477', 2.4 + n * .12, .8); V.motes(pos, how, 10 + Math.min(22, n * 2), { pow: 3, up: 1.6, life: .6 }); }; /* soft: 맞받아친 피해. 친 자리와 겹치지 않게 띠를 빼 둔다 */
 const jolt = async (u, dir = V3(0, 0, .12)) => { const c = u.c, p0 = home(u); c.busy++; await V.tween(.3, k => { const w = Math.sin(k * Math.PI * 3) * (1 - k); if (!u.away) c.root.position.set(p0.x + dir.x * w, p0.y, p0.z + dir.z * w); c.u.uFlash.value = .2 * (1 - k); }, V.ease.lin); c.u.uFlash.value = 0; c.busy--; };
 /** 가이드 순서: 준비, 돌진, 충돌 정지, 반동, 복귀 */
-const lunge = async (u, tp, onHit) => {
+const lunge = async (u, tp, onHit, heavy = 0) => {
   const c = u.c, r = c.root, p0 = r.position.clone(), d = tp.clone().sub(p0).setY(0), L = d.length() || 1; d.normalize(); const y0 = p0.y, stop = p0.clone().addScaledVector(d, Math.max(.2, L - 1.3)).setY(y0 + .55), back = p0.clone().addScaledVector(d, -.38).setY(y0 + .8), g = c.d; g.uDir.value.set(d.x, -d.z); c.busy++; u.away = true; r.quaternion.copy(FLAT()); const q0 = r.quaternion.clone(), tilt = new THREE.Quaternion().setFromAxisAngle(V3(d.z, 0, -d.x), -.32).multiply(q0);
   await V.tween(tune.anim_windup, k => { r.position.lerpVectors(p0, back, k); r.quaternion.slerpQuaternions(q0, tilt, k); g.uAlong.value = 1 - .08 * k; }); Sound.play('dash');
   await V.tween(tune.anim_dash, k => { r.position.lerpVectors(back, stop, k); g.uAlong.value = .92 + .26 * k; g.uAcross.value = 1 - .08 * k; }, V.ease.in);
-  onHit(); g.uAlong.value = tune.squash_along; g.uAcross.value = tune.squash_across; g.uBend.value = .16; await wait(tune.anim_hit);
+  onHit(); g.uAlong.value = tune.squash_along; g.uAcross.value = tune.squash_across; g.uBend.value = .16; await wait(tune.anim_hit + heavy); /* 큰 타격일수록 부딪친 순간이 조금 더 머문다 */
   const rec = stop.clone().addScaledVector(d, -.7).setY(y0 + .72); await V.tween(tune.anim_recoil, k => { r.position.lerpVectors(stop, rec, k); const w = Math.cos(k * Math.PI * 2.5) * (1 - k); g.uAlong.value = 1 + (tune.squash_along - 1) * w; g.uAcross.value = 1 + (tune.squash_across - 1) * w; g.uBend.value = .16 * w; r.quaternion.slerpQuaternions(tilt, q0, k); });
   await V.tween(tune.anim_return, k => r.position.lerpVectors(rec, p0, k), V.ease.io); g.uAlong.value = g.uAcross.value = 1; g.uBend.value = 0; u.away = false; c.busy--; V.dust(home(u), .5);
 };
@@ -211,7 +218,7 @@ const evolve = async e => {
 };
 const PLAY = {
   async start(e) { await banner(e.first === 0 ? '내가 먼저' : '상대가 먼저', '1라운드부터 6라운드까지는 준비 라운드', .9); },
-  async round(e) { castFrom = null; clearArrows(); for (const u of U.values()) if (u.e.mark !== 'down' && u.c.o.mark === 'done') u.c.set({ mark: '' }); V.dusk(!e.prep); hud(); Sound.play('round'); await banner(`${e.round}라운드`, e.prep ? (e.round === 1 ? '유닛을 모으세요' : `준비 라운드 ${e.round}/${tune.prep_rounds}`) : e.token === 0 ? '내가 공격할 차례' : '상대가 공격할 차례', e.prep ? .4 : .7, e.prep ? '' : e.token === 0 ? 'mine' : 'foe'); },
+  async round(e) { castFrom = null; clearArrows(); for (const u of U.values()) if (u.e.mark !== 'down' && u.c.o.mark === 'done') u.c.set({ mark: '' }); V.dusk(!e.prep); hud(); Sound.play('round'); await banner(`${e.round}라운드`, e.prep ? (e.round === 1 ? '유닛을 모으세요' : e.round === tune.prep_rounds ? `다음 라운드에는 ${s.first === 0 ? '상대가' : '내가'} 먼저 공격해요` : `준비 라운드 ${e.round}/${tune.prep_rounds}`) : e.token === 0 ? '내가 공격할 차례' : '상대가 공격할 차례', e.prep && e.round < tune.prep_rounds ? .4 : .7, e.prep ? '' : e.token === 0 ? 'mine' : 'foe'); },
   async burn(e) { Sound.play('die'); const c = V.addCard(e.c.id, {}); c.place(V.screen(R.mid / innerWidth * 2 - 1, .1, V.depth() - 4), V.camQ(), 1.3, true); num(c.root.position, '패가 가득 참', 'info'); await wait(.4); await melt(c, e.c.id); },
   async play(e) { hud(); const c = await popCard(e.p, e.c, e.mode === 'spell'); shown = { c, id: e.c.id, uid: e.c.uid, p: e.p, target: e.target }; },
   async cast(e) {
@@ -234,7 +241,7 @@ const PLAY = {
   async die(e) { const u = ent(e.uid); if (!u) return; Sound.play('die'); const p = home(u); if (u.kind === 'hero') { u.e.dead = true; refresh(e.e); V.burst(p, 26, Relief.MAT[nat(u.id)].metal, 3, 1.1); V.dust(p, 1.3); num(p, '쓰러짐', 'info'); V.shake(.04); await wait(.4); return; } replacedMark(u); gone(e.uid); V.burst(p, 10, Relief.MAT[nat(u.id)].enamel, 2.6, 1); await melt(u.c, u.id, .42); },
   async declare(e) { plan = []; clearArrows(); for (const k of [...ahead]) if (!e.list.some(x => x.a === k)) stand(k, false); for (const x of e.list) { stand(x.a, true); addArrow(x.a, x.t); Sound.play('arrow'); await wait(.12); } await wait(.2); },
   async guard(e) { guards = []; stand(e.g, true); if (!arrows.some(a => a.guard && a.from === e.g)) addArrow(e.g, e.a, { guard: true }); Sound.play('arrow'); await wait(.2); },
-  async fizzle(e) { arrows = arrows.filter(a => a.from !== e.uid || (a.remove(), false)); stand(e.uid, false); },
+  async fizzle(e) { arrows = arrows.filter(a => a.from !== e.uid || (a.shatter(), false)); stand(e.uid, false); },
   async win(e) {
     if (e.why === 'gem') { const g = V.gems[1 - e.p], p = g.position.clone(); g.visible = false; V.shake(.09); Sound.play('gem'); V.burst(p, 90, g.userData.c, 5, 1.7); V.spark(p, { kind: 3, color: [g.userData.c, '#ffffff'], n: 120, pow: 5, up: 3.4, life: 1.8, size: .26 }); V.ring(p, g.userData.c, 6, .8); await wait(1); }
     Sound.play(e.p === 0 ? 'win' : 'lose'); V.dim(1); await wait(.3); result(e);
@@ -243,11 +250,11 @@ const PLAY = {
 let shown = null, replaced = null; const stack = new Map(); const replacedMark = u => { if (shown && u.p === shown.p && shown.rep === undefined && DEFS[shown.id].type === 'unit') { shown.rep = 1; replaced = u.i; } };
 const TOGETHER = new Set(['dmg', 'buff', 'heal', 'kw', 'handBuff', 'block', 'hand', 'stat', 'gem']);
 const clash = async (ev, list) => {
-  const guard = ev.t === 'guardHit', as = (guard ? [ev.g] : ev.as).map(ent).filter(Boolean), t = guard ? ev.a : ev.tg, tp = posOf(t); castFrom = null; const hits = list.filter(e => ['dmg', 'block', 'gem', 'cover'].includes(e.t)), rest = list.filter(e => !hits.includes(e)); let done = Promise.resolve(), hit = false;
+  const guard = ev.t === 'guardHit', as = (guard ? [ev.g] : ev.as).map(ent).filter(Boolean), t = guard ? ev.a : ev.tg, tp = posOf(t); castFrom = null; const hits = list.filter(e => ['dmg', 'block', 'gem', 'cover'].includes(e.t)), rest = list.filter(e => !hits.includes(e)), heavy = Math.min(.03, hits.reduce((a, e) => a + (e.n || 0), 0) * .002); let done = Promise.resolve(), hit = false;
   if (guard) clearArrows1(ev.g, true);
   const boom = () => { if (hit) return; hit = true; if (!guard) for (const a of as) clearArrows1(a.uid); const mid = tp.clone(); V.dust(mid, 1.3); if (ev.crit) { Sound.play('hit'); V.slash(mid, .4, 'a', 2); wait(.13).then(() => V.slash(mid, 2, 'a', 2)); } done = Promise.all(hits.map((e, i) => wait(i * .06).then(() => e.t === 'cover' ? PLAY.cover(e) : HIT[e.t](e, as.some(a => a.uid === e.uid) ? 'soft' : true)))); };
   const side = i => V3(Math.max(-6.1, Math.min(5.6, tp.x + (i - (as.length - 1) / 2) * 1.3)), tp.y, tp.z); /* 함께 치는 카드는 나란히 달려들어 서로의 숫자를 가리지 않는다 */
-  await Promise.all(as.map((a, i) => wait(i * .05).then(() => lunge(a, side(i), boom)))); await done; await play(rest);
+  await Promise.all(as.map((a, i) => wait(i * .05).then(() => lunge(a, side(i), boom, heavy)))); await done; await play(rest);
 };
 const clearArrows1 = (from, brk) => { arrows = arrows.filter(a => { if (a.from !== from) return true; brk ? a.shatter() : a.remove(); return false; }); routes(); };
 const play = async evs => {
@@ -269,10 +276,12 @@ const apply = async (p, a) => {
   if (p === 0) learn(a); keep(before); await flow(); return true;
 };
 B.apply = apply;
+/** 내 영웅이 방금 자란 만큼을 한 줄로 알린다. 늘 떠 있는 표시는 두지 않는다 */
+let grown = new Map(); const grew = quiet => { const L = []; for (const h of s.P[0].heroes) { const n = h.evolved || h.dead ? 0 : Math.min(h.cnt, tune[DEFS[h.id].need]); if (!quiet && n > (grown.get(h.uid) || 0)) L.push(`${DEFS[h.id].name} 진화 ${n}/${tune[DEFS[h.id].need]}`); grown.set(h.uid, n); } if (L.length) note(L.join(', '), 1.6, false); };
 const flow = async () => {
   const g = gen; B.busy = true; sel = null; plan = []; caption(''); hud();
   for (;;) {
-    const evs = s.ev.splice(0); for (const e of evs) if (e.t === undefined) throw new Error('이름 없는 사건'); await play(evs); if (g !== gen) return; record(evs); castFrom = null; if (s.phase !== 'response' && s.winner === null) { clearArrows(); ahead.clear(); } guards = []; sync();
+    const evs = s.ev.splice(0); for (const e of evs) if (e.t === undefined) throw new Error('이름 없는 사건'); await play(evs); if (g !== gen) return; record(evs); castFrom = null; if (s.phase !== 'response' && s.winner === null) { clearArrows(); ahead.clear(); } guards = []; sync(); grew();
     if (s.winner !== null) return; const ai = B.auto || (s.turn === 1 && !B.both); if (!ai) break;
     hud(); await wait(s.phase === 'response' ? .35 : .5); if (g !== gen) return; const a = aiAct(s, s.turn, level); keep(Object.assign(E.clone(s), { quiet: false })); E.act(s, s.turn, a); if (a.type === 'pass' && s.phase === 'main') note('상대가 넘겼어요', 1.1, false);
   }
@@ -317,9 +326,13 @@ const press = async () => {
 
 /* ---------- 손가락 ---------- */
 const pick = e => { if (!asking) { const m = marks ? V.hit(e.clientX, e.clientY, H[0].map(h => h.c.mesh))?.userData.card.hand : handAt(e.clientX, e.clientY) || (hover && V.hit(e.clientX, e.clientY, [hover.c.mesh]) ? hover : null); if (m) return { h: m }; } const q = V.hit(e.clientX, e.clientY, [...U.values()].map(u => u.c.mesh)); if (q) return { u: q.userData.card.ent }; for (const p of [0, 1]) if (Math.hypot(e.clientX - R.gem[p][0], e.clientY - R.gem[p][1]) < Math.max(34, R.gem[p][2] * 1.6)) return { g: E.gemOf(p) }; return {}; };
+let holdT = 0;
+/** 상세 화면을 닫은 뒤의 막. 카드 교체 중이면 교체 화면의 막으로 되돌린다 */
+B.unveil = () => marks ? V.veil(.86, -9.4) : V.veil(0);
 const idOf = t => t.u?.uid ?? t.g ?? null;
 B.down = e => {
   if (!B.on || !R.gem) return; const t = pick(e); drag = { ...t, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), touch: e.pointerType === 'touch' }; hover = null;
+  if (marks && t.h) { const h = t.h, read = () => { drag = null; const on = marks.has(h.uid); A.detail(h.d.id, { live: { cost: E.cost(s, 0, h.d) }, acts: [[on ? '그대로 두기' : '이 카드 교체하기', () => { on ? marks.delete(h.uid) : marks.add(h.uid); A.closeDetail(); fan(0); hud(); }]] }); }; clearTimeout(holdT); if (e.button === 2) return void read(); holdT = setTimeout(() => { if (marks && drag?.h === h && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 12) read(); }, 420); return; } /* 교체 화면: 짧게 누르면 고르고, 길게 누르면 읽기만 한다 */
   if (asking) { drag.ask = true; aimAt(e); return; } if (t.h && !marks && !B.busy) { fan(t.h.p); lights(); }
 };
 /** 손끝 아래의 유닛이나 보석. 손패 카드 뒤에 가려진 것도 찾는다 */
@@ -328,7 +341,7 @@ const under = e => { const q = V.hit(e.clientX, e.clientY, [...U.values()].map(u
 const lead = (o, from, e, kind) => { const id = under(e), t = aiming(), on = t?.ids.includes(id) ? id : null, a = typeof from === 'number' ? edge(from) : from.clone(); o.arrow ??= V.arrow(sideOf(from), kind); if (typeof from !== 'number') a.y = Math.min(a.y, .6); const u = typeof from === 'number' && ent(from), g = V.ground(e.clientX, e.clientY); if (u && (g.z - a.z) * (u.p ? 1 : -1) < 0) a.z = home(u).z; const to = on !== null ? edge(on) : g; if (on !== null && (a.z - to.z) * (on > 0 && ent(on)?.p || on === -2 ? 1 : -1) < .1) to.z = spot(on).z; to.y = .2; o.arrow.set(a, to); if (o.over !== on) { o.over = on; foresee(); } };
 const aimAt = e => { if (!asking) return; const f = asking.from, a = f?.c ? f.c.root.position : f; if (a === undefined || a === null) return; lead(asking, a, e); };
 B.move = e => {
-  if (asking) { aimAt(e); return; } if (marks) return;
+  if (asking) { aimAt(e); return; } if (marks) { if (drag) { drag.x = e.clientX; drag.y = e.clientY; } return; }
   if (!drag) { if (e.pointerType !== 'mouse' || !s) return; const h = handAt(e.clientX, e.clientY); if (h !== hover) { hover = h; for (const p of [0, 1]) fan(p); if (h) Sound.play('card'); lights(); } return; }
   // 손가락을 댄 채 옆으로 훑으면 이웃 카드를 차례로 본다
   if (drag.h && drag.touch && !drag.moved && Math.abs(e.clientY - drag.y0) < innerHeight * .075) { drag.x = e.clientX; drag.y = e.clientY; const h = handAt(e.clientX, innerHeight - 4); if (h && h !== drag.h && h.p === drag.h.p) { drag.h = h; drag.slid = true; Sound.play('card'); fan(h.p); lights(); } return; }
@@ -343,7 +356,7 @@ B.move = e => {
   }
 };
 B.up = e => {
-  const d = drag; drag = null; if (!d || !B.on) return; if (s) guide(); d.arrow?.remove(); const t = pick(e); if (s && d.aim) lights();
+  const d = drag; drag = null; clearTimeout(holdT); if (!d || !B.on) return; if (s) guide(); d.arrow?.remove(); const t = pick(e); if (s && d.aim) lights();
   if (asking) { const id = idOf(t); if (asking.ids.includes(id)) asking.ok(id); else if (!asking.must && id === null && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 12) asking.ok(null); else { Sound.play('no'); note(id !== null && asking.why ? S.whyTarget(s, id, { p: who(), ...asking.why }) || '지금은 고를 수 없어요' : '표시된 카드를 골라 주세요', 1.4); } return; }
   if (marks) { const h = d.h; if (h?.p === 0) { marks.has(h.uid) ? marks.delete(h.uid) : marks.add(h.uid); Sound.play('card'); fan(0); hud(); } return; }
   if (d.h) {
@@ -356,7 +369,7 @@ B.up = e => {
   }
   if (d.u && !d.moved) {
     const u = d.u, p = who(), acts = []; if (mine()) { if (s.phase === 'main' && E.attackers(s, p).some(x => x.uid === u.uid)) acts.push(plan.some(x => x.a === u.uid) ? ['공격 취소', () => { A.closeDetail(); setPlan(u.uid, null); }] : ['공격', async () => { A.closeDetail(); const r = await ask(E.attackTargets(s, p, E.find(s, u.uid)), '공격할 대상을 고르세요', { from: u.uid, why: { how: 'attack' } }); if (r !== null) setPlan(u.uid, r); }]); if (s.phase === 'response' && E.guards(s, p).some(x => x.uid === u.uid)) acts.push(['막기', async () => { A.closeDetail(); const r = await ask(s.atk.list.map(x => x.a), '막을 공격자를 고르세요', { from: u.uid, why: { how: 'guard' } }); if (r !== null) setGuard(u.uid, r); }]); }
-    const e0 = E.find(s, u.uid); A.detail(u.id, { live: u.e, acts, stats: e0 && S.stats(e0), notes: e0 ? [...S.notes(s, e0), ...(!acts.length && mine() && u.p === p ? [S.whyAct(s, p, e0)].filter(x => x && !/쓰러진|이미/.test(x)) : [])] : [], why: log.why[u.uid] || [] });
+    const e0 = E.find(s, u.uid); A.detail(u.id, { live: u.e, acts, growth: e0 && S.growth(s, e0), gear: e0?.src.slice(1), stats: e0 && S.stats(e0), notes: e0 ? [...S.notes(s, e0), ...(!acts.length && mine() && u.p === p ? [S.whyAct(s, p, e0)].filter(x => x && !/쓰러진|이미/.test(x)) : [])] : [], why: log.why[u.uid] || [] });
   }
 };
 
@@ -381,12 +394,12 @@ const clear = () => { gen++; clearArrows(); ahead.clear(); asking?.arrow?.remove
 B.start = async (a, b, lv, seed = Math.random() * 1e9 | 0) => {
   clear(); past = []; log = Chronicle.make(); logDraw(); did = {}; seen = new Set(); decks = [a, b]; level = lv; B.on = true; B.busy = true; B.place = B.arena && Arena.LIST[B.arena] ? B.arena : Arena.pick(DEFS[a.heroes[0]].theme, seed); A.closeSheet(); const g0 = gen; await arrive(B.place); if (g0 !== gen) return; layout(); A.layout(); V.setStage('battle'); $('#hud').hidden = false; $('#hud').classList.remove('over'); setTimeout(() => $('#arrive').classList.remove('on'), 60);
   $('#tags').replaceChildren(...['g0', 'g1'].map(k => tags[k] = el('span')), ...[0, 1].map(p => tags['n' + p] = el('span', { className: p ? 'name foe' : 'name' }, p ? '상대 보석' : '내 보석')), ...[0, 1].map(p => tags['d' + p] = el('span', { className: 'deck' }, el('b'), el('small', {}, '덱'))), tags.h1 = el('span', { className: 'hand' }, el('b'), el('small', {}, '패'))); $('#main').onclick = press; $('#free').onclick = () => { if (mine()) apply(who(), { type: 'free' }); }; $('#skip').onclick = () => { Sound.play('tap'); A.save.guide = false; A.store(); if (marks) caption('바꿀 카드를 누르세요'); hud(); }; V.ontick = tagsAt; V.dusk(false);
-  $('#back').onclick = takeBack; s = E.create({ decks, seed }); log = Chronicle.make(s); const g = gen; sync(true); tagsAt(); for (const p of [0, 1]) for (const h of H[p]) { h.c.root.position.copy(V.decks[p].tip()); h.c.root.quaternion.copy(V.lieQ()); h.c.root.scale.setScalar(R.deck); }
+  $('#back').onclick = takeBack; s = E.create({ decks, seed }); log = Chronicle.make(s); grown = new Map(); const g = gen; sync(true); tagsAt(); for (const p of [0, 1]) for (const h of H[p]) { h.c.root.position.copy(V.decks[p].tip()); h.c.root.quaternion.copy(V.lieQ()); h.c.root.scale.setScalar(R.deck); }
   if (B.auto) { E.act(s, 0, aiAct(s, 0, level)); E.act(s, 1, aiAct(s, 1, level)); return flow(); }
-  await wait(.35); if (g !== gen) return; marks = new Set(); V.veil(.86, -9.4); layout(); fan(0); caption(A.save.guide ? '비용이 큰 카드를 눌러 바꿔 보세요' : '바꿀 카드를 누르세요'); B.busy = false; hud();
+  await wait(.35); if (g !== gen) return; marks = new Set(); V.veil(.86, -9.4); layout(); fan(0); caption(A.save.guide ? '비용이 큰 카드를 눌러 바꿔 보세요' : '바꿀 카드를 누르세요. 길게 누르면 자세히 보여요'); B.busy = false; hud();
 };
 /** 상태를 통째로 바꿔 끼운다. 되돌리기와 상태 불러오기에 쓴다. */
-B.load = async (x, L) => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; V.veil(s.phase === 'mulligan' ? .86 : 0, -9.4); s.quiet = false; log = L || Chronicle.make(s); logDraw(); V.dusk(s.round > tune.prep_rounds); A.closeSheet(); $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) { stand(q.a, true, true); addArrow(q.a, q.t); } for (const q of s.atk.guards) stand(q.g, true, true), addArrow(q.g, q.a, { guard: true }); } await flow(); };
+B.load = async (x, L) => { clear(); layout(); s = JSON.parse(JSON.stringify(x)); s.ev = []; V.veil(s.phase === 'mulligan' ? .86 : 0, -9.4); s.quiet = false; log = L || Chronicle.make(s); grew(true); logDraw(); V.dusk(s.round > tune.prep_rounds); A.closeSheet(); $('#hud').classList.remove('over'); sync(true); tagsAt(); if (s.phase === 'mulligan') { marks = new Set(); B.busy = false; fan(0); hud(); return; } if (s.atk) { for (const q of s.atk.list) { stand(q.a, true, true); addArrow(q.a, q.t); } for (const q of s.atk.guards) stand(q.g, true, true), addArrow(q.g, q.a, { guard: true }); } await flow(); };
 B.undo = () => { let x; do x = past.pop(); while (x && past.length && x.s.turn !== 0); if (x) B.load(x.s, x.log); };
 B.refresh = () => { if (B.on) { sync(); if (!B.busy) flow(); } };
 /** 개발자 모드 조작: 상태를 직접 바꾼 뒤 그 결과를 재생한다 */
@@ -395,8 +408,8 @@ B.surrender = () => { if (s?.winner === null) { gen++; E.dev.win(s, 1); s.ev = [
 B.stop = () => { B.log(false); clear(); B.on = false; s = null; V.ontick = null; $('#hud').hidden = true; A.closeSheet(); A.go('lobby'); };
 /** 승패: 카드 틀처럼 모서리를 자른 테 세 겹이 바깥부터 열리고 그 안에 글이 놓인다. 면마다 볕을 받는 정도만 다르다 */
 const result = e => {
-  const why = { gem: e.p === 0 ? '상대의 보석을 깼어요' : '내 보석이 깨졌어요', deck: e.p === 0 ? '상대가 덱을 다 뽑았어요' : '덱을 다 뽑았어요', give: '항복했어요', dev: '개발자 모드로 끝냈어요' }[e.why], won = e.p === 0;
-  A.closeDetail(true); B.log(false); V.veil(0); B.busy = true; hover = null; hud(); $('#hud').classList.add('over'); A.sheet(won ? '승리' : '패배', won ? 'result win' : 'result lose', el('p', {}, s.round > 0 ? `${why}. ${s.round}라운드` : `${why}.`), el('div.after', {}, btn('다시 하기', () => { A.closeSheet(); B.start(...decks, level); }), btn('로비로', () => { A.closeSheet(); B.stop(); }, '.dark')));
+  const why = { gem: e.p === 0 ? '상대의 보석을 깼어요' : '내 보석이 깨졌어요', deck: e.p === 0 ? '상대가 덱을 다 뽑았어요' : '덱을 다 뽑았어요', give: '항복했어요', dev: '개발자 모드로 끝냈어요' }[e.why], won = e.p === 0, fell = log.fell?.find(x => x.p !== e.p);
+  A.closeDetail(true); B.log(false); V.veil(0); B.busy = true; hover = null; hud(); $('#hud').classList.add('over'); A.sheet(won ? '승리' : '패배', won ? 'result win' : 'result lose', el('p', {}, s.round > 0 ? `${why}. ${s.round}라운드` : `${why}.`), e.why === 'gem' && fell ? el('p.low', {}, `${fell.r}라운드에 ${DEFS[fell.id].name}, 쓰러져 보석이 열렸어요`) : null, el('div.after', {}, btn('다시 하기', () => { A.closeSheet(); B.start(...decks, level); }), btn('로비로', () => { A.closeSheet(); B.stop(); }, '.dark')));
   const oct = (w, h, c) => [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]], R3 = [oct(1000, 640, 260), oct(452, 262, 96), oct(412, 226, 82), oct(376, 194, 70)], LIT = [3.3, 2.6, 2, 1.5, 1.3, 1.7, 2.4, 3.7], base = won ? ['#a97c3a', '#c99a4c', '#7b5426'] : ['#4d6076', '#63788e', '#34455a'];
   const d = document.createElement('div'); d.className = 'holes'; d.innerHTML = [0, 1, 2].map(i => `<svg viewBox="-500 -290 1000 580" preserveAspectRatio="xMidYMid slice" style="--i:${2 - i}">${LIT.map((v, k) => { const l = (k + 1) % 8, q = [R3[i][k], R3[i][l], R3[i + 1][l], R3[i + 1][k]], f = Draw.tone(base[i], v, '#ffe2b0', '#22304a'); return `<path fill="${f}" stroke="${f}" stroke-width=".6" d="M${q.map(x => x.join(' ')).join('L')}Z"/>`; }).join('')}</svg>`).join(''); $('#sheet').prepend(d);
 };

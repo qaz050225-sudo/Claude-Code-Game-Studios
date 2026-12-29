@@ -77,6 +77,22 @@ S.notes = (s, e) => {
   if (e.kw?.['무적'] && !e.dead) L.push('무적은 이번 라운드가 끝나면 사라져요');
   return L;
 };
+/** 지금 이 카드에 실제로 이어지는 효과 글. 진화해도 처음 효과는 남으므로 둘을 잇고, 바뀌거나 한 번으로 끝나는 영웅만 데이터의 evo.now를 쓴다 */
+S.text = (id, evolved) => { const d = DEFS[id]; return evolved && d.evo ? d.evo.now ?? [d.text, d.evo.text].filter(Boolean).join('. ') : d.text; };
+/** 비용 한 줄. 카드에 적힌 지금 비용과 같은 값을 쓰고, 달라졌으면 처음 비용과 차이를 함께 적는다 */
+S.costText = (id, cost) => { const b = DEFS[id].cost, n = cost ?? b; return `비용 ${n}` + (n < b ? ` (기본 ${b}, 할인 ${b - n})` : n > b ? ` (기본 ${b}, 추가 ${n - b})` : ''); };
+/** 진화까지의 조건과 지금까지 온 만큼: [{t: 할 일, n, of}]. 이미 진화했거나 쓰러졌으면 빈 목록 */
+S.growth = (s, e) => { const d = DEFS[e.id]; if (!d.evo || e.evolved || e.dead) return []; const of = tune[d.need], L = [{ t: d.cond.replace(/,? 또는 .*/, '').replace('{n}', of), n: Math.min(e.cnt, of), of }]; if (e.id === 'admiral') L.push({ t: `${tune.evo_admiral_round}라운드가 끝나기`, n: Math.min(s.round, tune.evo_admiral_round), of: tune.evo_admiral_round }); return L; };
+/** 보석을 칠 수 있는지. p의 보석을 상대 쪽에서 본 상태다 */
+S.gem = (s, p) => s.P[p].heroes.some(h => h.dead) ? 'open' : E.isPrep(s) ? 'ambush' : 'shut';
+S.gemText = (s, p) => `${p ? '상대' : '내'} 보석 ${{ open: '열림', ambush: '기습만', shut: '잠김' }[S.gem(s, p)]}`;
+/** 덱이 모자란 까닭을 하나씩. at: hero 영웅 칸에서, card 카드 칸에서 고친다. 판정은 Engine.checkDeck과 같다 */
+S.deckIssues = d => {
+  const L = [], n = Object.values(d.cards).reduce((a, b) => a + b, 0), h = new Set(d.heroes).size, th = DEFS[d.heroes[0]]?.theme, off = th ? Object.entries(d.cards).filter(([id]) => DEFS[id].theme !== th).reduce((a, [, k]) => a + k, 0) : 0, many = Object.entries(d.cards).find(([, k]) => k > tune.copies);
+  if (h < 2) L.push({ at: 'hero', t: `영웅을 ${2 - h}명 더 골라 주세요` }); else if (new Set(d.heroes.map(x => DEFS[x].theme)).size > 1) L.push({ at: 'hero', t: '영웅 2명의 세력이 달라요' });
+  if (off) L.push({ at: 'card', t: `세력이 다른 카드 ${off}장을 빼 주세요` }); if (many) L.push({ at: 'card', t: `${DEFS[many[0]].name}, ${tune.copies}장까지만 넣을 수 있어요` });
+  if (n < tune.deck_size) L.push({ at: 'card', t: `카드를 ${tune.deck_size - n}장 더 넣어 주세요` }); else if (n > tune.deck_size) L.push({ at: 'card', t: `카드를 ${n - tune.deck_size}장 빼 주세요` }); return L;
+};
 /** 처음 값과 지금 값. 체력은 남은 양과 최대치를 따로 본다 */
 S.stats = e => { const d = DEFS[e.id]; return { atk: { base: d.atk, now: e.atk, diff: e.atk - d.atk }, hp: { base: d.hp, now: Math.max(0, e.hp), max: e.max, diff: e.max - d.hp, hurt: Math.max(0, e.max - Math.max(0, e.hp)) } }; };
 
@@ -88,19 +104,20 @@ const guess = (s, p, k) => {
   const pool = [...Q.hand, ...Q.deck]; mixUp(pool); const n = Q.hand.length; Q.hand = pool.slice(0, n); Q.deck = pool.slice(n); return c;
 };
 /** 행동 a를 했을 때 판이 어떻게 되는지. 상대가 막거나 대응하지 않는다고 본다.
- *  list: [{t, from, lo, hi, dead, gone, sure}] 체력이 달라지거나 사라지는 것만. 난수를 한 번이라도 썼거나 숨은 카드에 따라 갈리면 sure가 false다. 할 수 없는 행동이면 null */
+ *  list: [{t, from, lo, hi, dead, gone, sure, early}] 체력이 달라지거나 사라지는 것만. early는 수비에게 먼저 맞아 쓰러져 공격을 못 하는 카드다. 난수를 한 번이라도 썼거나 숨은 카드에 따라 갈리면 sure가 false다. 할 수 없는 행동이면 null */
 S.preview = (s, p, a, times = 6) => {
-  const ids = [...s.P[0].heroes, ...s.P[1].heroes, ...s.P[0].field, ...s.P[1].field].filter(e => !e.dead).map(e => [e.uid, Math.max(0, e.hp)]), gems = [0, 1].map(q => [E.gemOf(q), Math.max(0, s.P[q].gem)]), runs = []; let luck = false;
+  const ids = [...s.P[0].heroes, ...s.P[1].heroes, ...s.P[0].field, ...s.P[1].field].filter(e => !e.dead).map(e => [e.uid, Math.max(0, e.hp)]), gems = [0, 1].map(q => [E.gemOf(q), Math.max(0, s.P[q].gem)]), runs = [], firsts = []; let luck = false;
   for (let k = 0; k < times; k++) {
     const c = guess(s, p, k), seed = c.seed; try { E.act(c, p, a); for (let i = 0; i < 6 && c.phase === 'response' && c.winner === null; i++) E.act(c, c.turn, { type: 'respond' }); } catch { return null; }
     if (c.seed !== seed) luck = true;
+    const f = new Set(); let on = null; for (const e of c.ev) { if (e.t === 'guardHit') on = e.a; else if (e.t === 'clashEnd') on = null; else if (e.t === 'die' && e.uid === on) f.add(e.uid); } firsts.push(f);
     const left = new Set(c.ev.filter(e => e.t === 'recall').map(e => e.uid));
     runs.push(new Map([...ids.map(([t]) => { const e = E.find(c, t); return [t, left.has(t) ? 'gone' : !e || e.dead ? 0 : e.hp]; }), ...gems.map(([t]) => [t, Math.max(0, c.P[-1 - t].gem)])]));
     if (k === 1 && !luck && !c.ev.some(e => e.t === 'hand')) break; /* 난수도 숨은 카드도 없었다. 더 해 봐야 같다 */
   }
   const list = []; for (const [t, from] of [...ids, ...gems]) {
     const R = runs.map(r => r.get(t)), n = R.filter(x => x !== 'gone'), one = R.every(x => x === R[0]); if (one && R[0] === from) continue;
-    list.push({ t, from, lo: n.length ? Math.min(...n) : null, hi: n.length ? Math.max(...n) : null, gone: one && !n.length, dead: one && R[0] === 0, sure: one && !luck });
+    list.push({ t, from, lo: n.length ? Math.min(...n) : null, hi: n.length ? Math.max(...n) : null, gone: one && !n.length, dead: one && R[0] === 0, sure: one && !luck, early: firsts.every(f => f.has(t)) });
   }
   return { list, sure: !luck && list.every(x => x.sure) };
 };

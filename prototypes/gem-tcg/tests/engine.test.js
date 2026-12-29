@@ -89,3 +89,13 @@ test('같은 씨앗은 같은 판이 되고, 무작위 대전 60판이 끝까지
   for (let i = 0; i < 60; i++) { const r = aiMatch([STARTERS[i % 4], STARTERS[(i * 3 + 1) % 4]], i + 100, i % 3); A.notEqual(r.winner, null); for (const P of r.state.P) { A.ok(P.field.length <= tune.field_max); A.ok(P.hand.length <= 10); } }
 });
 test('기본 덱은 모두 규칙에 맞는다', () => { for (const d of STARTERS) A.deepEqual(E.checkDeck(d), [], d.name); });
+test('끝난 판은 over에 머문다: 공격으로 보석을 깨도 차례와 큐가 움직이지 않고 승리는 한 번만', () => {
+  for (const how of ['respond', 'direct', 'ambush', 'spell']) {
+    const s = how === 'ambush' ? game() : game(undefined, undefined, 7); s.ev = []; const p = how === 'ambush' ? 0 : s.token, q = 1 - p; s.P[q].gem = 1; if (how !== 'ambush') E.dev.kill(s, hero(s, q).uid); s.turn = p; s.phase = 'main';
+    if (how === 'ambush') play(s, 0, 'c03', { attack: G1 });
+    else if (how === 'spell') { E.dev.evolve(s, hero(s, p, 1).uid); let n = 0; while (s.winner === null && n++ < 60) { s.phase = 'main'; s.queue = []; s.P[p].mind = 10; play(s, p, 'b6', { target: hero(s, q, 1).uid }); hero(s, q, 1).hp = 18; } }
+    else { const u = put(s, p, 'c04'); if (how === 'respond') give(s, q, 'b6'); E.act(s, p, { type: 'attack', list: [{ a: u.uid, t: -1 - q }] }); if (s.phase === 'response') E.act(s, q, { type: 'respond' }); }
+    A.equal(s.winner, p, how); A.equal(s.phase, 'over', how); A.deepEqual(s.queue, [], how); A.equal(s.ev.filter(e => e.t === 'win').length, 1, how); A.throws(() => E.act(s, s.turn, { type: 'pass' }));
+  }
+});
+test('AI끼리 붙인 판은 모두 over로 끝난다', () => { for (let k = 0; k < STARTERS.length; k++) { const { state: s } = aiMatch([STARTERS[k], STARTERS[(k + 3) % STARTERS.length]], 900 + k, 0); A.notEqual(s.winner, null); A.equal(s.phase, 'over'); A.deepEqual(s.queue, []); } });

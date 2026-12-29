@@ -81,15 +81,15 @@ S('f4', 'f', '흩날리는 칼날', 2, '적 유닛 하나에게 피해 2. 내 �
 U('f5', 'f', '정원지기', 3, 2, 4, '출현: 하루를 1번 발동', { haru: true, ab: [on('appear', haru(1))] });
 U('f6', 'f', '천년 고목', 4, 3, 7, '수비. 일출: 하루를 1번 발동', { haru: true, kw: ['수비'], ab: [on('sunrise', haru(1))] });
 
-// 영웅 8명. need: 진화 조건값 이름, evo: 진화 후 변화량
+// 영웅 8명. need: 진화 조건값 이름, evo: 진화 후 변화량. evo.now: 진화한 뒤 실제로 이어지는 효과. 없으면 처음 효과에 evo.text가 더해진다(Status.text)
 const hero = (id, nat, name, atk, hp, x) => HEROES[id] = D[id] = { id, nat, type: 'hero', name, atk, hp, kw: [], ab: [], ...x };
-hero('guardian', 'a', '수호신', 2, 22, { kw: ['회복'], need: 'evo_guardian', text: '회복', cond: '각성 {n}', evo: { a: 0, h: 3, text: '회복. 다음 라운드부터 내 보석이 받는 피해를 대신 받는다' } });
-hero('dawn', 'a', '여명의 기수', 2, 15, { need: 'evo_dawn', text: '일출: 무작위 아군 유닛 하나에게 +1/+1', cond: '이 영웅이 유닛의 능력치를 {n}번 증가', evo: { a: 3, h: 2, text: '일출: 무작위 아군 유닛 둘에게 각각 +2/+2, +1/+1' } });
+hero('guardian', 'a', '수호신', 2, 22, { kw: ['회복'], need: 'evo_guardian', text: '회복', cond: '각성 {n}', evo: { a: 0, h: 3, text: '회복. 다음 라운드부터 내 보석이 받는 피해를 대신 받는다', now: '회복. 다음 라운드부터 내 보석이 받는 피해를 대신 받는다' } });
+hero('dawn', 'a', '여명의 기수', 2, 15, { need: 'evo_dawn', text: '일출: 무작위 아군 유닛 하나에게 +1/+1', cond: '이 영웅이 유닛의 능력치를 {n}번 증가', evo: { a: 3, h: 2, text: '일출: 무작위 아군 유닛 둘에게 각각 +2/+2, +1/+1', now: '일출: 무작위 아군 유닛 둘에게 각각 +2/+2, +1/+1' } });
 hero('war', 'a', '무신', 4, 16, { need: 'evo_war', text: '라운드마다 처음 공격력이 오를 때 +1 더 오른다', cond: '각성 {n}', evo: { a: 1, h: 2, text: '공격: 모든 적 유닛에게 공격력의 절반만큼 피해. 내 필드에 유닛이 없으면 공격할 때 반격을 받지 않는다' } });
 hero('scholar', 'b', '학자 군주', 2, 16, { need: 'evo_scholar', text: '라운드마다 두 번째 주문을 쓰면 카드 1장 뽑기', cond: '지식 {n}번 발동', evo: { a: 1, h: 2, text: '주문을 쓰면 복사본을 패에 넣고 비용을 1 줄인다. 복사본은 다시 복사되지 않는다' } });
-hero('admiral', 'b', '불굴의 명장', 3, 18, { kw: ['수비'], need: 'evo_admiral', text: '수비', cond: '적이 준 피해를 {n}번 버티기, 또는 {r}라운드가 끝나기', evo: { a: 2, h: 3, text: '수비. 진화할 때: 적 유닛 하나를 선택해 제거. 없으면 무작위 적 영웅 하나에게 피해 10' } });
+hero('admiral', 'b', '불굴의 명장', 3, 18, { kw: ['수비'], need: 'evo_admiral', text: '수비', cond: '적이 준 피해를 {n}번 버티기, 또는 {r}라운드가 끝나기', evo: { a: 2, h: 3, text: '수비. 진화할 때: 적 유닛 하나를 선택해 제거. 없으면 무작위 적 영웅 하나에게 피해 10', now: '수비' } });
 hero('taoist', 'b', '떠돌이 술사', 2, 18, { need: 'evo_taoist', text: '라운드마다 첫 피해 주문의 피해 +1', cond: '주문으로 피해 총 {n} 주기', evo: { a: 1, h: 2, text: '주문을 쓸 때마다 무작위 적 보석 또는 영웅에게 피해 1' } });
-hero('hana', 'f', '꽃바람 무희', 2, 15, { need: 'evo_hana', text: '일출: 패의 무작위 하나 유닛에게 +1/+0', cond: '하나 유닛 {n}번 소환', evo: { a: 2, h: 2, text: '진화할 때 필드의 모든 아군 하나 유닛에게 +2/+0. 하나 유닛을 소환할 때마다 그 유닛에게 +2/+0' } });
+hero('hana', 'f', '꽃바람 무희', 2, 15, { need: 'evo_hana', text: '일출: 패의 무작위 하나 유닛에게 +1/+0', cond: '하나 유닛 {n}번 소환', evo: { a: 2, h: 2, text: '진화할 때 필드의 모든 아군 하나 유닛에게 +2/+0. 하나 유닛을 소환할 때마다 그 유닛에게 +2/+0', now: '일출: 패의 무작위 하나 유닛에게 +1/+0. 하나 유닛을 소환할 때마다 그 유닛에게 +2/+0' } });
 hero('haru', 'f', '하루살이 공주', 2, 16, { need: 'evo_haru', text: '하루를 발동할 때마다 이 영웅에게 +0/+1', cond: '하루 {n}번 발동', evo: { a: 1, h: 0, text: '하루가 적힌 카드의 비용 -1. 하나 유닛을 낼 때 소환과 장착 중 선택한다' } });
 globalThis.condText = d => d.cond.replace('{n}', tune[d.need]).replace('{r}', tune.evo_admiral_round);
 for (const d of Object.values(D)) d.theme = 'east';

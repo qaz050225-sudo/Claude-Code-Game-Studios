@@ -362,7 +362,7 @@ const resolveAttack = s => {
     reap(s); ev(s, 'clashEnd', {});
   }
   if (isPrep(s)) for (const x of A.list) { const e = E.find(s, x.a); if (e && !e.dead && e.kw['기습']) destroy(s, e); }
-  reap(s); s.turn = p; s.phase = 'main'; s.queue.push('switch'); run(s);
+  reap(s); if (s.winner !== null) return; /* 끝난 판은 over에 머문다. 차례를 넘기지 않는다 */ s.turn = p; s.phase = 'main'; s.queue.push('switch'); run(s);
 };
 
 /** 행동 하나를 적용한다. 규칙에 어긋나면 Error를 던지고 상태는 바꾸지 않는다. */

@@ -80,3 +80,29 @@ test('기록: 강화의 까닭은 수치가 맞는 효과만 적는다', () => {
   E.act(s, 0, { type: 'play', uid: c.uid, target: a.uid }); C.read(L, s.ev.splice(0)); A.equal(L.why[a.uid].at(-1).by, `${DEFS[eq].name} 장착`);
   E.dev.buff(s, a.uid, 7, 7); C.read(L, s.ev.filter(e => e.t === 'buff')); A.equal(L.why[a.uid].at(-1).by, null);
 });
+test('비용 줄은 카드에 적힌 지금 비용과 같다', () => {
+  const s = mine(), c = give(s, 0, 'a4'), b = DEFS.a4.cost; A.equal(S.costText('a4', E.cost(s, 0, c)), `비용 ${b}`); c.dc = -1; A.equal(S.costText('a4', E.cost(s, 0, c)), `비용 ${b - 1} (기본 ${b}, 할인 1)`); c.dc = 2; A.equal(S.costText('a4', E.cost(s, 0, c)), `비용 ${b + 2} (기본 ${b}, 추가 2)`); A.equal(S.costText('a4'), `비용 ${b}`);
+});
+test('진화한 영웅 20명의 글: 남는 효과는 남기고, 바뀌거나 끝난 효과는 적지 않는다', () => {
+  const H = Object.values(DEFS).filter(d => d.type === 'hero'); A.equal(H.length, 20);
+  for (const d of H) { A.equal(S.text(d.id, false), d.text); const t = S.text(d.id, true); A(!/진화할 때/.test(t), d.name); if (!d.evo.now) { A(t.startsWith(d.text), d.name); A(t.endsWith(d.evo.text), d.name); } }
+  A(!S.text('dawn', true).includes('하나에게')); A.match(S.text('dawn', true), /\+2\/\+2, \+1\/\+1/); A.equal(S.text('admiral', true), '수비'); A.match(S.text('taoist', true), /첫 피해 주문의 피해 \+1\. 주문을 쓸 때마다/);
+  /* 글이 엔진과 맞는지: 여명의 기수는 다음 라운드에 둘을 +2/+2, +1/+1 */
+  const s = game(['dawn', 'taoist'], undefined, 7), a = put(s, 0, 'c04'), b = put(s, 0, 'c04'), u = a.atk + b.atk; E.dev.evolve(s, s.P[0].heroes[0].uid); E.dev.nextRound(s); A.equal(a.atk + b.atk, u + 3); A.equal(Math.abs(a.atk - b.atk), 1);
+});
+test('진화까지 온 만큼을 조건마다 적는다', () => {
+  const s = game(['dawn', 'admiral'], undefined, 7), [d, h] = s.P[0].heroes; d.cnt = 3; h.cnt = 1; A.deepEqual(S.growth(s, d).map(x => [x.n, x.of]), [[3, tune.evo_dawn]]); const g = S.growth(s, h); A.deepEqual(g.map(x => [x.n, x.of]), [[1, 2], [7, 8]]); A(!/\{|또는/.test(g.map(x => x.t).join())); E.dev.evolve(s, d.uid); A.deepEqual(S.growth(s, d), []);
+});
+test('보석: 준비 라운드, 잠김, 열림을 나눈다', () => {
+  const p = game(undefined, undefined, 3); A.equal(S.gemText(p, 1), '상대 보석 기습만'); const s = mine(); A.equal(S.gemText(s, 1), '상대 보석 잠김'); const u = put(s, 0, 'c04'); A.equal(E.gemOpen(s, 0, u), false); E.dev.kill(s, s.P[1].heroes[0].uid); A.equal(S.gemText(s, 1), '상대 보석 열림'); A.equal(E.gemOpen(s, 0, u), true); A.equal(S.gemText(s, 0), '내 보석 잠김');
+});
+test('덱의 까닭은 엔진의 판정과 늘 맞는다', () => {
+  const ok = d => A.equal(S.deckIssues(d).length > 0, E.checkDeck(d).length > 0, JSON.stringify(d.heroes)), c = x => JSON.parse(JSON.stringify(x)); STARTERS.forEach(ok);
+  const one = c(STARTERS[0]); one.heroes.pop(); ok(one); A.deepEqual(S.deckIssues(one), [{ at: 'hero', t: '영웅을 1명 더 골라 주세요' }]); const mix = c(STARTERS[0]); mix.heroes = [...STARTERS[4].heroes]; ok(mix); A.deepEqual(S.deckIssues(mix), [{ at: 'card', t: '세력이 다른 카드 40장을 빼 주세요' }]);
+  const few = c(STARTERS[0]); few.cards.a1 = 1; ok(few); A.equal(S.deckIssues(few)[0].t, '카드를 2장 더 넣어 주세요'); const many = c(STARTERS[0]); many.cards.a1 = 4; ok(many); A.equal(S.deckIssues(many).length, 2); ok({ heroes: [], cards: {} });
+});
+test('미리보기: 막는 쪽이 먼저 쓰러뜨린 공격자와 맞서다 쓰러진 공격자를 나눈다', () => {
+  const s = mine(), a = put(s, 0, 'c04'), g = put(s, 1, 'c04'), t = s.P[1].heroes[0]; g.kw['수비'] = 1; g.atk = a.hp; s.turn = 0; give(s, 1, 'b6'); s.P[1].mind = 0; E.act(s, 0, { type: 'attack', list: [{ a: a.uid, t: t.uid }] }); A.equal(s.phase, 'response');
+  let v = S.preview(s, 1, { type: 'respond', guards: [{ g: g.uid, a: a.uid }] }); const x = v.list.find(q => q.t === a.uid); A(x.dead && x.early); A(!v.list.some(q => q.t === t.uid), '먼저 쓰러지면 대상은 다치지 않는다');
+  t.atk = a.hp; g.atk = 0; v = S.preview(s, 1, { type: 'respond' }); const y = v.list.find(q => q.t === a.uid); A(y.dead && !y.early); A(v.list.some(q => q.t === t.uid));
+});
