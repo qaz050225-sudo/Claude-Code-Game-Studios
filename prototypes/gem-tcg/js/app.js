@@ -9,7 +9,7 @@ const $ = A.$ = q => document.querySelector(q);
 const el = A.el = (t, x = {}, ...ch) => { const [n, ...c] = t.split('.'), e = document.createElement(n); if (c.length) e.className = c.join(' '); for (const [k, v] of Object.entries(x)) if (v !== undefined && v !== null) k.startsWith('on') || k in e && k !== 'list' ? e[k] = v : e.setAttribute(k, v); e.append(...ch.flat().filter(c => c !== null && c !== undefined)); return e; };
 const ic = A.ic = n => { const d = document.createElement('div'); d.innerHTML = `<svg class="ic" viewBox="0 0 512 512" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`; return d.firstChild; };
 const step = (d, label, fn, cls = '') => el('button.step' + cls + (d > 0 ? '.next' : ''), { 'aria-label': label, onclick: () => { Sound.play('card'); fn(); } }, ic('u-arrow'));
-const btn = A.btn = (label, fn, cls = '') => el('button.btn' + cls, { onclick: () => { Sound.play('tap'); fn(); } }, label);
+const btn = A.btn = (label, fn, cls = '', icon) => el('button.btn' + cls, { onclick: () => { Sound.play('tap'); fn(); } }, icon ? ic(icon) : null, label);
 /** 글자로 된 고르기. 고른 것은 색으로 채운다. */
 const seg = (items, cur, fn, label) => el('div.seg', { role: 'group', 'aria-label': label }, items.map(([k, t, more]) => el('button', { 'aria-pressed': k === cur, 'aria-label': more ? t : null, onclick: () => { Sound.play('tap'); fn(k); } }, t, more ?? null)));
 
@@ -148,7 +148,7 @@ const SCR = {
   /** 로비: 지금 덱의 영웅 두 장과 대전 단추 */
   lobby() {
     V.setStage('lobby'); const d = deck(), x = col(), W = innerWidth - x; paint(d); pair(d, x + W / 2, innerHeight / 2, Math.min(innerHeight * .8, (W - 72 * U) / 1.49));
-    const play = Engine.checkDeck(d).length ? btn('덱 고치기', mend) : btn('대전', () => A.go('ready')); play.id = 'play'; $('#lobby').replaceChildren(cover(d, play, btn('덱 바꾸기', () => A.go('deck'), '.dark')));
+    const play = Engine.checkDeck(d).length ? btn('덱 고치기', mend) : btn('대전', () => A.go('ready'), '', 'u-swords'); play.id = 'play'; $('#lobby').replaceChildren(cover(d, play, btn('덱 바꾸기', () => A.go('deck'), '.dark')));
   },
   /** 카드: 왼쪽에서 거르고 오른쪽에서 밀어 본다 */
   cards() {
@@ -186,8 +186,8 @@ const SCR = {
     V.setStage('duel'); const x = col(), W = (innerWidth - x) / 2, foe = foes(), H = Math.min(innerHeight * .56, (W - 46 * U) / 1.49), y = innerHeight * .44; S.foe %= foe.length; const f = foe[S.foe], d = deck(); paint(d, f);
     const mv = k => i => { const m = k === 'foe' ? foe.length : S.decks.length; S[k] = (S[k] + i + m) % m; A.store(); A.go('ready'); };
     const one = (label, d, left, set, bad) => el('div.camp', { style: `left:${left}px;width:${W}px;top:${y + H / 2 + 12 * U}px` }, step(-1, `${label} 이전 덱`, () => set(-1)), el('div', {}, el('p', {}, label), el('h2', {}, d.name), el('p.how' + (bad ? '.bad' : ''), {}, bad || howOf(d) || THEMES[themeOf(d)] || '')), step(1, `${label} 다음 덱`, () => set(1)));
-    pair(d, x + W / 2, y, H, H > 300); pair(f, x + W * 1.5, y, H, H > 300); /* 작은 화면에서는 읽히지 않는 효과 글 대신 그림과 이름을 키우고, 싸우는 방식은 아래 한 줄로 적는다 */ const bad = Engine.checkDeck(d)[0], go = bad ? btn('덱 고치기', mend) : btn('시작', () => A.fight(foes()[S.foe])); go.id = 'quick';
-    $('#ready').replaceChildren(el('div.col.cover', {}, el('div.level', { role: 'group', 'aria-label': '상대 실력' }, [[0, '쉬움'], [1, '보통'], [2, '어려움']].map(([k, t]) => el('button', { 'aria-pressed': k === S.level, onclick: () => { Sound.play('tap'); S.level = k; A.store(); A.go('ready'); } }, t))), el('div.acts', {}, go)), one('내 덱', d, x, mv('deck'), bad), one('상대 덱', f, x + W, mv('foe')));
+    pair(d, x + W / 2, y, H, H > 300); pair(f, x + W * 1.5, y, H, H > 300); /* 작은 화면에서는 읽히지 않는 효과 글 대신 그림과 이름을 키우고, 싸우는 방식은 아래 한 줄로 적는다 */ const bad = Engine.checkDeck(d)[0], go = bad ? btn('덱 고치기', mend) : btn('시작', () => A.fight(foes()[S.foe]), '', 'u-swords'); go.id = 'quick';
+    $('#ready').replaceChildren(el('div.col.cover', {}, el('div.level', { role: 'group', 'aria-label': '상대 실력' }, [[0, '쉬움'], [1, '보통'], [2, '어려움']].map(([k, t]) => el('button', { 'aria-pressed': k === S.level, onclick: () => { Sound.play('tap'); S.level = k; A.store(); A.go('ready'); } }, t, el('i', { 'aria-hidden': true }, [0, 1, 2].map(n => el('i' + (n <= k ? '.on' : ''))))))) , el('div.acts', {}, go)), one('내 덱', d, x, mv('deck'), bad), one('상대 덱', f, x + W, mv('foe')));
   },
 };
 const curve = (d, c) => Object.entries(d.cards).reduce((a, [id, n]) => a + ((c === 7 ? DEFS[id].cost >= 7 : DEFS[id].cost === c) ? n : 0), 0);
@@ -202,7 +202,7 @@ A.fight = foe => {
 };
 const leave = () => { A.closeDetail(); T.typing = T.redraw = null; clearCards(heroes); strip(); for (const c of [...V.cards]) if (c.root.parent === V.tray || c.root.parent === V.lobby) V.removeCard(c); document.querySelectorAll('.scr').forEach(x => x.hidden = true); };
 /** 글 자리 맨 위의 메뉴 */
-const console_ = () => $('#tabs').replaceChildren(...[['lobby', '로비'], ['deck', '덱'], ['cards', '카드'], ['ready', '대전'], ['set', '설정', A.settings]].map(([k, n, fn]) => el('button.nav', { 'aria-current': k === tab ? 'page' : null, onclick: () => { Sound.play('tap'); (fn || (() => { edit = false; A.go(k); }))(); } }, n)));
+const console_ = () => $('#tabs').replaceChildren(...[['lobby', '로비', 'u-lobby'], ['deck', '덱', 'u-deck'], ['cards', '카드', 'u-cards'], ['ready', '대전', 'u-battle'], ['set', '설정', 'u-gear', A.settings]].map(([k, n, i, fn]) => el('button.nav', { 'aria-current': k === tab ? 'page' : null, onclick: () => { Sound.play('tap'); (fn || (() => { edit = false; A.go(k); }))(); } }, ic(i), n)));
 const keyOf = b => b?.tagName === 'BUTTON' ? b.id || b.getAttribute('aria-label') || b.textContent : null;
 /** 화면을 다시 그려도 글자판으로 옮겨 다니던 초점을 지킨다 */
 const refocus = fn => { const f = document.activeElement?.matches?.(':focus-visible') ? keyOf(document.activeElement) : null; fn(); if (f) [...document.querySelectorAll('#ui button')].find(b => keyOf(b) === f && b.offsetParent)?.focus({ preventScroll: true }); };

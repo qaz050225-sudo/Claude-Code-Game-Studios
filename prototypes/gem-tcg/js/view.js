@@ -11,7 +11,7 @@ const tween = V.tween = (dur, fn, e = ease.out) => new Promise(ok => { if (dur <
 V.wait = s => tween(s, () => {});
 /** 판 위 자리(월드 좌표). [나, 상대] 순서다. 네 줄이다: 유닛 다섯(z), 가운데에서 마주 보는 영웅 둘씩(hz). 전장을 굽는 도구(tools/bake/bake.py의 R)가 같은 숫자로 받침과 칸을 깎으므로 여기를 바꾸면 다시 구워야 한다. 공격과 수비에 나선 카드는 step만큼 나오며 lift만큼 떠오른다 */
 const LEN = 1 / Math.sin(50 * Math.PI / 180); // 50도로 내려다보면 길이가 0.77배로 보인다. 그만큼 늘여야 눕힌 카드도 5:7로 보인다
-const R = V.R = { slots: 5, deck: .72, z: [2.82, -2.82], hz: [1, -1], cz: 0, step: .1, lift: .34, gap: 1.74, heroX: [-1.74, 1.74], size: [1.34, 1.34], half: .48, gemAt: [[-5.72, 1.62], [-5.72, -1.5]], gemS: .5, dialX: 5.72, deckAt: [[5.72, 3.72], [-5.72, -3.3]] };
+const R = V.R = { slots: 5, deck: 1.34, z: [2.82, -2.82], hz: [1, -1], cz: 0, step: .1, lift: .34, gap: 1.74, heroX: [-1.74, 1.74], size: [1.34, 1.34], half: .48, gemAt: [[-5.72, 2], [-5.72, -.98]], gemS: .5, gemUp: .6, dialX: 5.72, deckAt: [[5.7, 3.46], [-5.7, -3]] };
 const slotAt = V.slotAt = (p, i) => v3((i - (R.slots - 1) / 2) * R.gap, .05, R.z[p]), heroAt = V.heroAt = (p, i) => v3(R.heroX[i ? 1 : 0], .06, R.hz[p]);
 const inset = k => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k)) || 0;
 /** 판 위 자리가 화면 어디에 보이는지 적어 둔다. 글자와 단추, 손가락 판정이 이 값을 쓴다 */
@@ -19,7 +19,7 @@ const layBattle = () => {
   const W = innerWidth, H = innerHeight; R.left = H * .16 + inset('--sl'); R.right = Math.min(H * .3, W * .16) + inset('--sr'); R.mid = W / 2;
   const at = (x, y, z) => { const q = V.project(v3(x, y, z)); return [q.x, q.y]; }; R.dial = at(R.dialX, 0, R.cz); R.dialW = V.px(depthOf(v3(R.dialX, 0, R.cz))) * 2.3; R.dial[0] = Math.min(R.dial[0], W - R.dialW * .52 - inset('--sr'));
   R.gem = R.gemAt.map(([x, z]) => { const q = at(x, 0, z), r = V.px(depthOf(v3(x, .5, z))) * R.gemS; return [q[0], q[1] - r * .1, r]; });
-  V.gems?.forEach((q, p) => { q.position.copy(ground(R.gem[p][0], R.gem[p][1], .3)); q.scale.setScalar(q.userData.s = R.gemS); }); /* 떠 있어도 고리 한가운데로 보이는 자리 */ R.top = at(0, 0, R.z[1] - R.size[1] * R.half * LEN)[1] - 4;
+  V.gems?.forEach((q, p) => { q.position.copy(ground(R.gem[p][0], R.gem[p][1] - R.gem[p][2] * .5, R.gemUp)); /* 떠 있어도 고리 한가운데 위로 보이는 자리 */ q.scale.setScalar(q.userData.s = R.gemS); }); if (V.dial) { V.dial.position.copy(ground(R.dial[0], R.dial[1], .1)); V.dial.scale.setScalar(R.dialW / 2 / V.px(depthOf(V.dial.position))); } R.top = at(0, 0, R.z[1] - R.size[1] * R.half * LEN)[1] - 4;
   V.decks?.forEach(d => d.seat()); slots?.();
 };
 const ground = (x, y, h = 0) => { aim(x, y); return ray.ray.intersectPlane(new T3.Plane(v3(0, 1, 0), -h), v3()) || v3(); };
@@ -55,7 +55,7 @@ const plane = () => V._pl ??= new T3.PlaneGeometry(1, 1.4, 10, 14); // 가이드
 /** 옆면과 그림자를 맡는 얇은 판. 종류마다 윤곽이 다르고, 뒷면만 보이는 카드는 유닛 윤곽을 쓴다 */
 const body = (type = 'unit', field = false) => (V._bt ??= {})[type + field] ??= (() => { const g = new T3.ExtrudeGeometry(new T3.Shape(Plate.rim(type, field).map(([x, y]) => new T3.Vector2((x - 500) * .00098, (700 - y) * .00098))), { depth: .026, bevelEnabled: false }); g.translate(0, 0, -.03); return g; })();
 const bodyMat = (color, u) => { const m = new T3.MeshStandardMaterial({ color, metalness: 0, roughness: .95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = DEF + BENDV + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=bend(transformed);'); }; m.customProgramCacheKey = () => 'body'; const cap = m.clone(); cap.onBeforeCompile = m.onBeforeCompile; cap.customProgramCacheKey = m.customProgramCacheKey; cap.colorWrite = cap.depthWrite = false; return [cap, m]; }; // 넓은 면은 그림자만 만든다. 보이는 면은 잘게 나눈 앞면과 뒷면이 맡는다
-const backMat = () => { if (!V._bk) { V._bk = faceMat(deformU(), '#cb953f'); const c = Relief.canvas(512, 717); Plate.back(c); const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4; t.premultiplyAlpha = true; V._bk.uniforms.uLab.value = t; } return V._bk; };
+const backMat = (field = false) => { const k = field ? '_bf' : '_bk'; if (!V[k]) { V[k] = faceMat(deformU(), '#cb953f'); const c = Relief.canvas(512, 717); Plate.back(c, field); const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4; t.premultiplyAlpha = true; V[k].uniforms.uLab.value = t; } return V[k]; };
 /** 카드 윤곽까지 거리. 좌우가 같아서 오른쪽 반의 꼭짓점 아홉 개만 쓴다 */
 const EDGE = 'float edge(vec2 p){ p.x=abs(p.x); float m=9.; bool on=false; for(int i=0;i<8;i++){ vec2 a=uP[i],b=uP[i+1],q=b-a,w=p-a; m=min(m,length(w-q*clamp(dot(w,q)/max(dot(q,q),1e-6),0.,1.))); if((a.y>p.y)!=(b.y>p.y)&&p.x<a.x+q.x*(p.y-a.y)/q.y) on=!on; } return on?-m:m; }';
 const edgeOf = (type, field = false) => (V._ed ??= {})[type + field] ??= (() => { const P = Plate.rim(type, field).filter(([x]) => x <= 500).map(([x, y]) => new T3.Vector2((500 - x) / 1000, (700 - y) / 1000)); if (P[0].x) P.unshift(new T3.Vector2(0, P[0].y)); while (P.length < 9) P.push(P.at(-1).clone()); return P; })();
@@ -106,13 +106,13 @@ class Card {
   stack(n) { for (const m of this.pile || []) m.removeFromParent(); this.pile = []; for (let i = 1; i < n; i++) { const m = new T3.Mesh(this.body.geometry, this.body.material[1]); m.position.set(.03 * i, -.036 * i, -.034 * i); this.in.add(m); this.pile.push(m); } return this; }
   dispose() { this.gone = true; this.root.removeFromParent(); this.tx?.dispose(); this.mat?.dispose(); this.body.material.forEach(m => m.dispose()); this.rim?.material.dispose(); }
 }
-/** 탁자 위의 덱 더미. 남은 장수만큼 쌓인다. */
+/** 탁자 위의 덱 더미. 남은 장수만큼 쌓인다. 판에 놓인 카드와 모양도 크기도 같다 */
 class Pile {
   constructor(p) { this.p = p; this.n = 0; this.root = new T3.Group(); if (p) this.root.rotation.y = Math.PI; const r = rng(31 + p); this.j = [...Array(70)].map(() => [(r() - .5) * .03, (r() - .5) * .03, (r() - .5) * .045]);
-    this.st = new T3.InstancedMesh(body(), new T3.MeshStandardMaterial({ color: '#8a7f6a', roughness: .95 }), 70); this.st.castShadow = this.st.receiveShadow = true; this.st.frustumCulled = false; this.st.count = 0; this.top = new Card(null); this.top.body.visible = false; this.root.add(this.st, this.top.root); V.battle.add(this.root); }
+    this.st = new T3.InstancedMesh(body('unit', true), new T3.MeshStandardMaterial({ color: '#8a7f6a', roughness: .95 }), 70); this.st.castShadow = this.st.receiveShadow = true; this.st.frustumCulled = false; this.st.count = 0; this.top = new Card(null); this.top.bk.material = backMat(true); this.top.body.visible = false; this.root.add(this.st, this.top.root); V.battle.add(this.root); }
   seat() { const [x, z] = R.deckAt[this.p]; this.root.position.set(x, .02, z); this.s = R.deck; this.set(this.n); }
   h(n = this.n) { return n * .013; }
-  set(n) { this.n = n = Math.max(0, Math.min(70, n)); const s = this.s || .72; this.st.count = n; for (let i = 0; i < n; i++) { const [x, z, r] = this.j[i]; O.position.set(x, this.h(i + 1), z); O.rotation.set(-Math.PI / 2, 0, r); O.scale.set(s, s * LEN, .42); O.updateMatrix(); this.st.setMatrixAt(i, O.matrix); } this.st.instanceMatrix.needsUpdate = true; const t = this.top.root; t.visible = n > 0; if (n) { const [x, z, r] = this.j[n - 1]; t.position.set(x, this.h() + .004, z); t.rotation.set(-Math.PI / 2, 0, r); t.scale.set(s, s * LEN, s); } }
+  set(n) { this.n = n = Math.max(0, Math.min(70, n)); const s = this.s || R.deck; this.st.count = n; for (let i = 0; i < n; i++) { const [x, z, r] = this.j[i]; O.position.set(x, this.h(i + 1), z); O.rotation.set(-Math.PI / 2, 0, r); O.scale.set(s, s * LEN, .42); O.updateMatrix(); this.st.setMatrixAt(i, O.matrix); } this.st.instanceMatrix.needsUpdate = true; const t = this.top.root; t.visible = n > 0; if (n) { const [x, z, r] = this.j[n - 1]; t.position.set(x, this.h() + .004, z); t.rotation.set(-Math.PI / 2, 0, r); t.scale.set(s, s * LEN, s); } }
   /** 맨 위 카드의 월드 위치 */
   tip() { const v = this.root.position.clone(); v.y = this.h() + .05; return v; }
 }
@@ -121,23 +121,6 @@ V.wake = (t = 1) => { awake = Math.max(awake, t); };
 V.Card = Card; V.cards = new Set();
 V.addCard = (id, o, g = V.battle) => { const c = new Card(id, o); g.add(c.root); V.cards.add(c); V.wake(); return c; };
 V.removeCard = c => { V.wake(); V.cards.delete(c); queue.delete(c); c.dispose(); };
-
-/* ---------- 보석: 육각으로 깎은 수정을 황동 받침에 물렸다. 넓은 윗면이 보는 사람을 향하고, 그 위에 체력 숫자가 놓인다 ---------- */
-const HEX = i => [Math.sin(i / 6 * Math.PI * 2), Math.cos(i / 6 * Math.PI * 2)];
-const gemGeo = c => {
-  const P = [], K = [], base = new T3.Color(c), pale = new T3.Color('#eaf6ff'), dark = base.clone().multiplyScalar(.2), L = v3(-.5, .62, .6).normalize();
-  const tri = (a, b, d, k, flat) => { const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize(); if (n.z < 0) { [b, d] = [d, b]; n.negate(); } const l = flat ? k : n.dot(L) - .42 + k, q = base.clone(); l > 0 ? q.lerp(pale, Math.min(.8, l * .95)) : q.lerp(dark, Math.min(.9, -l * 1.25)); for (const p of [a, b, d]) { P.push(p.x, p.y, p.z); K.push(q.r, q.g, q.b); } };
-  const ring = (r, z) => [...Array(6)].map((_, i) => { const [x, y] = HEX(i); return v3(x * r, y * r * 1.06, z); }), out = ring(1, 0), tab = ring(.68, .3), inn = ring(.36, .3), o = v3(0, 0, .3);
-  for (let i = 0; i < 6; i++) { const j = (i + 1) % 6, m = out[i].clone().add(out[j]).multiplyScalar(.5), w = [.04, -.2, -.1, -.26, -.14, .1][i]; tri(out[i], m, tab[i], .1); tri(m, tab[j], tab[i], 0); tri(m, out[j], tab[j], -.1); tri(tab[i], tab[j], inn[j], w, 1); tri(tab[i], inn[j], inn[i], w, 1); tri(inn[i], inn[j], o, -.16 - w * .5, 1); }
-  const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(K, 3)); g.computeVertexNormals(); return g;
-};
-/** 육각 고리(받침) */
-const collar = (r, w, h, b) => { const s = new T3.Shape(HEX6(r + w)), k = new T3.Path(HEX6(r)); s.holes.push(k); return new T3.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1 }); }, HEX6 = r => [...Array(6)].map((_, i) => { const [x, y] = HEX(i); return new T3.Vector2(x * r, y * r * 1.06); });
-const makeGem = c => {
-  const g = new T3.Group(), spin = new T3.Group(), m = new T3.ShaderMaterial({ vertexColors: true, uniforms: { uK: { value: 1 } }, vertexShader: 'varying vec3 c; void main(){ c=color; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform float uK; varying vec3 c; void main(){ gl_FragColor=vec4(c*uK,1.);\n#include <colorspace_fragment>\n}' });
-  const b = new T3.Mesh(gemGeo(c), m), brass = new T3.MeshStandardMaterial({ color: '#94794a', roughness: 1, metalness: 0, flatShading: true }), k = new T3.Mesh(collar(1, .17, .16, .03), brass), pit = new T3.Mesh(new T3.CircleGeometry(1.1, 6, Math.PI / 2), new T3.MeshBasicMaterial({ color: '#0a1018' })); k.position.z = -.08; pit.position.z = -.06;
-  /* 고를 수 있는 보석: 여섯 모서리 밖의 쐐기 여섯 개 */ const ag = new T3.BufferGeometry(), ap = []; for (let i = 0; i < 6; i++) { const [x, y] = HEX(i + .5), n = [-y, x]; for (const [r, s] of [[1.26, 0], [1.56, -.2], [1.56, .2]]) ap.push(x * r + n[0] * s, y * r * 1.06 + n[1] * s, .1); } ag.setAttribute('position', new T3.Float32BufferAttribute(ap, 3)); const aim = new T3.Mesh(ag, new T3.MeshBasicMaterial({ color: '#ff6a50', side: T3.DoubleSide, toneMapped: false })); aim.visible = false;
-  k.castShadow = k.receiveShadow = b.castShadow = true; spin.add(pit, k, b, aim); g.add(spin); spin.rotation.x = -DOWN; g.userData = { spin, m, brass, aim, s: .5, c, pulse: 0, life: 1, hot: 0 }; return g; };
 
 /* ---------- 무대 만들기 ---------- */
 /** 카메라: 자리와 각도는 늘 같고, 화면 비율에 따라 화각만 바뀐다. PIC은 구운 그림이 담은 창(접선 값). bake.py의 camera와 같아야 한다 */
@@ -166,7 +149,7 @@ const build = () => {
       vec2 q=(v-vec2(.5,.56))*vec2(1.4,1.3); float s=sin(v.x*5.+v.y*3.+uS*.11)*.5+sin(v.x*2.3-v.y*4.1-uS*.07)*.5; c*=(1.-.34*smoothstep(.5,1.1,length(q)))*(1.-.09*smoothstep(-.1,.9,s)); /* 가장자리를 눌러 판으로 눈을 모으고, 구름 그늘이 천천히 지나간다 */ c=mix(c,vec3(.043,.075,.114),smoothstep(-.02,.07,abs(v.y-.5)-.5+.02)); c*=uK;
       vec2 g=cameraPosition.xz-vd.xz*cameraPosition.y/min(vd.y,-.01); for(int i=0;i<3;i++) if(uL[i].w>.002){ vec2 e=(g-uL[i].xy)/uL[i].z; float a=max(0.,1.-dot(e,e)); c+=c*uLc[i]*uL[i].w*a*a; } /* 주문과 타격의 빛이 판에 비친다. 바탕 재질에 곱해지므로 흰 얼룩이 되지 않는다 */ gl_FragColor=vec4(c,1.); }` })); back.position.set(0, 0, 0); back.rotation.x = -DOWN; back.renderOrder = -10; back.frustumCulled = false; back.onAfterRender = r => r.clearDepth(); /* 판과 풍경은 늘 맨 뒤다. 손패처럼 화면 가까이 선 것이 바닥에 잘리지 않는다 */
   const B = V.battle = new T3.Group(); scene.add(B); B.add(back); const sh = new T3.Mesh(new T3.PlaneGeometry(20, 14), V.shade = new T3.ShadowMaterial({ opacity: .42, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .001; sh.receiveShadow = true; sh.renderOrder = -8; B.add(sh);
-  V.gems = [makeGem('#2468b4'), makeGem('#b0362c')]; V.gems.forEach(g => B.add(g)); makeSlots();
+  /* 색마다 빛을 삼키는 정도(빨강, 초록, 파랑) */ V.gems = [Jewel.gem('#2f86e0', [2.1, .62, .10], DOWN), Jewel.gem('#d8402e', [.10, 1.75, 1.6], DOWN)]; V.gems.forEach(g => B.add(g)); V.dial = Jewel.dial(DOWN); B.add(V.dial); makeSlots();
   V.decks = [0, 1].map(i => new Pile(i)); V.lobby = new T3.Group(); scene.add(V.lobby); V.tray = new T3.Group(); scene.add(V.tray);
   // 메뉴 바탕: 고른 덱이 싸울 전장의 풍경. 대전 준비에서는 상대 전장과 비스듬히 나란히 놓인다. 왼쪽 글 자리는 먹빛으로 가라앉힌다
   V.wash = new T3.Mesh(new T3.PlaneGeometry(2, 2), new T3.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uA: { value: blank }, uO: { value: blank }, uB: { value: blank }, uF: { value: 1 }, uG: { value: 0 }, uR: { value: new T3.Vector2(1, 1) }, uX: { value: new T3.Vector2(250, 1e5) }, uD: { value: new T3.Vector3(0, 0, 0) }, uP: { value: 1 }, uS: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
@@ -179,7 +162,7 @@ const build = () => {
         vec3 c=mix(tap(uO,at(p+dr,ca,z)),tap(uA,at(p+dr,ca,z)),uF); if(duel>.5){ c=mix(c,tap(uB,at(p-dr,cb,z))*uG,smoothstep(-.7,.7,e)); }
         vec2 q=(v-vec2(.62,.5))*vec2(1.15,1.25); c*=1.08-.4*smoothstep(.38,1.,length(q)); c=mix(c,INK,uD.x);
         float side=mix(.93*(1.-smoothstep(uX.x*.55,uX.x*1.42,p.x)), .965*(1.-smoothstep(-.6,.6,p.x-uX.x)), uD.z); c=mix(c,INK*(1.+.35*v.y),side);
-        c*=1.-.42*smoothstep(.24,0.,v.y)*(1.-uD.z);
+        c*=1.-.42*smoothstep(.24,0.,v.y)*(1.-uD.z); c=mix(c,INK,duel*.74*smoothstep(.46,.3,v.y)); /* 대전 준비의 덱 이름과 설명이 놓이는 아래쪽은 판 무늬를 가라앉힌다 */
         vec3 brass=vec3(.78,.62,.37); c=mix(c,brass*.8,uD.z*(1.-smoothstep(.4,1.2,abs(p.x-uX.x)))*(.35+.65*smoothstep(.5,0.,abs(v.y-.5)))); c=mix(c,brass,duel*(1.-smoothstep(.8,1.8,abs(e)))); c*=mix(1.,.55,duel*smoothstep(26.,0.,abs(e))*(1.-step(abs(e),1.8)));
         gl_FragColor=vec4(c*uP,1.); }` })); V.wash.renderOrder = -10; V.wash.frustumCulled = false; scene.add(V.wash);
   V.felt = new T3.Mesh(new T3.PlaneGeometry(40, 24), new T3.ShadowMaterial({ opacity: .3, depthWrite: false })); V.felt.receiveShadow = true; V.felt.renderOrder = -9; scene.add(V.felt);
@@ -267,22 +250,38 @@ V.dim = k => mood.to = k; V.dusk = k => mood.dto = k ? 1 : 0;
 V.shake = k => { if (!CALM.matches) shake = Math.max(shake, Math.min(.09, k * tune.shake * V.calm())); };
 
 /* ---------- 화살표 ---------- */
-/** 판 위에 눕는 각진 띠. 꺾이는 곳은 모서리를 비스듬히 자르고, 끝의 모양으로 뜻을 가른다: spear 날 선 촉(공격, 고르기), bar 가로막는 판(수비) */
-class Arrow {
-  constructor(color, kind = 'spear') { this.color = color; this.kind = kind; const c = new T3.Color(color), g = this.g = new T3.BufferGeometry(); this.lit = c.toArray(); this.shade = c.clone().multiplyScalar(.6).toArray(); this.root = new T3.Mesh(g, new T3.MeshBasicMaterial({ vertexColors: true, side: T3.DoubleSide, depthWrite: false, transparent: true, toneMapped: false })); this.root.renderOrder = 29; this.root.frustumCulled = false; V.battle.add(this.root); }
-  /** 띠를 따라 t(0~1) 자리의 점 */
-  at(t) { const L = this.way, D = L.map((p, i) => i ? p.distanceTo(L[i - 1]) : 0); let d = t * D.reduce((a, b) => a + b, 0); for (let i = 1; i < L.length; i++) { if (d <= D[i] || i === L.length - 1) return L[i - 1].clone().lerp(L[i], D[i] ? Math.min(1, d / D[i]) : 1); d -= D[i]; } }
-  set(a, b, via = []) {
-    this.a = a.clone(); this.b = b.clone(); const raw = [a, ...via, b], way = [raw[0].clone()]; for (let i = 1; i < raw.length - 1; i++) { const p = raw[i], u = raw[i - 1].clone().sub(p), w = raw[i + 1].clone().sub(p), c = Math.min(.16, u.length() * .45, w.length() * .45); way.push(p.clone().addScaledVector(u.normalize(), c), p.clone().addScaledVector(w.normalize(), c)); } way.push(raw.at(-1).clone()); this.way = way;
-    const pos = [], col = [], tri = (A, B, C, k) => { for (const p of [A, B, C]) { pos.push(p.x, p.y, p.z); col.push(...k); } }, n = way.length, H = this.kind === 'bar' ? .07 : .3, last = way[n - 1].clone().sub(way[n - 2]), len = last.length() || 1; last.divideScalar(len);
-    const ribbon = (w, y, k, cut) => { const P = way.map(p => p.clone()); P[n - 1].addScaledVector(last, -Math.min(cut, len * .9)); const N = P.map((p, i) => { const d0 = i ? p.clone().sub(P[i - 1]).normalize() : null, d1 = i < n - 1 ? P[i + 1].clone().sub(p).normalize() : null, d = (d0 && d1 ? d0.clone().add(d1) : d0 || d1).normalize(), m = d0 && d1 ? 1 / Math.max(.6, d.dot(d1)) : 1; return v3(-d.z, 0, d.x).multiplyScalar(w * m); }); for (let i = 0; i < n - 1; i++) { const q = [P[i].clone().add(N[i]), P[i].clone().sub(N[i]), P[i + 1].clone().sub(N[i + 1]), P[i + 1].clone().add(N[i + 1])]; for (const p of q) p.y += y; tri(q[0], q[1], q[2], k); tri(q[0], q[2], q[3], k); } };
-    const side = v3(-last.z, 0, last.x), tip = way[n - 1], dark = [.006, .008, .014], at = (f, s, y) => tip.clone().addScaledVector(last, f).addScaledVector(side, s).setY(tip.y + y);
-    ribbon(.085, 0, dark, H * .8); if (this.kind === 'bar') { tri(at(.05, -.4, .001), at(.05, .4, .001), at(-.13, .4, .001), dark); tri(at(.05, -.4, .001), at(-.13, .4, .001), at(-.13, -.4, .001), dark); } else tri(at(.07, 0, .001), at(-H - .05, .27, .001), at(-H - .05, -.27, .001), dark);
-    ribbon(.045, .004, this.lit, H * .8); if (this.kind === 'bar') { tri(at(.01, -.36, .006), at(.01, .36, .006), at(-.045, .36, .006), this.lit); tri(at(.01, -.36, .006), at(-.045, .36, .006), at(-.045, -.36, .006), this.lit); tri(at(-.045, -.36, .006), at(-.045, .36, .006), at(-.09, .36, .006), this.shade); tri(at(-.045, -.36, .006), at(-.09, .36, .006), at(-.09, -.36, .006), this.shade); } else { tri(at(0, 0, .006), at(-H, .2, .006), at(-H * .86, 0, .006), this.lit); tri(at(0, 0, .006), at(-H * .86, 0, .006), at(-H, -.2, .006), this.shade); }
-    this.g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); this.g.setAttribute('color', new T3.Float32BufferAttribute(col, 3)); return this;
+/** 카드에서 솟아올라 대상 위로 내려꽂히는 포물선. 가운데가 솟은 두 면짜리 날이라 휘는 곳마다 볕과 그늘이 갈리고, 갈수록 넓어져 어디로 가는지 보인다. 판에는 그림자가 따라간다.
+ *  끝의 모양으로 뜻을 가른다: spear 날 선 촉(공격, 고르기), bar 가로막는 방패판(수비) */
+const ARC = 30; class Arrow {
+  constructor(color, kind = 'spear') {
+    this.color = color; this.kind = kind; const g = this.g = new T3.BufferGeometry(), n = ARC * 6 * 5 + 36; for (const [k, z] of [['position', 3], ['aK', 3]]) g.setAttribute(k, new T3.BufferAttribute(new Float32Array(n * z), z).setUsage(T3.DynamicDrawUsage));
+    /* aK: x 띠를 따라 온 정도, y 0 그림자 1 테 2 볕 드는 면 3 그늘진 면 */ this.m = new T3.ShaderMaterial({ transparent: true, depthWrite: false, side: T3.DoubleSide, uniforms: { uC: { value: new T3.Color(color) }, uO: { value: 1 }, uG: { value: 0 }, uT: { value: 0 } }, vertexShader: 'attribute vec3 aK; varying vec3 k; void main(){ k=aK; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `uniform vec3 uC; uniform float uO,uG,uT; varying vec3 k; void main(){ if(k.x>uG) discard; float w=fract(k.x*1.15-uT*.7), run=smoothstep(.55,.8,w)*smoothstep(1.,.86,w)*step(1.5,k.y); vec3 c=k.y<.5?vec3(.002,.003,.006):k.y<1.5?vec3(.006,.008,.014):k.y<2.5?mix(uC,vec3(1.),.16):uC*.52; c=mix(c,vec3(1.),run*(k.y<2.5?.34:.12)); float a=(k.y<.5?.26:1.)*uO*smoothstep(0.,.10,k.x); if(a<.01) discard; gl_FragColor=vec4(c,a);
+      #include <colorspace_fragment>
+    }` }); this.root = new T3.Mesh(g, this.m); this.root.renderOrder = 29; this.root.frustumCulled = false; this.root.onBeforeRender = () => { this.m.uniforms.uT.value = CALM.matches ? 0 : time; }; V.battle.add(this.root); this.t0 = time;
+  }
+  fade(k) { this.m.uniforms.uO.value = k; }
+  /** 처음 나타날 때 카드에서 대상까지 뻗어 나간다 */
+  grow(d = .26) { this.m.uniforms.uG.value = 0; tween(d * tune.speed, t => { this.m.uniforms.uG.value = t * 1.01; }, ease.io); return this; }
+  /** 포물선 위 t(0~1) 자리의 점 */
+  at(t) { const { a, b, c, d } = this, q = 1 - t; return a.clone().multiplyScalar(q * q * q).addScaledVector(c, 3 * q * q * t).addScaledVector(d, 3 * q * t * t).addScaledVector(b, t * t * t); }
+  /** a에서 솟아 b로 내려간다. low는 낮게 넘는 선(수비). 위아래로 마주 보면 옆으로도 조금 휘어 곧은 줄로 보이지 않는다 */
+  set(a, b, low = 0) {
+    this.a = a.clone(); this.b = b.clone(); const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || .01, h = (low ? .7 : 1) + Math.min(1.5, L * .3), up = Math.abs(dz) / L, bow = (a.x + b.x < -.2 ? -1 : 1) * up * up * Math.min(1.1, .22 + L * .17) * (Math.abs(dx) > .4 ? Math.sign(dx) * Math.sign(a.x + b.x || 1) * -.4 || .4 : 1);
+    /* 맨 윗줄에서 떠나면 꼭대기가 화면 위로 나가 곧은 줄로 보인다. 화면 안에 들 때까지 높이를 낮추고(s) 그만큼 옆으로 부풀려 굽은 모양을 지킨다. 아래로 향하는 것은 처음부터 옆으로 던지듯 휜다 */
+    const side = Math.abs(dx) > .4 ? Math.sign(dx) : Math.sign(bow) || 1, down = dz > .6 ? 1 : 0; for (let s = down * .5; s < 1; s += .125) { const k = 1 - s * (down ? .9 : .5), o = side * s * (down ? Math.abs(dx) > .4 ? .55 : 1.1 : -.5), w = s * down; this.c = a.clone().add(v3(dx * (.16 + .7 * w) + bow + o, h * k, dz * (.2 - .22 * w))); this.d = a.clone().add(v3(dx * (.84 + .3 * w) + bow + o, h * k * 1.12, dz * (.92 - .42 * w))); let top = 1e9; for (let t = .1; t < .9; t += .1) top = Math.min(top, V.project(this.at(t)).y); if (top > innerHeight * (down ? .07 : .012)) break; } if (!this.shown) { this.shown = true; this.m.uniforms.uG.value = 1.01; }
+    const P = this.g.attributes.position.array, K = this.g.attributes.aK.array; let i = 0; const put = (p, t, k) => { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; K[i * 3] = t; K[i * 3 + 1] = k; i++; }, tri = (A, B, C, t, k) => { put(A, t, k); put(B, t, k); put(C, t, k); };
+    const eye = p => base.clone().sub(p).normalize(), pts = [], stop = this.kind === 'bar' ? .12 : .26; let cut = 1; while (cut > .6 && this.at(cut).distanceTo(this.b) < stop) cut -= .01; for (let j = 0; j <= ARC; j++) pts.push(this.at(j / ARC * cut)); const frame = j => { const t = pts[Math.min(ARC, j + 1)].clone().sub(pts[Math.max(0, j - 1)]).normalize(), e = eye(pts[j]), s = t.clone().cross(e).normalize(); return [t, s, e]; }, F = pts.map((_, j) => frame(j)), wide = j => .032 + .062 * (j / ARC) ** 1.3;
+    const strip = (f, k) => { for (let j = 0; j < ARC; j++) { const [A, B] = f(j), [C, D] = f(j + 1), t = j / ARC * .9, u = (j + 1) / ARC * .9; put(A, t, k); put(B, t, k); put(D, u, k); put(A, t, k); put(D, u, k); put(C, u, k); } };
+    strip(j => { const p = pts[j], y = .13, w = wide(j) * 1.5; const g = v3(p.x + (p.y - y) * .16, y, p.z + (p.y - y) * .12), t = F[j][0], s = v3(-t.z, 0, t.x); s.lengthSq() < .01 ? s.set(1, 0, 0) : s.normalize(); return [g.clone().addScaledVector(s, w), g.clone().addScaledVector(s, -w)]; }, 0);
+    strip(j => { const [, s] = F[j], w = wide(j) + .026; return [pts[j].clone().addScaledVector(s, w), pts[j].clone().addScaledVector(s, -w)]; }, 1);
+    strip(j => { const [, s, e] = F[j]; return [pts[j].clone().addScaledVector(s, -wide(j)).addScaledVector(e, .01), pts[j].clone().addScaledVector(e, .012)]; }, 2); strip(j => { const [, s, e] = F[j]; return [pts[j].clone().addScaledVector(e, .012), pts[j].clone().addScaledVector(s, wide(j)).addScaledVector(e, .01)]; }, 3);
+    /* 촉은 늘 보는 사람을 향해 펴진다. 내려꽂히는 각도 때문에 짧아 보이지 않게 */ const tip = this.b, e = eye(tip), l = this.at(1).sub(this.at(cut)); l.addScaledVector(e, -l.dot(e)).normalize(); const s = l.clone().cross(e).normalize(), q = (f, w, z) => tip.clone().addScaledVector(l, f).addScaledVector(s, w).addScaledVector(e, z);
+    if (this.kind === 'bar') { const H = [[-.16, -.3], [.04, -.3], [.17, 0], [.04, .3], [-.16, .3]], o = H.map(([f, w]) => [f * 1.3 + (f < 0 ? -.01 : .02), w * 1.16]); for (const [Q, z, k] of [[o, .02, 1], [H, .03, 0]]) for (let j = 1; j < 4; j++) { const [A, B, C] = [Q[0], Q[j], Q[j + 1]]; tri(q(...A, z), q(...B, z), q(...C, z), 1, k || (j < 2 ? 2 : 3)); } }
+    else { const H = .42, W = .23; tri(q(.07, 0, .02), q(-H - .05, -W - .06, .02), q(-H * .72, 0, .02), 1, 1); tri(q(.07, 0, .02), q(-H * .72, 0, .02), q(-H - .05, W + .06, .02), 1, 1); tri(q(0, 0, .03), q(-H, -W, .03), q(-H * .74, 0, .03), 1, 2); tri(q(0, 0, .03), q(-H * .74, 0, .03), q(-H, W, .03), 1, 3); }
+    this.g.setDrawRange(0, i); this.g.attributes.position.needsUpdate = this.g.attributes.aK.needsUpdate = true; return this;
   }
   shatter() { if (this.a) for (let i = 1; i <= 9; i++) V.burst(this.at(i / 9), 4, this.color, 1.8, .8); this.remove(); }
-  remove() { this.root.removeFromParent(); this.g.dispose(); this.root.material.dispose(); }
+  remove() { this.root.removeFromParent(); this.g.dispose(); this.m.dispose(); }
 }
 V.arrow = (c, kind) => new Arrow(c, kind);
 
@@ -293,7 +292,7 @@ const quality = () => { const n = innerWidth * innerHeight; return CHEAP ? 1 : M
 const fit = V.fit = () => {
   const w = innerWidth, h = innerHeight; ren.setPixelRatio(quality()); ren.setSize(w, h); cam.aspect = w / h; look.set(0, 0, 0);
   if (stage === 'battle') {
-    const a = w / h, y = Math.min(Math.max(PIC.t - PIC.b, .862 / a), 2 * PIC.x / a, Math.max(.525, .98 / a)), x = y * a / 2, lo = Math.max(PIC.b - Math.max(0, y - PIC.t + PIC.b) * .7, -.191 - (y - .336) * .79), n = cam.near; /* 네 줄이 차지하는 높이는 .336. 남는 자리의 여덟을 아래 손패에, 둘을 위에 준다 */
+    const a = w / h, y = Math.min(Math.max(PIC.t - PIC.b, .905 / a), 2 * PIC.x / a, Math.max(.525, .98 / a)), x = y * a / 2, lo = Math.max(PIC.b - Math.max(0, y - PIC.t + PIC.b) * .7, -.191 - (y - .336) * .79), n = cam.near; /* 네 줄이 차지하는 높이는 .336. 남는 자리의 여덟을 아래 손패에, 둘을 위에 준다 */
     cam.position.copy(EYE); cam.rotation.set(-DOWN, 0, 0); cam.projectionMatrix.makePerspective(-x * n, x * n, (lo + y) * n, lo * n, n, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   } else { cam.fov = 26; cam.position.set(0, 0, 14); cam.lookAt(look); cam.updateProjectionMatrix(); }
   V.wash.material.uniforms.uR.value.set(w, h);
@@ -337,7 +336,7 @@ V.frame = dt => { paintSome();
   for (const c of V.cards) c.tick(dt); if (stage === 'battle' && spot && !CALM.matches && (moteT += dt * spot.mote[3] * V.calm()) > 1) { moteT = 0; const [k, c, z, , v] = spot.mote; V.spark(v3((Math.random() - .5) * 16, .4 + Math.random() * 2, -4.5 + Math.random() * 7), { kind: k, color: c, n: 1 / Math.max(.4, V.calm()), size: z, life: 6, pow: .5, up: v * 1.4, grav: v * .06, drag: .12, sway: .16 }); }
   /* 로비와 대전 준비에도 그 전장의 잎과 꽃잎이 떠다닌다 */ if ((stage === 'lobby' || stage === 'duel') && V.mote && !CALM.matches && (moteT += dt * V.mote.mote[3] * V.calm() * .8) > 1) { moteT = 0; const [k, c, z, , v] = V.mote.mote; V.spark(V.screen(Math.random() * 2.2 - .9, v < 0 ? 1.05 : Math.random() * 1.6 - 1, 8.5 + Math.random() * 5), { kind: k, color: c, n: 1 / Math.max(.4, V.calm()), size: z * .8, life: 8, pow: .3, up: v * 1.2, grav: v * .05, drag: .1, sway: .16 }); }
   for (const l of lights) if (l.t < l.d) { l.t += d2; const x = Math.min(1, l.t / l.d); l.at.w = l.k * Math.min(1, x / .14) * (1 - x) ** 1.7; }
-  for (const g of V.gems) { const u = g.userData; u.pulse *= Math.exp(-dt * 5); u.m.uniforms.uK.value = .62 + .38 * u.life + u.pulse * .8; u.aim.visible = !!u.hot; u.spin.scale.setScalar(1 + u.pulse * .08); }
+  if (stage === 'battle') { for (const g of V.gems) Jewel.turn(g, time, dt, CALM.matches); V.dial.tick(time, dt, CALM.matches); }
   mood.dim += (mood.to - mood.dim) * (1 - Math.exp(-dt * 7)); mood.dusk += (mood.dto - mood.dusk) * (1 - Math.exp(-dt * 1.2)); sun.color.copy(NOON).lerp(DUSK, mood.dusk * .35); sun.intensity = sunI * (1 - mood.dim * .24) * (1 - mood.dusk * .12); V.hemi.intensity = hemiI * (1 - mood.dim * .2); V.back.material.uniforms.uK.value = (1 - mood.dim * .5) * (1 - mood.dusk * .06); V.back.material.uniforms.uS.value = V.wash.material.uniforms.uS.value = CALM.matches ? 0 : time; pts.material.uniforms.uT.value = time; pts.material.uniforms.uPx.value = ren.domElement.height / 2;
   if (chips.length || inst.userData.live) { inst.userData.live = chips.length; let i = 0; for (let k = chips.length - 1; k >= 0; k--) { const c = chips[k]; c.l += dt; if (c.l > c.m) { chips.splice(k, 1); continue; } c.v.y -= 13 * dt; c.p.addScaledVector(c.v, dt); if (c.p.y < .04) { c.p.y = .04; c.v.y *= -.35; c.v.x *= .6; c.v.z *= .6; c.w *= .5; } c.r += c.w * dt; O.position.copy(c.p); O.rotation.set(c.r, c.r * .7, c.r * .3); O.scale.setScalar(c.s * Math.min(1, (c.m - c.l) * 5)); O.updateMatrix(); inst.setMatrixAt(i, O.matrix); inst.setColorAt(i++, C.set(c.c)); } inst.count = Math.max(1, i); if (!i) { O.scale.setScalar(0); O.updateMatrix(); inst.setMatrixAt(0, O.matrix); } inst.instanceMatrix.needsUpdate = inst.instanceColor.needsUpdate = true; }
   shake *= Math.exp(-dt * 10); cam.position.copy(base); if (stage === 'battle' && shake > .003) { cam.position.x += (Math.sin(time * 71) + Math.sin(time * 43 + 2)) * .25 * shake; cam.position.y += (Math.sin(time * 59 + 1) + Math.sin(time * 37 + 4)) * .25 * shake; } /* 프레임마다 튀는 난수 대신 이어지는 물결로 흔든다. 폭은 그대로다 */

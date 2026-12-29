@@ -238,4 +238,4 @@ PAL = {
 }
 def dress(w, id):
     """전장 id의 소품을 놓고, 소품에 달린 등불 목록을 돌려준다. 왼쪽 날개 아래에는 테이블 위의 작은 물건이 하나씩 놓인다"""
-    LAMPS.clear(); k = Kit(w); globals()['p_' + id](k); globals()['t_' + id](k, -5.72, -.03, 3.45); return LAMPS[:]
+    LAMPS.clear(); k = Kit(w); globals()['p_' + id](k); globals()['t_' + id](k, -5.72, -.03, 3.8); return LAMPS[:]

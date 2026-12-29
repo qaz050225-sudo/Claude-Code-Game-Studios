@@ -23,7 +23,7 @@ S.button = (s, t, o = {}) => {
     case 'swap': return { look: 'go', on: true, label: o.marks.size ? `${o.marks.size}장 교체` : '이대로 시작', tab: '', hint: '고른 카드를 바꾸고 대전을 시작합니다' };
     case 'ask': return o.asking.must ? { look: 'ask', on: false, label: '고르세요', tab: '', hint: '대상을 하나 골라야 합니다' } : { look: 'ask', on: true, label: '취소', tab: '', hint: '고르기를 그만두고 되돌아갑니다' };
     case 'main': return plan ? { look: 'strike', on: true, label: `공격 ${plan}`, tab: '공격 확정', hint: `고른 유닛 ${plan}명으로 공격합니다` } : s.passes ? { look: 'go', on: true, label: '라운드 끝', tab: '내 차례', hint: '둘 다 넘겨서 라운드를 끝냅니다' } : { look: 'go', on: true, label: '넘기기', tab: '내 차례', hint: '행동을 상대에게 넘깁니다' };
-    case 'response': return { look: 'guard', on: true, label: guards ? `수비 ${guards}` : s.atk.guards.length ? '이대로 진행' : E.guards(s, s.turn).length ? '막지 않기' : '대응 안\u00a0함', tab: guards ? '수비 확정' : E.guards(s, s.turn).length ? '막을 차례' : '대응할 차례', hint: guards ? `고른 유닛 ${guards}명으로 막습니다` : '더 하지 않고 공격을 처리합니다' };
+    case 'response': return { look: 'guard', on: true, label: guards ? `수비 ${guards}` : s.atk.guards.length ? '이대로 진행' : '넘기기', tab: guards ? '수비 확정' : E.guards(s, s.turn).length ? '막을 차례' : '대응할 차례', hint: guards ? `고른 유닛 ${guards}명으로 막습니다` : '더 하지 않고 공격을 처리합니다' };
     case 'foe': return { look: 'wait', on: false, label: '상대 차례', tab: '', hint: '상대가 행동하고 있습니다' };
     case 'auto': return { look: 'busy', on: false, label: '자동 대전', tab: '', hint: '' };
     case 'over': return { look: 'busy', on: false, label: '끝', tab: '', hint: '' };

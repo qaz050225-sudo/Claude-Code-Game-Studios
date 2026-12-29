@@ -7,7 +7,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import props
 GEO, OUT, WHICH, WHAT = sys.argv[1:5]; SPP = int(sys.argv[5]) if len(sys.argv) > 5 else 96; K = float(sys.argv[6]) if len(sys.argv) > 6 else 1
 S50 = math.sin(math.radians(50)); C50 = math.cos(math.radians(50)); LEN = 1 / S50
-R = dict(size=1.34, ratio=.96, gap=1.74, unit=2.82, hero=1.0, heroX=1.74, gem=(-5.72, (1.62, -1.5)), deck=.72, deckAt=((5.72, 3.72), (-5.72, -3.3)))
+R = dict(size=1.34, ratio=.96, gap=1.74, unit=2.82, hero=1.0, heroX=1.74, gem=(-5.72, (2.0, -.98)), deck=1.34, deckAt=((5.7, 3.46), (-5.7, -3.0)))
 CW = R['size']; CD = CW * R['ratio'] * LEN
 SUN = Vector((-.55, .42, .72)).normalized()
 
@@ -183,7 +183,7 @@ def board(w, st):
         for r0, r1, m, y in ((.98, .80, 'plinth', .07), (.80, .74, 'trim', .085), (.74, .66, 'mine' if sg > 0 else 'foe', .06)): w.ring(m, ngon(6, gx, gz, r0 * .86, 0, LEN * .97), ngon(6, gx, gz, r1 * .86, 0, LEN * .97), Y - .05, Y + y, .01)
         w.prism('cell', ngon(6, gx, gz, .66 * .86, 0, LEN * .97), Y - .1, Y - .02, 0)
         # 덱 자리
-        dx, dz = R['deckAt'][0 if sg > 0 else 1]; d = R['deck']; a = rect(dx, dz, d + .26, d * 1.4 * LEN + .22, .15); b = rect(dx, dz, d + .12, d * 1.4 * LEN + .1, .1); w.ring('slot', a, b, Y - .05, Y + .045, .012); w.prism('cell', b, -.2, Y + .004, 0)
+        dx, dz = R['deckAt'][0 if sg > 0 else 1]; d = R['deck']; e = d * R['ratio'] * LEN; a = rect(dx, dz, d + .2, e + .18, .17); b = rect(dx, dz, d + .08, e + .06, .13); w.ring('slot', a, b, Y - .05, Y + .045, .012); w.prism('cell', b, -.2, Y + .004, 0)
     st.get('extra', lambda w: None)(w)
 
 def m_diamond(w, x, z, y): w.prism('trim', ngon(4, x, z, .22, 0, 1.35), y - .05, y + .008, .005); w.prism('panel', ngon(4, x, z, .175, 0, 1.35), y - .05, y + .012, .004); w.prism('trim', ngon(4, x, z, .075, 0, 1.35), y - .05, y + .016, .005)

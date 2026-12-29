@@ -26,6 +26,7 @@
 | `js/themes.js` | 임페라토르, 카이반, 나머지 대천경 카드와 아이콘 지정 | |
 | `js/engine.js` | 규칙. 화면을 전혀 모른다 | `Engine` |
 | `js/ai.js` | 상대 AI | `aiAct`, `aiMatch` |
+| `js/jewel.js` | 떠서 도는 보석(빛이 안에서 꺾이고 되비치는 셰이더)과 오른쪽 원반(테, 알, 정신 칸) | `Jewel` |
 | `js/view.js` | 3D 장면, 카메라, 판 위 자리(`V.R`), 이펙트. 이펙트도 번지는 빛 없이 단색 색면으로 그린다 | `View` |
 | `assets/arena/*.js` | 전장 여섯 곳의 구운 그림. 판과 가림(`이름_board.js`: 물, 불빛, 잎이 움직일 곳), 메뉴 풍경(`이름_vista.js`). 손으로 고치지 않고 다시 굽는다 | `Arena.pic` |
 | `tools/bake/` | 전장을 짓고 굽는 도구. 게임에는 들어가지 않는다. `README.md`에 순서 | |
