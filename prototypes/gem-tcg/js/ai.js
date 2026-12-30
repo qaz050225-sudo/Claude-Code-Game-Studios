@@ -8,11 +8,21 @@ const entVal = (e) => (e.atk * 1.15 + e.hp * 0.8) * (e.kind === 'hero' ? 0.75 : 
 const side = (s, p) => {
   const P = s.P[p]; let v = P.gem * 1.6 - (P.gem < 8 ? (8 - P.gem) * 1.5 : 0) + Math.min(P.hand.length, 9) * 1.4 + P.mind * 0.05;
   for (const e of P.field) v += 0.8 + entVal(e);
-  for (const h of P.heroes) if (!h.dead) v += 9 + entVal(h) + (h.evolved ? 9 : 7 * Math.min(1, h.cnt / tune[DEFS[h.id].need]));
+  for (const h of P.heroes) if (!h.dead) v += 9 + entVal(h) + (h.evolved ? (h.lane >= 0 ? 9 : 6) : 7 * Math.min(1, h.cnt / tune[DEFS[h.id].need]));
   for (const c of P.hand) v += (c.a + c.h) * 0.5 - c.dc * 0.6 + (c.zero ? 1 : 0);
   return v;
 };
-const score = (s, p) => s.winner !== null ? (s.winner === p ? 1e4 : -1e4) : side(s, p) - side(s, 1 - p);
+/** p가 다음에 공격할 때 칸마다 얻는 것. 맞은편이 비면 보석, 서 있으면 주고받는 셈. 이번 라운드에 바로 칠 수 있으면 더 크게 본다 */
+const reach = (s, p) => {
+  const soon = s.token === p && !s.attacked, k = soon ? 0.95 : s.token === p ? 0.45 : 0.6; let v = 0;
+  for (const e of E.line(s, p)) {
+    if (e.atk <= 0) continue; const now = !soon || e.kind === 'hero' || e.born !== s.round || e.kw['기습'], n = e.atk * (e.kw['치명'] ? 2 : 1), x = E.at(s, 1 - p, e.lane), w = now ? k : 0.45;
+    if (!x) { const G = s.P[1 - p].gem; v += w * (n * 1.6 + (n >= G ? 40 : 0)); continue; }
+    const kill = n >= x.hp ? entVal(x) + (x.kind === 'hero' ? 9 : 1) : n * 0.5, lose = x.atk >= e.hp ? entVal(e) + (e.kind === 'hero' ? 9 : 1) : x.atk * 0.5; v += w * Math.max(0, kill - lose * 0.8) * 0.7;
+  }
+  return v;
+};
+const score = (s, p) => s.winner !== null ? (s.winner === p ? 1e4 : -1e4) : side(s, p) - side(s, 1 - p) + reach(s, p) - reach(s, 1 - p);
 /** 복사본에 행동을 적용하고, 대응 단계가 남으면 서로 넘긴 것으로 보고 점수를 낸다 */
 const trySim = (s, p, a) => {
   const c = E.clone(s); c.seed = (c.seed ^ 0x5bd1e995) | 0;
@@ -30,24 +40,17 @@ const cardActions = (s, p, c) => {
   for (const mode of E.modes(s, p, c)) {
     if (s.phase === 'response' && mode !== 'spell') continue;
     const T = E.targets(s, p, c, mode), ts = T && T.length ? T : T && mode !== 'summon' ? [] : [undefined];
-    const reps = mode === 'summon' && P.field.length >= tune.field_max ? P.field.map(u => u.uid) : [undefined];
-    const amb = mode === 'summon' && E.isPrep(s) && DEFS[c.id].kw.includes('기습') ? [...E.attackTargets(s, p, { kw: { 기습: 1 } })] : [undefined];
-    for (const target of ts) for (const replace of reps) for (const attack of amb) out.push({ type: 'play', uid: c.uid, mode, target, replace, attack });
+    const full = mode === 'summon' && !E.room(s, p), reps = full ? P.field.map(u => u.uid) : [undefined], lanes = mode === 'summon' && !full ? E.freeLanes(s, p) : [undefined];
+    for (const target of ts) for (const replace of reps) for (const lane of lanes) out.push({ type: 'play', uid: c.uid, mode, target, replace, lane });
   }
   return out;
 };
 const attackPlan = (s, p) => {
   const as = E.attackers(s, p); if (!as.length) return null;
   let best = { v: -Infinity, list: [] };
-  const test = list => { if (!list.length) return; const v = trySim(s, p, { type: 'attack', list }); if (v !== null && v > best.v) best = { v, list }; };
-  const T = E.attackTargets(s, p, as[0]);
-  for (const t of T) test(as.filter(a => E.attackTargets(s, p, a).includes(t)).map(a => ({ a: a.uid, t })));
-  let list = [], cur = -Infinity; // 하나씩 더해 가며 이득이 있을 때만 붙인다
-  for (const a of [...as].sort((x, y) => y.atk - x.atk)) {
-    let b = null; for (const t of E.attackTargets(s, p, a)) { const l = [...list, { a: a.uid, t }], v = trySim(s, p, { type: 'attack', list: l }); if (v !== null && v > cur) { cur = v; b = l; } }
-    if (b) list = b;
-  }
-  if (cur > best.v) best = { v: cur, list };
+  const test = as => { const v = trySim(s, p, { type: 'attack', list: as.map(a => ({ a: a.uid })) }); if (v !== null && v > best.v) best = { v, list: as.map(a => ({ a: a.uid })) }; return v ?? -Infinity; };
+  test(as); let list = [], cur = -Infinity; // 하나씩 더해 가며 이득이 있을 때만 붙인다
+  for (const a of [...as].sort((x, y) => y.atk - x.atk)) { const v = test([...list, a]); if (v > cur) { cur = v; list.push(a); } }
   return best;
 };
 /** p의 다음 행동을 고른다. level: 0 쉬움, 1 보통, 2 어려움 */
@@ -61,12 +64,15 @@ globalThis.aiAct = (s, p, level = 2) => {
   }
   let best = null, bv = -Infinity;
   const consider = (a, bonus = 0) => { const v = trySim(s, p, a); if (v === null) return; const w = v + bonus + noise(); if (w > bv) { bv = w; best = a; } };
+  /** 영웅을 옮기는 일은 차례를 쓰지 않는다. 옮길 만한 값이 있을 때만 옮긴다 */
+  const heroes = cost => { for (const m of E.heroMoves(s, p)) consider({ type: 'hero', uid: m.uid, lane: m.lane }, -cost - m.cost * 0.5); };
   if (s.phase === 'response') {
     consider({ type: 'respond' }, 0.4);
     let gs = [], gv = trySim(s, p, { type: 'respond' });
     for (const g of E.guards(s, p)) { let b = null; for (const x of s.atk.list) { const l = [...gs, { g: g.uid, a: x.a }], v = trySim(s, p, { type: 'respond', guards: l }); if (v !== null && v > gv + 0.01) { gv = v; b = l; } } if (b) gs = b; }
     if (gs.length) consider({ type: 'respond', guards: gs }, 0.2);
     for (const c of P.hand) if (E.playable(s, p, c)) for (const a of cardActions(s, p, c)) consider({ type: 'respond', guards: gs, uid: a.uid, target: a.target }, -0.8);
+    heroes(0.3);
     return best || { type: 'respond' };
   }
   const now = score(s, p); bv = now + 0.15; best = { type: 'pass' };
@@ -75,6 +81,7 @@ globalThis.aiAct = (s, p, level = 2) => {
     if (!E.playable(s, p, c)) continue; const k = c.id + c.a + '/' + c.h + '/' + E.cost(s, p, c); if (seen.has(k)) continue; seen.add(k);
     for (const a of cardActions(s, p, c)) if (!idles(s, p, c, a)) consider(a, 0.5); // 정신은 다음 라운드로 넘어가지 않으니 쓰는 쪽을 조금 선호
   }
+  heroes(1.2);
   const at = attackPlan(s, p); if (at && at.list.length && at.v + noise() > bv) return { type: 'attack', list: at.list };
   return best;
 };

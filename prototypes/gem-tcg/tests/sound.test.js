@@ -14,7 +14,7 @@ test('코드가 부르는 소리는 모두 구워져 있다', () => {
   for (const n of [...asked, 'evolve_east', 'evolve_west', 'evolve_sand', ...spells.map(web.Sound.spell)]) assert(ctx.data[n]?.length, '없는 소리: ' + n);
   const made = Object.keys(ctx.data).filter(n => !/^(evolve|sp)_/.test(n)); for (const n of made) assert(code.includes(`'${n}'`), '쓰이지 않는 소리: ' + n);
 });
-test('주문 49장이 저마다 어울리는 묶음에 한 번씩 들어 있다', () => {
-  const ids = Object.values(web.Sound.SPELL).flatMap(s => s.split(' ')); assert.equal(spells.length, 49); assert.deepEqual([...ids].sort(), [...spells].sort());
+test('주문 61장이 저마다 어울리는 묶음에 한 번씩 들어 있다', () => {
+  const ids = Object.values(web.Sound.SPELL).flatMap(s => s.split(' ')); assert.equal(spells.length, 61); assert.deepEqual([...ids].sort(), [...spells].sort());
 });
 test('효과음 파일은 1.5MB를 넘지 않는다', () => { assert(fs.statSync(path.join(root, 'js/sfx.js')).size < 1.5e6); });

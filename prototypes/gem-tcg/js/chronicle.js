@@ -3,7 +3,7 @@
 // Date: 2026-12-29
 // 전투 기록. 엔진이 남긴 사건을 순서대로 읽어 한 줄씩 적는다. 화면에 보이지 않는 카드(상대가 뽑은 카드, 상대 패)는 이름을 적지 않는다.
 {
-const C = globalThis.Chronicle = {}, nm = id => DEFS[id].name, W = { appear: '출현', prep: '대비', resolve: '결심', revive: '부흥', will: '의지', learn: '습득', rally: '집결', awaken: '각성', attack: '공격', sunrise: '일출', sunset: '일몰', drift: '순풍' };
+const C = globalThis.Chronicle = {}, nm = id => DEFS[id].name, W = { appear: '출현', prep: '대비', resolve: '결심', revive: '부흥', will: '의지', learn: '습득', rally: '집결', awaken: '각성', attack: '공격', sunrise: '일출', sunset: '일몰', drift: '순풍', back: '뒤 능력' };
 /** 새 기록. 지금 판에 있는 것들의 이름을 먼저 적어 둔다 */
 C.make = s => { const L = { lines: [], names: {}, why: {}, open: [], round: s?.round ?? 0, cut: false }; if (s) for (const P of s.P) for (const e of [...P.heroes, ...P.field]) L.names[e.uid] = [e.id, e.p]; return L; };
 /** 되돌리기용 사본 */
@@ -12,11 +12,11 @@ const who = (L, t) => t < 0 ? (t === -1 ? '내 보석' : '상대 보석') : L.na
 /** 받침에 맞는 조사를 붙인다 */
 const josa = (a, b) => w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); }, obj = josa('을', '를'), sub = josa('이', '가');
 /** 능력치가 달라진 까닭. 앞서 열린 효과 가운데 수치가 실제로 맞는 것만 까닭으로 적고, 맞는 것이 없으면 모른다고 둔다 */
-const ops = d => [...(d.ab || []), ...(d.evo?.ab || [])].flatMap(a => a.do || []);
+const ops = d => [...(d.ab || []), ...(d.evo?.ab || []), ...(d.back?.ab || [])].flatMap(a => a.do || []);
 const cause = (L, e) => {
   for (let i = L.open.length - 1; i >= 0; i--) {
     const o = L.open[i], d = DEFS[o.id]; if (o.how === 'equip') { if (o.done || o.uid !== e.uid) continue; o.done = true; return `${nm(o.id)} 장착`; }
-    if (o.id === 'dawn' && o.w === 'sunrise') return `${nm(o.id)}의 ${W.sunrise}`;
+    if (o.id === 'haru' && o.w === 'back' && e.a === 1 && !e.h) return `${nm(o.id)}의 ${W.back}`; if (o.id === 'dawn' && o.w === 'sunrise') return `${nm(o.id)}의 ${W.sunrise}`;
     if (ops(d).some(x => x.op === 'buff' && ((x.a || 0) === e.a || (e.e.id === 'war' && (x.a || 0) === e.a - 1)) && (x.h || 0) === e.h)) return o.how === 'cast' ? nm(o.id) : `${nm(o.id)}의 ${W[o.w] || '능력'}`;
   } return null;
 };
@@ -28,7 +28,7 @@ C.read = (L, evs, o = {}) => {
     if (e.e && e.e.uid !== undefined) L.names[e.e.uid] = [e.e.id, e.e.p];
     switch (e.t) {
       case 'start': add(null, 'round', e.first === 0 ? '내가 먼저 시작' : '상대가 먼저 시작'); break;
-      case 'round': L.round = e.round; L.open = []; add(null, 'round', `${e.round}라운드, ${e.prep ? '준비' : e.token === 0 ? '내 공격권' : '상대 공격권'}`); break;
+      case 'round': L.round = e.round; L.open = []; add(null, 'round', `${e.round}라운드, ${e.token === 0 ? '내 공격권' : '상대 공격권'}`); break;
       case 'sunset': L.open = []; break;
       case 'pass': L.open = []; add(e.p, 'pass', '넘김'); break;
       case 'free': add(e.p, 'mind', '무료 정신 +1'); break;
@@ -36,6 +36,7 @@ C.read = (L, evs, o = {}) => {
       case 'play': L.open = []; add(e.p, 'play', `${nm(e.c.id)} ${e.mode === 'spell' ? '사용' : e.mode === 'equip' ? '장착' : '소환'}${e.mode !== 'summon' && e.target ? `, 대상 ${who(L, e.target)}` : ''}`); break;
       case 'stack': L.open = []; add(e.p, 'play', `대응: ${nm(e.c.id)}${e.target ? `, 대상 ${who(L, e.target)}` : ''}`); break;
       case 'cast': L.open.push({ how: 'cast', id: e.c.id }); if (e.know) add(e.p, 'play', `지식 효과 발동`, true); break;
+      case 'move': add(e.p, 'act', e.swap ? `${nm(L.names[e.uid][0])}, ${nm(L.names[e.swap][0])}와 교체`.replace(/(.)와 교체$/, (m, c) => (c.charCodeAt(0) - 0xAC00) % 28 ? c + '과 교체' : m) : e.lane < 0 ? `${nm(L.names[e.uid][0])}, 뒤로 물러남` : e.from < 0 ? `${nm(L.names[e.uid][0])}, 앞으로 나섬` : `${nm(L.names[e.uid][0])}, 자리 옮김`); break;
       case 'equip': L.open.push({ how: 'equip', id: e.c.id, uid: e.uid }); break;
       case 'summon': { const d = DEFS[e.e.id], a = e.e.atk - d.atk, h = e.e.max - d.hp; if (a || h) (L.why[e.uid] ??= []).push({ r: L.round, a, h, by: '패에서 강화됨' }); break; }
       case 'trigger': L.open.push({ how: 'trigger', id: e.e.id, w: e.w, uid: e.uid }); add(e.e.p, 'act', `${nm(e.e.id)}의 ${W[e.w] || '능력'} 발동`, true); break;

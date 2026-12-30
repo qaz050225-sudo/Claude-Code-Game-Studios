@@ -16,8 +16,8 @@
 | 판 | `place_s` `place_m` `place_l` 비용 1~3, 4~6, 7 이상. `equip` 장착, `aim` 공격선, `dash` 돌진 |
 | 싸움 | `hit_s` `hit_m` `hit_l` 피해 1~2, 3~5, 6 이상. `crit` 치명, `guard` 막음, `gem_hit` 보석이 맞음, `gem_break` 보석이 깨짐, `unit_die` 유닛 제거, `hero_fall` 영웅이 쓰러짐 |
 | 변화 | `buff_up` `buff_down` 능력치, `heal` 회복, `ward` 보호, `mind` 정신, `trigger` 능력 발동, `evolve_east` `evolve_west` `evolve_sand` 세력별 진화 |
-| 흐름 | `round` 준비 라운드, `round_war` 공격 라운드, `win`, `lose` |
-| 주문 | `sp_`로 시작하는 12묶음. 카드 49장의 짝은 `js/sound.js`의 `SPELL`. 비용 5 이상이면 `heavy`가 겹친다 |
+| 흐름 | `round` 상대 공격권인 라운드, `round_war` 내 공격권인 라운드, `win`, `lose` |
+| 주문 | `sp_`로 시작하는 12묶음. 카드 61장의 짝은 `js/sound.js`의 `SPELL`. 비용 5 이상이면 `heavy`가 겹친다 |
 
 ## 트는 규칙
 - 같은 소리는 0.05초 안에 다시 내지 않는다. 한꺼번에 10개까지이고, 넘치면 작은 소리부터 물러난다.
