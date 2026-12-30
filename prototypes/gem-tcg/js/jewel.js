@@ -80,7 +80,7 @@ J.dial = down => {
     #include <colorspace_fragment>
     }` }), I = new T3.InstancedMesh(cg, cm, 20), A = new T3.InstancedBufferAttribute(new Float32Array(60), 3); cg.setAttribute('aV', A); const O = new T3.Object3D(); for (const p of [0, 1]) for (let i = 0; i < 10; i++) { const a = PIP(p, i); O.position.set(Math.sin(a) * .837, Math.cos(a) * .837, .03); O.rotation.set(0, 0, -a); O.updateMatrix(); I.setMatrixAt(p * 10 + i, O.matrix); A.setXYZ(p * 10 + i, 0, p, 0); } I.frustumCulled = false;
   const sh = pool('#000000'); sh.material.uniforms.uA.value = 0; sh.rotation.x = -Math.PI / 2; sh.position.y = -.1; sh.scale.set(1.75, 1.75, 1); sh.renderOrder = -3;
-  face.rotation.x = -down; face.add(base, top, blade, I); g.add(sh, face); blade.visible = false;
+  face.rotation.x = -down; for (const m of [M, egg, cm]) m.transparent = true; for (const m of [base, top, blade, I]) m.renderOrder = -2; /* 원반은 기울어 있어 밑 그림자보다 늦게 그려야 그늘이 알 위로 올라오지 않는다 */ face.add(base, top, blade, I); g.add(sh, face); blade.visible = false;
   const st = { tone: new T3.Color('#1f5f9f'), press: 0, go: 0, busy: 0, blade: 0 }, to = []; for (let i = 0; i < 20; i++) to.push(0);
   g.set = o => { if (o.tone) st.tone.set(o.tone); for (const k of ['press', 'go', 'busy', 'blade']) if (k in o) st[k] = o[k]; if (o.team) M.uniforms.uTeam.value.set(o.team); };
   /** 채운 칸은 쓸 수 있는 정신, 밝은 빈 칸은 이번 라운드에 받아서 쓴 정신, 어두운 빈 칸은 아직 받지 않은 정신 */

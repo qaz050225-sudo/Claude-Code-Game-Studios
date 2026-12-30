@@ -29,7 +29,7 @@ M.tick = dt => {
   if (M.state === 'rest') { wait -= dt; if (wait <= 0) load(); return; }
   if (M.state === 'off') return;
   if (M.next && (M.next !== M.place || !M.pool(M.place, M.theme).includes(M.name))) { /* 덱을 바꿔 곧바로 다시 대전하면 앞 세력의 곡도 물러난다 */ leave += dt / tune.music_switch; if (leave >= 1) { M.place = M.next; rest(.4); return; } } else leave = Math.max(0, leave - dt / tune.music_switch);
-  level(M.gain(a.currentTime, a.duration || 0, leave) * (M.muted ? 0 : tune.music));
+  level(M.gain(a.currentTime, a.duration || 0, leave) * (M.muted ? 0 : tune.music * (M.loud ?? 1)));
   if (a.ended || (a.duration && a.currentTime >= a.duration - .05)) rest(tune.music_gap);
 };
 /** 어디에 있는지 알려 준다: 'lobby' 또는 'battle'. theme은 내 덱의 세력 */

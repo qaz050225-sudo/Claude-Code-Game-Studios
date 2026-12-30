@@ -12,7 +12,9 @@ const IVORY = ['#ffffff', '#fdf4df', '#efe1c4', '#cdb898', '#927c68', '#4d3f42']
 const LIT = [-.55, -.835];
 /* ---------- 다각형 ---------- */
 const memo = new Map(), path = pts => { const k = typeof pts === 'string' ? pts : pts.join(); let p = memo.get(k); if (!p) { p = new Path2D(); (typeof pts === 'string' ? pts.split(' ').map(q => q.split(',').map(Number)) : pts).forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath(); if (memo.size > 3000) memo.clear(); memo.set(k, p); } return p; };
-const fill = (g, c, pts) => { g.fillStyle = c; g.fill(path(pts)); };
+/** 가공 지도를 뜨는 중인지. 같은 그리기 순서를 두 번 더 돌려 색 대신 1 재질(빨강 배경 그림, 초록 금속, 파랑 보석)과 2 면이 바라보는 쪽을 적는다 */
+let map = 0; const METAL = new Set([GOLD, GLOW, ...Object.values(IRON)].flatMap(M => M.slice(0, 5)));
+const fill = (g, c, pts) => { if (map) { if (typeof c === 'string' && c.startsWith('rgba')) return; c = map === 2 ? 'rgb(128,128,128)' : typeof c !== 'string' || METAL.has(c) ? '#0f0' : '#000'; } g.fillStyle = c; g.fill(path(pts)); };
 const mir = pts => pts.map(([x, y]) => [1000 - x, y]).reverse();
 /** 왼쪽 반의 좌표(위에서 아래로)를 맞은편까지 이어 닫는다 */
 const both = L => [...L, ...L.filter(([x]) => x !== 500).map(([x, y]) => [1000 - x, y]).reverse()];
@@ -20,13 +22,13 @@ const at = (pts, cx, cy, s) => pts.map(([x, y]) => [cx + x * s, cy + y * s]);
 const area = p => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0);
 const inset = Kit.inset;
 /** 깎은 면 한 바퀴: 변이 바라보는 쪽에 따라 여섯 단계 가운데 하나로 칠한다. sink이면 안으로 파인 면 */
-const cut = (g, A, d, M, sink) => { const B = inset(A, d), s = Math.sign(area(A)) || 1; A.forEach(([x, y], i) => { const j = (i + 1) % A.length, [u, v] = A[j], l = Math.hypot(u - x, v - y) || 1, f = ((v - y) / l * s * LIT[0] - (u - x) / l * s * LIT[1]) * (sink ? -1 : 1), c = M[f > .8 ? 0 : f > .35 ? 1 : f > -.1 ? 2 : f > -.6 ? 3 : 4]; g.fillStyle = g.strokeStyle = c; const q = path([[x, y], [u, v], B[j], B[i]]); g.lineWidth = .8; g.fill(q); g.stroke(q); }); return B; };
+const cut = (g, A, d, M, sink) => { const B = inset(A, d), s = Math.sign(area(A)) || 1; A.forEach(([x, y], i) => { const j = (i + 1) % A.length, [u, v] = A[j], l = Math.hypot(u - x, v - y) || 1, f = ((v - y) / l * s * LIT[0] - (u - x) / l * s * LIT[1]) * (sink ? -1 : 1), c = map === 2 ? `rgb(${Math.round(128 + (v - y) / l * s * (sink ? -92 : 92))},${Math.round(128 + (u - x) / l * s * (sink ? -92 : 92))},128)` : map ? (METAL.has(M[2]) ? '#0f0' : '#00f') : M[f > .8 ? 0 : f > .35 ? 1 : f > -.1 ? 2 : f > -.6 ? 3 : 4]; g.fillStyle = g.strokeStyle = c; const q = path([[x, y], [u, v], B[j], B[i]]); g.lineWidth = .8; g.fill(q); g.stroke(q); }); return B; };
 /* ---------- 그림 ---------- */
 let clips = 0; const kept = {}, flip = s => s.replace(/([\d.]+),/g, (m, x) => 1000 - x + ',');
 /** 색면 목록을 [색, 경로]로 풀어 둔다. 배경, 대상, 앞을 가리는 것의 세 겹이다 */
 P.scene = id => kept[id] ??= (() => { const A = ART[id]; if (typeof A === 'function') { const seen = new Map(), line = p => { let q = seen.get(p); if (!q) { q = new Path2D(); p.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.closePath(); seen.set(p, q); } return q; }; return Draw.build(id).map(L => L.map(([c, p, cl, base]) => [c, line(p), cl && cl.map(line), base])); } if (typeof A === 'string') return Kit.build(A, DEFS[id].nat).map(L => L.map(([c, p]) => { const q = new Path2D(); p.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.closePath(); return [c, q]; })); return [['back'], ['shape', 'planes', 'detail', 'light'], ['front']].map(L => L.flatMap(k => A[k] || []).flatMap(s => { const i = s.indexOf(' '), [l, r] = s.slice(0, i).split('/'), q = s.slice(i + 1); return [[A.pal[l], path(q)], ...(r ? [[A.pal[r], path(flip(q))]] : [])]; })); })();
 /** 이웃한 면 사이로 배경이 비치지 않게 같은 색 실선을 두른다 */
-const paint = (g, id, s = 1, dy = 0) => { g.lineWidth = 1.4; g.lineJoin = 'round'; P.scene(id).forEach((L, i) => { const k = i === 1 ? s : Math.max(s, .87); g.save(); g.translate(500, dy); g.scale(k, k); g.translate(-500, 0); let on = '', open = false; for (const [c, p, cl, base] of L) { const now = cl ? cl.map(q => q.n ??= ++clips).join() : ''; if (now !== on) { if (open) g.restore(); open = !!cl; on = now; if (cl) { g.save(); for (const q of cl) g.clip(q); } } g.fillStyle = g.strokeStyle = c; g.fill(p); if (!base) g.stroke(p); } if (open) g.restore(); g.restore(); }); };
+const paint = (g, id, s = 1, dy = 0) => { g.lineWidth = 1.4; g.lineJoin = 'round'; if (map) { g.fillStyle = map === 1 ? '#f00' : 'rgb(128,128,128)'; g.fillRect(0, 0, 1000, 1400); if (map === 2) return; } P.scene(id).forEach((L, i) => { if (map && !i) return; const k = i === 1 ? s : Math.max(s, .87); g.save(); g.translate(500, dy); g.scale(k, k); g.translate(-500, 0); let on = '', open = false; for (const [c, p, cl, base] of L) { const now = cl ? cl.map(q => q.n ??= ++clips).join() : ''; if (now !== on) { if (open) g.restore(); open = !!cl; on = now; if (cl) { g.save(); for (const q of cl) g.clip(q); } } g.fillStyle = g.strokeStyle = map ? '#4d0000' : c; g.fill(p); if (!base) g.stroke(p); } if (open) g.restore(); g.restore(); }); };
 /* ---------- 부품 ---------- */
 const OCT = [[-.42, -1], [.42, -1], [1, -.42], [1, .42], [.42, 1], [-.42, 1], [-1, .42], [-1, -.42]], HEX = [[0, -1.12], [1, -.56], [1, .56], [0, 1.12], [-1, .56], [-1, -.56]], TIP = [[-.92, -.84], [0, -1.04], [.92, -.84], [.92, .16], [.56, .78], [0, 1.24], [-.56, .78], [-.92, .16]];
 /** 능력치 받침: 틀과 같은 쇠테, 그 안의 깎은 보석, 숫자가 앉는 평평한 면 */
@@ -85,6 +87,8 @@ const draw = (g, id, o) => {
 /* ---------- 바탕(그림과 틀)은 같은 크기끼리 나눠 쓴다 ---------- */
 const bases = new Map();
 const base = (id, o, w) => { const k = [id, w, o.field ? 'f' : o.full ? 'u' : o.hand ? 'h' : 'c', o.small && o.full ? 1 : 0, o.evolved ? 1 : 0, o.hx ?? ''].join(); let c = bases.get(k); if (c) { bases.delete(k); bases.set(k, c); return c; } c = R.canvas(w, Math.round(w * 1.4)); const g = c.getContext('2d'); g.setTransform(w / 1000, 0, 0, w / 1000, 0, 0); draw(g, id, o); bases.set(k, c); let px = 0; for (const v of bases.values()) px += v.width * v.height; for (const [q, v] of bases) { if (px < 9e6 || bases.size < 3) break; px -= v.width * v.height; v.width = 0; bases.delete(q); } return c; };
+/** 가공 지도. 왼쪽 반은 재질, 오른쪽 반은 면의 방향. 그림과 같은 자리에 겹친다 */
+P.map = (id, o, w) => { const c = R.canvas(w * 2, Math.round(w * 1.4)), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, w, c.height); g.fillStyle = 'rgb(128,128,128)'; g.fillRect(w, 0, w, c.height); try { for (map = 1; map < 3; map++) { g.save(); g.beginPath(); g.rect((map - 1) * w, 0, w, c.height); g.clip(); g.translate((map - 1) * w, 0); g.scale(w / 1000, w / 1000); draw(g, id, o); g.restore(); } } finally { map = 0; } return c; };
 /** 뒷면. 모든 세력이 같이 쓰므로 특정 색을 내세우지 않는다: 남빛 색면 위의 황동 테와 상아빛 육각 보석 */
 /** 카드 뒷면. field는 판 위에 놓인 카드와 같은 모양(덱 더미) */
 P.back = (c, field) => {

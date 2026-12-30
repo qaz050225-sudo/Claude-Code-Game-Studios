@@ -32,3 +32,10 @@
   tool: "Blender 5.2.6 (bpy, Cycles), Pillow. 바깥 모델, 사진, 텍스처, 이미지 생성 AI를 쓰지 않음"
   date: 2026-12-29
   ships: true
+- path: js/sfx.js
+  origin: mixed
+  source: {product: "FSD50K (Freesound) CC0 녹음 58개를 다듬고 직접 합성한 소리와 겹침", version: "2026-12-30", url: https://zenodo.org/records/4060432, note: "녹음별 제목, 만든 이, 주소는 assets/sfx-credits.md. 원본 녹음은 들어 있지 않다"}
+  licence: {id: CC0-1.0}
+  tool: "sfx-skill (MIT), tools/sound/build.py, tools/sound/pack.py"
+  date: 2026-12-30
+  ships: true

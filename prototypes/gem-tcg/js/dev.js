@@ -4,7 +4,7 @@
 // 개발자 모드: 전투 조작, 카드 수치 편집, 조절값, AI끼리 시뮬레이션.
 {
 const D = globalThis.Dev = {}, A = App, B = Battle, E = Engine, { $, el } = App; let tab = 'board', side = 0, pickId = 'c01', simRun = 0;
-const b = (t, f) => el('button.b', { onclick: async () => { Sound.play('tap'); const r = await f(); if (r === false) note('연출이 끝난 뒤 내 차례에 눌러 주세요'); } }, t), row = (...c) => el('div.row', {}, c), h = t => el('h3', {}, t);
+const b = (t, f) => el('button.b', { onclick: async () => { Sound.play('ui_tap'); const r = await f(); if (r === false) note('연출이 끝난 뒤 내 차례에 눌러 주세요'); } }, t), row = (...c) => el('div.row', {}, c), h = t => el('h3', {}, t);
 const note = t => { const n = $('#dev-note'); if (n) n.textContent = t; };
 const opts = (list, cur, fn, label) => el('select', { 'aria-label': label, onchange: e => fn(e.target.value) }, list.map(([v, t]) => el('option', { value: v, selected: String(v) === String(cur) }, t)));
 const num = (v, fn, label) => el('input', { type: 'number', value: v, 'aria-label': label, inputMode: 'numeric', onchange: e => fn(+e.target.value) });

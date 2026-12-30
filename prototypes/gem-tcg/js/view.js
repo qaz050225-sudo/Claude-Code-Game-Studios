@@ -35,16 +35,19 @@ const BENDV = `vec3 bend(vec3 p){ vec2 q=vec2(-uDir.y,uDir.x); float a=dot(p.xy,
 const deformU = () => ({ uDir: { value: new T3.Vector2(0, 1) }, uAlong: { value: 1 }, uAcross: { value: 1 }, uBend: { value: 0 } });
 const HASH = 'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}';
 /** px1: 화면 한 픽셀이 카드 위에서 차지하는 길이. 거리값으로 재면 대각선에서 0이 되어 픽셀이 빠진다 */
+const OFF4 = () => new T3.Vector4(0, 0, 0, 0);
 const BOX = `float px1(vec2 p){ return max(length(vec2(dFdx(p.x),dFdy(p.x))),1e-5); } float box(vec2 p,float r){ vec2 q=abs(p)-vec2(.5,.7)+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }`;
 const blank = (() => { const t = new T3.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
 /** 물러난 카드가 섞여 드는 색. 전투에서는 어두워지고 메뉴에서는 바탕색에 잠긴다 */
 const FOG = V.fog = { value: new T3.Color('#000') };
-const faceMat = (u, line) => new T3.ShaderMaterial({ transparent: true, uniforms: Object.assign(u, { uLab: { value: blank }, uFog: FOG, uLine: { value: new T3.Color(line) }, uGray: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 }, uDim: { value: 0 } }),
-  vertexShader: DEF + BENDV + 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(bend(position),1.); }',
+const faceMat = (u, line) => new T3.ShaderMaterial({ transparent: true, uniforms: Object.assign(u, { uLab: { value: blank }, uFog: FOG, uLine: { value: new T3.Color(line) }, uGray: { value: 0 }, uFlash: { value: 0 }, uDis: { value: 0 }, uDim: { value: 0 }, uMk: { value: blank }, uKind: { value: 0 }, uSeed: { value: 0 }, uFT: Finish.time, uFoil: { value: 1 }, uShard: { value: 0 }, uBurn: { value: OFF4() }, uGo: { value: new T3.Vector3(0, .3, .34) }, uLit: Finish.face }),
+  vertexShader: DEF + BENDV + Finish.VERT + 'varying vec2 v; void main(){ v=position.xy; vec4 w=modelMatrix*vec4(bend(ruin(position)),1.); vW=w.xyz; vX=mat3(modelMatrix)*vec3(1.,0.,0.); vY=mat3(modelMatrix)*vec3(0.,1.,0.); gl_Position=projectionMatrix*viewMatrix*w; }',
   fragmentShader: `uniform sampler2D uLab; uniform vec3 uLine,uFog; uniform float uGray,uFlash,uDis,uDim; varying vec2 v; ${HASH}
-  void main(){ vec4 l=texture2D(uLab,v/vec2(1.,1.4)+.5,-1.); if(l.a<.01) discard; float ds=0.; if(uDis>0.){ vec2 g=v*4.6, cl=floor(g), fr=fract(g); fr.x=mix(fr.x,1.-fr.x,step(.5,h21(cl+7.))); ds=h21(cl+vec2(step(fr.x,fr.y)*.37,.11))*.72+(v.y+.7)*.2; if(ds<uDis) discard; } /* 카드가 세모 조각으로 떨어져 나간다 */
-    vec3 c=l.rgb/l.a; float g=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(g)*.42,uGray); c=mix(c,uFog,uDim); c=mix(c,vec3(1.,.95,.86),uFlash);
-    if(uDis>0.) c=mix(c,uLine,step(ds-uDis,.1)*.7); gl_FragColor=vec4(c,l.a);
+  ${Finish.FRAG}
+  void main(){ vec4 l=texture2D(uLab,v/vec2(1.,1.4)+.5,-1.); if(l.a<.01) discard;
+    vec3 c=l.rgb/l.a; if(uKind>.5) c=foil(c,v); float g=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(g)*.42,uGray); c=mix(c,uFog,uDim); c=mix(c,vec3(1.,.95,.86),uFlash);
+    ${Finish.RUIN}
+    gl_FragColor=vec4(c,l.a);
     #include <colorspace_fragment>
   }` });
 
@@ -60,6 +63,7 @@ const backMat = (field = false) => { const k = field ? '_bf' : '_bk'; if (!V[k])
 const EDGE = 'float edge(vec2 p){ p.x=abs(p.x); float m=9.; bool on=false; for(int i=0;i<8;i++){ vec2 a=uP[i],b=uP[i+1],q=b-a,w=p-a; m=min(m,length(w-q*clamp(dot(w,q)/max(dot(q,q),1e-6),0.,1.))); if((a.y>p.y)!=(b.y>p.y)&&p.x<a.x+q.x*(p.y-a.y)/q.y) on=!on; } return on?-m:m; }';
 const edgeOf = (type, field = false) => (V._ed ??= {})[type + field] ??= (() => { const P = Plate.rim(type, field).filter(([x]) => x <= 500).map(([x, y]) => new T3.Vector2((500 - x) / 1000, (700 - y) / 1000)); if (P[0].x) P.unshift(new T3.Vector2(0, P[0].y)); while (P.length < 9) P.push(P.at(-1).clone()); return P; })();
 const UP = v3(), FWD = v3();
+const maps = new Map(), mapOf = (id, o, w, q) => { q = id + q; let c = maps.get(q); if (c) maps.delete(q); else c = Plate.map(id, o, w); maps.set(q, c); if (maps.size > 32) maps.delete(maps.keys().next().value); return c; };
 /** 그릴 차례를 기다리는 카드. 한 프레임에 7ms까지만, 그래도 한 장은 그린다 */
 const queue = new Set(), paintSome = () => { if (!queue.size) return; const t = performance.now(); for (const c of queue) { c.paint(); if (performance.now() - t > 7) break; } };
 class Card {
@@ -79,7 +83,9 @@ class Card {
   }
   /** later가 켜진 카드(카드 벽)는 줄을 서서 프레임마다 조금씩 그린다. 그리기 전에는 보이지 않는다 */
   draw() { if (!this.tx) return; this.key = JSON.stringify(this.o); if (this.later) queue.add(this); else this.paint(); }
-  paint() { queue.delete(this); if (this.tx) { Plate.label(this.cv, this.id, this.o); this.tx.needsUpdate = true; } }
+  paint() { queue.delete(this); if (this.tx) { Plate.label(this.cv, this.id, this.o); this.tx.needsUpdate = true; this.finish(); } }
+  /** 가공을 맞춘다. 지도는 모양이 바뀔 때만 다시 뜬다 */
+  finish() { const o = this.o, k = V.foil === false ? 0 : Finish.of(this.id, o); this.u.uKind.value = k; if (!k) return; const w = this.cv.width > 500 ? 512 : 256, q = [w, !!o.field, !!o.full, !!o.hand, o.full && o.small, !!o.evolved, o.hx].join(); if (q === this.mq) return; this.mq = q; const t = new T3.CanvasTexture(mapOf(this.id, o, w, q)); t.anisotropy = 4; t.colorSpace = T3.NoColorSpace; this.mk?.dispose(); this.u.uMk.value = this.mk = t; this.u.uSeed.value = [...this.id].reduce((a, c) => a * 31 + c.charCodeAt() & 1023, 7) / 97; this.u.uLit = this.mat.uniforms.uLit = o.field ? Finish.lie : Finish.face; }
   /** o: Plate.label이 읽는 값과 {field, full, dead, evolved} */
   set(o) {
     Object.assign(this.o, o); if (!!this.o.field !== !!this.form) { this.form = !!this.o.field; const t = DEFS[this.id].type; this.body.geometry = body(t, this.form); if (this.rim) { const u = this.rim.material.uniforms; u.uP.value = edgeOf(t, this.form); u.uH.value = this.form ? R.half : .7; } } this.u.uGray.value = this.o.dead ? 1 : 0; if (JSON.stringify(this.o) !== this.key) this.draw();
@@ -104,7 +110,7 @@ class Card {
   tick(dt) { this.keep(); if (this.busy) { moved = true; return; } const f = 1 - Math.exp(-dt * this.k), r = this.root; r.position.lerp(this.to.p, f); r.quaternion.slerp(this.to.q, f); r.scale.setScalar(r.scale.x + (this.to.s - r.scale.x) * f); if (r.position.distanceToSquared(this.to.p) > 1e-6) moved = true; }
   /** 겹쳐 쌓인 장수 표시 */
   stack(n) { for (const m of this.pile || []) m.removeFromParent(); this.pile = []; for (let i = 1; i < n; i++) { const m = new T3.Mesh(this.body.geometry, this.body.material[1]); m.position.set(.03 * i, -.036 * i, -.034 * i); this.in.add(m); this.pile.push(m); } return this; }
-  dispose() { this.gone = true; this.root.removeFromParent(); this.tx?.dispose(); this.mat?.dispose(); this.body.material.forEach(m => m.dispose()); this.rim?.material.dispose(); }
+  dispose() { this.gone = true; this.root.removeFromParent(); this.tx?.dispose(); this.mk?.dispose(); this.mat?.dispose(); this.body.material.forEach(m => m.dispose()); this.rim?.material.dispose(); }
 }
 /** 탁자 위의 덱 더미. 남은 장수만큼 쌓인다. 판에 놓인 카드와 모양도 크기도 같다 */
 class Pile {
@@ -209,6 +215,14 @@ V.spark = (p, o) => {
 V.motes = (p, nat, n = 26, o = {}) => V.spark(p, { kind: KIND[nat] ?? 0, color: Relief.MAT[nat].fx, n, size: nat === 'f' || nat === 'h' ? .2 : nat === 'c' ? .22 : .16, sway: nat === 'a' ? .1 : .3, grav: nat === 'a' ? .6 : -1.1, life: 1.1, ...o });
 V.calm = () => (tune.fx ?? 1) * (CALM.matches ? .4 : 1);
 V.dust = (p, s = 1) => V.spark(v3(p.x, .08, p.z), { kind: 0, color: '#5c5244', n: 10, pow: 2.6 * s, up: .25, size: .22 * s, life: .5, grav: 0, r: .75 });
+/** 카드가 탄다. 한 귀퉁이에서 붙은 불이 번지고, 그을음이 앞서고, 재가 떨어진다. c: 카드. 끝나면 풀리는 약속을 준다 */
+V.burnCard = (c, dur = .95) => {
+  const u = c.u, B = u.uBurn.value, half = c.form ? R.half : .68, sx = Math.random() < .5 ? -1 : 1, flat = c.form; B.set(.0001, sx * .3, -half * .8, Math.random() * 40); c.busy++; c.mark(null); c.body.castShadow = false; c.body.visible = false; c.bk.visible = false; c.mat.side = T3.DoubleSide;
+const kit = Finish.tinder(Math.random() * 3 | 0), m = Finish.flame(); m.uniforms.uBurn.value = B; m.uniforms.uHalf.value = half; m.uniforms.uGrid.value = kit.grid; c.mesh.geometry = kit.card; const f = new T3.Mesh(kit.fire, m); f.frustumCulled = false; f.position.set(0, 0, .1); f.renderOrder = 23; c.in.add(f); let last = 0; const w = v3(), hot = ['#ffd36a', '#ff8a2a', '#e8481c'], ash = ['#2a2422', '#4b423d', '#1b1716'];
+  return tween(dur, t => { B.x = Math.max(.0001, t * (1.3 - .3 * t)); /* 끝으로 갈수록 천천히 먹어 든다 */ m.uniforms.uOut.value = Math.min(1, (1 - t) / .16); if (t - last > .045) { last = t; const r = (B.x * 1.46 - .20) * 1.4; for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2; w.set(B.y + Math.cos(a) * r, B.z + Math.sin(a) * r, .05); if (Math.abs(w.x) > .5 || Math.abs(w.y) > half) continue; c.in.localToWorld(w); if (i) V.spark(w, { kind: 1, color: hot, n: 3, r: .12, pow: .5, up: 1.7, life: .9, size: .085, grav: .5, sway: .28, flow: .12 }); else V.spark(w, { kind: 0, color: ash, n: 2, r: .14, pow: .35, up: .9, life: 1.3, size: .10, grav: .1, sway: .34, flow: .2 }); } if (flat && t < .8) V.gleam(c.root.position, '#ff8a3a', .9, 1.7, .34); } }, ease.lin).then(() => { f.removeFromParent(); m.dispose(); c.busy--; });
+};
+/** 카드가 세모 조각으로 갈라져 떠오르며 빛으로 풀린다. go: 조각이 쏠리는 쪽(카드 좌표)과 퍼지는 정도(음수면 가운데로 모인다) */
+V.fadeCard = (c, dur = .6, go) => { const u = c.u; if (go) u.uGo.value.set(...go); c.busy++; c.mark(null); c.body.castShadow = false; c.body.visible = c.bk.visible = false; c.mat.side = T3.DoubleSide; c.mesh.geometry = Finish.shards(); u.uShard.value = 1; return tween(dur, t => { u.uDis.value = Math.max(.0001, t); }, ease.lin).then(() => { c.busy--; }); };
 /** 바닥에 놓이는 여덟모 색판. 겹마다 차례로 벌어지고 안쪽부터 비어 사라진다. 투명도나 번짐은 쓰지 않는다 */
 const plates = (p, cols, size, dur, { gap = .2, open = .12 } = {}) => {
   const L = [0, 1, 2].map(i => new T3.Color(cols[Math.min(i, cols.length - 1)])), m = new T3.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uT: { value: 0 }, uN: { value: cols.length }, uG: { value: gap }, uO: { value: open }, a: { value: L[0] }, b: { value: L[1] }, c: { value: L[2] } }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -223,7 +237,7 @@ const plates = (p, cols, size, dur, { gap = .2, open = .12 } = {}) => {
 /** 부딪친 자리에서 한 겹이 벌어진다 */
 V.ring = (p, color = '#ffe9c4', size = 2.2, dur = .42) => plates(v3(p.x, Math.max(.08, p.y), p.z), [color], size * 1.8, dur * 1.2, { open: -.84 }).end; /* 처음부터 가는 띠라 카드를 덮지 않는다 */
 /** 세력 빛깔 세 겹. 카드가 놓이거나 주문이 풀릴 때 카드 밑에 깔린다 */
-V.seal = (p, nat, size = 2.6, dur = .9) => { const M = Relief.MAT[nat], r = plates(v3(p.x, .03, p.z), [M.deep, M.enamel, M.fx[0]], size * 1.15, dur); r.k.renderOrder = -4; V.gleam(p, M.fx[0], 1.2, size * 1.25, dur * 1.3); return r.end; };
+V.seal = (p, nat, size = 2.6, dur = .9) => { const M = Relief.MAT[nat], r = plates(v3(p.x, .03, p.z), [M.deep, M.enamel, M.fx[0]], size * 1.15, dur, { gap: .13, open: -.8 }); /* 세 겹 모두 처음부터 띠라, 밑의 카드와 숫자를 덮지 않는다 */ r.k.renderOrder = -4; V.gleam(p, M.fx[0], 1.2, size * 1.25, dur * 1.3); return r.end; };
 const ribbon = (color, n) => { const P = new Float32Array(n * 6), g = new T3.BufferGeometry(), I = []; g.setAttribute('position', new T3.BufferAttribute(P, 3)); for (let i = 0; i < n - 1; i++) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } g.setIndex(I); const m = new T3.MeshBasicMaterial({ color, side: T3.DoubleSide, transparent: true, depthTest: false, toneMapped: false }), k = fxMesh(g, m, v3()); k.frustumCulled = false; k.renderOrder = 26; return { P, m, up: () => g.attributes.position.needsUpdate = true, end: () => { k.removeFromParent(); g.dispose(); m.dispose(); } }; };
 /** 주문이 날아가는 꼬리. 지나간 자리에 세력 입자를 흘린다. */
 V.streak = (a, b, nat, { dur = .34, arc = 1.1, w = .13 } = {}) => {
@@ -327,11 +341,11 @@ V.setWash = async ({ a, b, x = 0, split = 1e5, look = stage }, now) => {
 const lamp = () => { const a = stage === 'battle' && spot || LAMP; sun.position.set(...(stage === 'battle' ? Arena.SUN : a.sun)).normalize().multiplyScalar(17); if (stage !== 'battle') sun.position.set(-3.6, 7.5, 14.5); NOON.set(a.light); V.hemi.color.set(a.sky); sunI = 560 * a.k; hemiI = 1.5 * a.k; }; let hemiI = 1.5;
 V.setStage = s => { V.wake(); stage = s; pts.material.uniforms.uFloor.value = s === 'battle' ? .03 : -99; V.battle.visible = s === 'battle'; V.lobby.visible = V.tray.visible = s !== 'battle'; V.wash.visible = V.felt.visible = s !== 'battle'; document.body.classList.toggle('battle', s === 'battle'); if (s === 'battle') FOG.value.set('#000'); mood.dim = mood.to = 0; if (s !== 'battle') mood.dusk = mood.dto = 0; lamp(); fit(); };
 /** 뒤를 가리는 막. 카드 상세를 볼 때 쓴다. */
-V.veil = (k, z = -6.2) => { if (!V._vl) { V._vl = new T3.Mesh(new T3.PlaneGeometry(60, 60), new T3.MeshBasicMaterial({ color: '#0d1722', transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); V._vl.renderOrder = 60; cam.add(V._vl); } V._vl.position.z = z; const m = V._vl.material, o = m.opacity; tween(.2 * tune.speed, t => { m.opacity = o + (k - o) * t; V._vl.visible = m.opacity > .01; }); };
+V.veil = (k, z = -6.2) => { if (!V._vl) { V._vl = new T3.Mesh(new T3.PlaneGeometry(60, 60), new T3.MeshBasicMaterial({ color: '#0d1722', transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); V._vl.renderOrder = 60; cam.add(V._vl); } V._vl.position.z = z; const m = V._vl.material, o = m.opacity, id = V._vn = (V._vn || 0) + 1; tween(.2 * tune.speed, t => { if (id !== V._vn) return; /* 나중에 시킨 막만 움직인다 */ m.opacity = o + (k - o) * t; V._vl.visible = m.opacity > .01; }); };
 /** 2초 평균이 45프레임을 밑돌면 그리는 픽셀을 줄인다 */
 V.lull = 60; let rest = 0, slow = 0, frames = 0; const pace = dt => { if (CHEAP || V.manual || document.hidden || stage !== 'battle' && awake < 0) return; frames++; slow += dt; if (slow < 2) return; const f = frames / slow; slow = frames = 0; if (f < 45 && ratio > .55) { ratio *= .85; fit(); if (stage === 'battle') globalThis.Battle?.relayout(); } }; V.fps = () => ratio;
 V.frame = dt => { paintSome();
-  time += dt; const d2 = dt * tune.speed; for (const w of [...tweens]) { w.t += d2; const k = Math.min(1, w.t / w.dur); w.fn(w.e(k)); if (k >= 1) { tweens.delete(w); w.ok(); } }
+  time += dt; Finish.tick(time, cam, CALM.matches); const d2 = dt * tune.speed; for (const w of [...tweens]) { w.t += d2; const k = Math.min(1, w.t / w.dur); w.fn(w.e(k)); if (k >= 1) { tweens.delete(w); w.ok(); } }
   if (stage === 'battle') { const A = seats.st.array, T = seats.to, f = 1 - Math.exp(-dt * 14); let d = false; for (let i = 0; i < A.length; i++) { const x = T[i] - A[i]; if (Math.abs(x) > .002) { A[i] += x * f; d = true; } } if (d) seats.st.needsUpdate = true; }
   for (const c of V.cards) c.tick(dt); if (stage === 'battle' && spot && !CALM.matches && (moteT += dt * spot.mote[3] * V.calm()) > 1) { moteT = 0; const [k, c, z, , v] = spot.mote; V.spark(v3((Math.random() - .5) * 16, .4 + Math.random() * 2, -4.5 + Math.random() * 7), { kind: k, color: c, n: 1 / Math.max(.4, V.calm()), size: z, life: 6, pow: .5, up: v * 1.4, grav: v * .06, drag: .12, sway: .16 }); }
   /* 로비와 대전 준비에도 그 전장의 잎과 꽃잎이 떠다닌다 */ if ((stage === 'lobby' || stage === 'duel') && V.mote && !CALM.matches && (moteT += dt * V.mote.mote[3] * V.calm() * .8) > 1) { moteT = 0; const [k, c, z, , v] = V.mote.mote; V.spark(V.screen(Math.random() * 2.2 - .9, v < 0 ? 1.05 : Math.random() * 1.6 - 1, 8.5 + Math.random() * 5), { kind: k, color: c, n: 1 / Math.max(.4, V.calm()), size: z * .8, life: 8, pow: .3, up: v * 1.2, grav: v * .05, drag: .1, sway: .16 }); }

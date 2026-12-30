@@ -18,6 +18,7 @@ test('진행 단계: 공격권과 행동권을 따로 말한다', () => {
   s.turn = 1; t = S.turn(s); A.deepEqual([t.token, t.actor, t.step], [0, 1, 'foe']); A.equal(S.button(s, t).on, false);
   s.turn = 0; s.attacked = true; A.equal(S.tokenText(S.turn(s)), '내 공격 끝'); s.token = 1; s.attacked = false; A.equal(S.tokenText(S.turn(s)), '상대 공격권');
   const p = game(undefined, undefined, 3); p.turn = 0; t = S.turn(p); A.equal(t.token, null); A.equal(S.roundText(t), '준비 3/6'); A.equal(S.tokenText(t), '기습만 공격');
+  /* 상대 주문을 읽는 동안은 무엇보다 먼저 다음이다. 끝난 판이어도 그렇다 */ { const o = { next: true, busy: true, foe: true }, n = S.turn(p, o), w = S.turn({ ...p, winner: 1 }, o), b = S.button(p, n, o); A.deepEqual([n.step, w.step, b.look, b.on, b.label], ['next', 'next', 'next', true, '다음']); }
   A.equal(S.turn(p, { busy: true }).step, 'busy'); A.equal(S.turn(p, { auto: true }).step, 'auto');
 });
 test('큰 단추의 문구는 누르면 일어나는 일과 같다', () => {
@@ -105,4 +106,13 @@ test('미리보기: 막는 쪽이 먼저 쓰러뜨린 공격자와 맞서다 쓰
   const s = mine(), a = put(s, 0, 'c04'), g = put(s, 1, 'c04'), t = s.P[1].heroes[0]; g.kw['수비'] = 1; g.atk = a.hp; s.turn = 0; give(s, 1, 'b6'); s.P[1].mind = 0; E.act(s, 0, { type: 'attack', list: [{ a: a.uid, t: t.uid }] }); A.equal(s.phase, 'response');
   let v = S.preview(s, 1, { type: 'respond', guards: [{ g: g.uid, a: a.uid }] }); const x = v.list.find(q => q.t === a.uid); A(x.dead && x.early); A(!v.list.some(q => q.t === t.uid), '먼저 쓰러지면 대상은 다치지 않는다');
   t.atk = a.hp; g.atk = 0; v = S.preview(s, 1, { type: 'respond' }); const y = v.list.find(q => q.t === a.uid); A(y.dead && !y.early); A(v.list.some(q => q.t === t.uid));
+});
+
+test('상대 주문이 하는 일: 엔진의 사건 그대로 적고, 까닭의 합은 실제 피해와 같다', () => {
+  let shown = 0, luck = 0, tied = 0; for (let k = 1; k <= 40; k++) { const s = E.create({ decks: [STARTERS[k % 10], STARTERS[(k * 3 + 1) % 10]], seed: k, first: k % 2 }); for (const p of [0, 1]) E.act(s, p, { type: 'mulligan', uids: [] }); s.ev = [];
+    for (let i = 0; i < 500 && s.winner === null; i++) { const was = E.clone(s), a = aiAct(s, s.turn, 1); E.act(s, s.turn, a); const ev = s.ev.splice(0), j = ev.findIndex(e => (e.t === 'play' && e.mode === 'spell') || e.t === 'stack'); if (j < 0) continue;
+      const e = ev[j], x = S.spell(e.c, ev.slice(j + 1), was, e.target); shown++; if (x.luck) { luck++; A(x.hits.every(h => h.t === e.target)); continue; } if (x.wait) { A(x.hits.length <= 1); continue; }
+      for (const h of x.hits) if (h.hp !== undefined && h.t > 0) { const last = ev.filter(q => q.t === 'dmg' && q.src === 'spell' && q.uid === h.t)[0]; if (last) { A(h.hp >= 0); if (h.hp === 0) A.equal(h.dead, true); } }
+      const m = x.why.match(/^피해 (\d+)(?:씩 \d+번)?(?: \((.+)\))?$/); if (m && m[2]) { tied++; A.equal([...m[2].matchAll(/\d+/g)].reduce((n, q) => n + +q[0], 0), +m[1], x.why); } } }
+  A(shown > 60 && tied > 3, [shown, luck, tied].join());
 });

@@ -6,11 +6,11 @@
 const S = globalThis.Status = {}, E = Engine;
 
 /* ---------- 진행 단계 ---------- */
-/** 라운드, 공격권, 행동권, 지금 단계. o는 화면만 아는 것: {busy, auto, both, asking, marks, plan, guards}
- *  step: swap 카드 교체, main 행동, response 대응, choice 강제 선택, ask 대상 고르기, foe 상대 행동, busy 처리 중, auto 자동 대전, over 끝 */
+/** 라운드, 공격권, 행동권, 지금 단계. o는 화면만 아는 것: {busy, auto, both, asking, marks, plan, guards, next 상대 주문을 읽는 중, foe 상대가 한 일을 보여 주는 중, swapping 카드가 바뀌는 중, rest 차례가 막 돌아옴}
+ *  step: next 상대 주문을 읽고 넘기기, swap 카드 교체, main 행동, response 대응, choice 강제 선택, ask 대상 고르기, foe 상대 행동, busy 처리 중, auto 자동 대전, over 끝 */
 S.turn = (s, o = {}) => {
   const prep = E.isPrep(s), me = o.both ? s.turn : 0;
-  const step = s.winner !== null ? 'over' : s.phase === 'mulligan' ? (o.marks ? 'swap' : 'busy') : o.asking ? 'ask' : o.auto ? 'auto' : s.turn !== me ? 'foe' : o.busy ? 'busy' : s.phase;
+  const step = o.next ? 'next' /* 이 주문으로 대전이 끝나더라도 읽고 넘기는 것이 먼저다 */ : s.winner !== null ? 'over' : s.phase === 'mulligan' ? (o.marks ? 'swap' : 'busy') : o.asking ? 'ask' : o.auto ? 'auto' : s.turn !== me || (o.busy && o.foe) ? 'foe' : o.busy ? 'busy' : s.phase;
   return { round: Math.max(1, s.round), prep, token: prep || s.token < 0 ? null : s.token, used: !prep && s.attacked, fight: s.atk ? s.atk.p : null, actor: s.winner !== null || s.phase === 'mulligan' ? null : s.turn, step };
 };
 /** 라운드 이름과 공격권을 적는 말 */
@@ -18,12 +18,13 @@ S.roundText = t => t.prep ? `준비 ${t.round}/${tune.prep_rounds}` : `${t.round
 S.tokenText = t => t.fight !== null ? `${t.fight === 0 ? '내' : '상대'} 공격 중` : t.prep ? '기습만 공격' : t.token === null ? '' : `${t.token === 0 ? '내' : '상대'} 공격${t.used ? ' 끝' : '권'}`;
 /** 큰 단추: 문구가 곧 누르면 일어나는 일이다. on이 false면 눌러도 되는 일이 없다 */
 S.button = (s, t, o = {}) => {
-  const plan = o.plan?.length || 0, guards = o.guards?.length || 0;
+  const plan = o.plan?.length || 0, guards = o.guards?.length || 0, on = !o.rest; /* 차례가 막 돌아왔을 때는 잠깐 눌리지 않는다. 다음을 누르던 손이 내 차례를 넘기지 않게 */
   switch (t.step) {
-    case 'swap': return { look: 'go', on: true, label: o.marks.size ? `${o.marks.size}장 교체` : '이대로 시작', tab: '', hint: '고른 카드를 바꾸고 대전을 시작합니다' };
+    case 'next': return { look: 'next', on: true, label: '다음', tab: '상대 주문', hint: '상대가 낸 주문을 읽었으면 누르세요. 누르면 주문이 일어납니다' };
+    case 'swap': return o.swapping ? { look: 'busy', on: false, label: '교체 중', tab: '', hint: '고른 카드를 바꾸고 있습니다' } : { look: 'go', on: true, label: o.marks.size ? `${o.marks.size}장 교체` : '이대로 시작', tab: '', hint: '고른 카드를 바꾸고 대전을 시작합니다' };
     case 'ask': return o.asking.must ? { look: 'ask', on: false, label: '고르세요', tab: '', hint: '대상을 하나 골라야 합니다' } : { look: 'ask', on: true, label: '취소', tab: '', hint: '고르기를 그만두고 되돌아갑니다' };
-    case 'main': return plan ? { look: 'strike', on: true, label: `공격 ${plan}`, tab: '공격 확정', hint: `고른 유닛 ${plan}명으로 공격합니다` } : s.passes ? { look: 'go', on: true, label: '라운드 끝', tab: '내 차례', hint: '둘 다 넘겨서 라운드를 끝냅니다' } : { look: 'go', on: true, label: '넘기기', tab: '내 차례', hint: '행동을 상대에게 넘깁니다' };
-    case 'response': return { look: 'guard', on: true, label: guards ? `수비 ${guards}` : s.atk.guards.length ? '이대로 진행' : '넘기기', tab: guards ? '수비 확정' : E.guards(s, s.turn).length ? '막을 차례' : '대응할 차례', hint: guards ? `고른 유닛 ${guards}명으로 막습니다` : '더 하지 않고 공격을 처리합니다' };
+    case 'main': return plan ? { look: 'strike', on, label: `공격 ${plan}`, tab: '공격 확정', hint: `고른 유닛 ${plan}명으로 공격합니다` } : s.passes ? { look: 'go', on, label: '라운드 끝', tab: '내 차례', hint: '둘 다 넘겨서 라운드를 끝냅니다' } : { look: 'go', on, label: '넘기기', tab: '내 차례', hint: '행동을 상대에게 넘깁니다' };
+    case 'response': return { look: 'guard', on, label: guards ? `수비 ${guards}` : s.atk.guards.length ? '이대로 진행' : '넘기기', tab: guards ? '수비 확정' : E.guards(s, s.turn).length ? '막을 차례' : '대응할 차례', hint: guards ? `고른 유닛 ${guards}명으로 막습니다` : '더 하지 않고 공격을 처리합니다' };
     case 'foe': return { look: 'wait', on: false, label: '상대 차례', tab: '', hint: '상대가 행동하고 있습니다' };
     case 'auto': return { look: 'busy', on: false, label: '자동 대전', tab: '', hint: '' };
     case 'over': return { look: 'busy', on: false, label: '끝', tab: '', hint: '' };
@@ -95,6 +96,28 @@ S.deckIssues = d => {
 };
 /** 처음 값과 지금 값. 체력은 남은 양과 최대치를 따로 본다 */
 S.stats = e => { const d = DEFS[e.id]; return { atk: { base: d.atk, now: e.atk, diff: e.atk - d.atk }, hp: { base: d.hp, now: Math.max(0, e.hp), max: e.max, diff: e.max - d.hp, hurt: Math.max(0, e.max - Math.max(0, e.hp)) } }; };
+
+/* ---------- 상대 주문이 하는 일 ---------- */
+/** 상대가 낸 주문 c가 판에 하는 일. evs는 엔진이 이미 남긴 뒤따르는 사건이라 화면에서 다시 셈하지 않는다. was는 주문을 내기 전 상태, target은 고른 대상
+ *  luck: 대상이 무작위라 미리 적지 않는다. wait: 대응으로 쌓여 아직 풀리지 않았다. hits: [{t, hp, dead, gone, block, a, h, kw, ask}], why: 카드 글과 다른 까닭 한 줄. 뒤따르는 영웅 능력은 담지 않는다 */
+S.spell = (c, evs, was, target) => {
+  const ops = DEFS[c.id].ab.filter(a => a.on === 'cast').flatMap(a => a.do), luck = ops.some(o => /^rand/.test(o.to || '')), at = evs.findIndex(e => e.t === 'cast'), wait = at < 0 || evs[at].c.uid !== c.uid, H = new Map(), hit = t => { if (!H.has(t)) H.set(t, { t }); return H.get(t); };
+  if (wait) { if (target) hit(target).ask = true; return { luck, wait, hits: [...H.values()], why: '대응이 끝나면 일어나요' }; }
+  const cast = evs[at]; let own = true, first = null;
+  for (const e of evs.slice(at + 1)) {
+    if (['cast', 'play', 'round', 'clash', 'guardHit', 'declare', 'fizzle'].includes(e.t)) break; if (e.t === 'trigger' || e.t === 'evolve') own = false;
+    if (e.t === 'dmg' && e.src === 'spell') { first ??= e.n; const x = hit(e.uid); x.hp = Math.max(0, e.e.hp); if (!x.hp) x.dead = true; continue; } if (!own) continue;
+    if (e.t === 'die') hit(e.uid).dead = true; else if (e.t === 'recall') hit(e.uid).gone = true; else if (e.t === 'block') hit(e.uid).block = true; else if (e.t === 'gem') { const x = hit(E.gemOf(e.p)); x.hp = e.hp; if (!e.hp) x.dead = true; }
+    else if (e.t === 'buff') { const x = hit(e.uid); x.a = (x.a || 0) + e.a; x.h = (x.h || 0) + e.h; x.hp = Math.max(0, e.e.hp); } else if (e.t === 'heal') hit(e.uid).hp = e.e.hp; else if (e.t === 'kw') hit(e.e.uid).kw = e.k;
+  }
+  const o = ops.find(o => o.op === 'dmg'), L = []; let why = ''; if (o && first !== null) {
+    let rest = first - (o.n || 0); if (o.n) L.push(`카드 ${o.n}`); if (cast.know && o.kn && rest >= o.kn) { L.push(`지식 +${o.kn}`); rest -= o.kn; }
+    const h = was?.P[cast.p].heroes.find(h => h.id === 'taoist' && !h.dead); if (rest > 0 && h && !was.P[cast.p].dosa) { L.push(`${DEFS.taoist.name} +1`); rest--; } if (rest > 0) L.push(`${o.per || (o.perHana ? '하나' : '그 밖')} +${rest}`);
+    const n = (o.times || 1) + (cast.know && o.kt || 0); if (L.length > 1 || n > 1 || luck) why = `피해 ${first}${n > 1 ? `씩 ${n}번` : ''}${L.length > 1 ? ` (${L.join(', ')})` : ''}`;
+  }
+  if (luck) { why = ['무작위 대상', why].filter(Boolean).join(', '); for (const t of [...H.keys()]) if (t !== target) H.delete(t); }
+  return { luck, wait, hits: [...H.values()], why };
+};
 
 /* ---------- 결과 미리보기 ---------- */
 /** 상태를 베끼고, 아무도 볼 수 없는 것은 다른 씨앗으로 다시 섞는다. 진짜 난수와 숨은 카드가 새지 않는다 */

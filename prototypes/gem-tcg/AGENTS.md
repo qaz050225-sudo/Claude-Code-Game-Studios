@@ -10,7 +10,7 @@
 - **테스트**: `node --test tests/*.test.js`
 - **화면 점검**: `node tools/qa/flow.js 1/4`부터 `4/4`(playwright 필요). 저장, 중복 클릭, 자산 누락, 취소, 키보드, 크기 변경을 실제로 누르고, 마지막에는 아무 데나 마구 누른다. 뒤에 이름을 붙이면 그 시험만 한다
 - **화면 찍기**: `node tools/qa/shots.js 폴더 1920x1080 all`. 연속 대전 메모리는 `node tools/qa/soak.js 12`, 로딩과 프레임은 `perf.js`, 끌 때의 입력 처리는 `input.js`, 카드 목록이 멈추는 시간은 `wall.js`(같은 폴더, 비교할 게임 폴더를 인자로 받음)
-- **점검 결과**: `QA.md`(전체)와 `battlefield.md`(전투 화면 명세서의 요구 번호별 결과). 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
+- **점검 결과**: `QA.md`(전체), `review-1.9.md`(1.9의 회의, 투표, 심사)와 `battlefield.md`(전투 화면 명세서의 요구 번호별 결과). 고친 결함, 측정값, 아직 결정하지 않은 것이 있다
 - **그림체 계획서**: `art-style.md`. 통과점 10개와 그리는 규칙. 카드 그림을 손대기 전에 읽는다. 평가 결과는 `evidence/art_review/`
 - **카드 그림 목록**: `cards.md`. 카드 id마다 그린 것과 파일. `node tools/art/list.js > cards.md`로 다시 만든다
 - **덱끼리 AI 대전 승률**: `node tests/sim.js 20`
@@ -38,9 +38,11 @@
 | `js/art/draw.js` | 카드 그림을 그리는 붓. 좌표 0 0 1000 1400의 단색 다각형만 쓴다 | `Draw` |
 | `js/art/green.js`, `red.js`, `blue.js`, `pink.js`, `west.js`, `sand.js` | 카드 170장의 그림. 카드마다 `ART.id = k => {...}` 하나와 무엇을 그렸는지 한 줄 | `ART` |
 | `js/art/a.js`, `js/art/kit.js` | 그림체의 기준인 무신 한 장과 그것을 그리는 옛 붓. **무신은 고치지 않는다** | `ART`, `Kit` |
+| `js/finish.js` | 카드 겉 재질. 홀로그램, 프리즘, 영웅의 금속, 불타기와 소멸 | `Finish` |
+| `js/sound.js`, `js/sfx.js` | 효과음 틀기와 구운 소리. `sound.md`에 이름과 규칙. `sfx.js`는 손으로 고치지 않는다 | `Sound` |
 | `js/battle.js` | 엔진이 낸 사건을 받아 전투를 연출하고 입력을 받음 | `Battle` |
 | `js/app.js` | 로비, 덱, 카드, 대전, 설정 | `App` |
-| `js/arena.js`, `js/music.js`, `js/sound.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 효과음, 아이콘 벡터, 개발자 모드 | |
+| `js/arena.js`, `js/music.js`, `js/icons.js`, `js/dev.js` | 전장 6곳, 음악, 아이콘 벡터, 개발자 모드 | |
 | `android/` | 게임을 담는 안드로이드 앱(WebView) | |
 | `tools/art/` | 카드 그림 검사(`check.js`), 그림만 모아 뽑고 읽히는 정도 재기(`sheet.js`), 목록(`list.js`), 글꼴 줄이기(`fonts.py`) | |
 | `tools/qa/` | 화면을 누르는 시험, 화면 찍기, 연속 대전, 성능 | |
@@ -69,12 +71,15 @@
 - 필드 카드는 **판 위에 눕힌다**. 화면 쪽으로 세우지 않는다. 내 패와 상대 패는 부채꼴, 덱은 각자 시점에서 판 오른쪽 아래. 판은 네 줄(상대 유닛 5, 상대 영웅 2, 내 영웅 2, 내 유닛 5)이고 화면 너비를 되도록 넓게 쓴다.
 - 전투와 메뉴 모두 2020년대 AAA급 게임처럼 고급스럽게(가장 나중 요청). 메뉴도 전투와 같은 먹빛 남색, 상아, 황동이다. 두꺼운 금속 테, 글자 외곽선과 그림자와 발광, 과한 이펙트는 쓰지 않는다.
 - 음악: 로비는 Boundless Imagination과 The Gathering, 전투는 Hidden Deck과 Strategic Horizons에 내 덱 세력의 곡을 더해 무작위로. 대천경 Mystic Bamboo Grove, Misty Mountain Strategy, Drifting Cherry Blossoms. 임페라토르 Iron Empire, Liberty's March, HMS Victory at Sea. 카이반 Achaemenid Procession. **같은 곡이 잇달아 나오면 안 된다**(`music.js`의 `M.pick`이 섞은 묶음에서 뽑고 직전 곡을 뺀다). 끝에서 작아지고 약 3초 쉰 뒤 다음 곡, 계속 반복.
+- 상대가 주문을 내면 카드가 작아지며 가운데로 오고, 큰 단추가 "다음"이 된다. **눌러야 주문이 일어난다.** 저절로 넘기기는 설정에 있고 기본은 꺼짐.
+- 손패를 바꾸면 나간 자리로 새 카드가 날아온 뒤 대전이 시작된다.
 - 사용자는 친절하고 귀여운 말투를 좋아한다.
 
 ## 디자인
 기준은 `design.md`. 색, 글꼴, 카드 배치, 움직임 시간이 있다. 화면을 고치기 전에 읽는다.
 
 ## 자주 하는 작업
+- **효과음**: 이름은 `sound.md`. 새 일에는 `Sound.play('이름')`, 피해는 `Sound.hit(n)`, 유닛은 `Sound.place(비용)`. 새 주문 카드는 `js/sound.js`의 `SPELL`에 넣는다(빠지면 `tests/sound.test.js`가 잡는다).
 - **수치 조절**: `config.js`의 `value`. 게임 안 설정에서 개발자 모드를 켜면 실시간으로도 바뀐다.
 - **카드 추가**: `cards.js`나 `themes.js`에 `U(id, 계열, 이름, 비용, 공격, 체력, 글, {kw, ab})` 또는 `S(...)`. 그림은 세력에 맞는 `js/art/` 파일에 `ART.id = k => {...}`를 더한다. 이웃 카드의 코드를 보고 구도와 색이 겹치지 않게 새로 짠다. `node tools/art/check.js id`가 구멍과 잘못된 면을 찾는다.
 - **메뉴 색**: 바탕색은 `style.css` 첫머리의 변수, 덱마다 바뀌는 단추 색은 `app.js`의 `TONE`(카드 계열 여섯 가지, 두 색씩). 바꾸면 flow B01 "색" 시험이 대비를 잰다. 풍경과 먹빛으로 잦아드는 자리는 `view.js`의 `V.wash`가 그린다.
@@ -98,6 +103,7 @@
   - 몇 시간 켜 두었을 때의 메모리. 12판 연속까지만 쟀다.
   - 실제 휴대폰에서의 60FPS와 APK 실행. APK는 서명 검증과, 안에 든 파일을 PC 크롬에서 돌린 것까지만 확인했다.
   - `android/`의 Gradle 설정으로 빌드하기. `build.sh`로는 빌드했다.
+  - 효과음이 귀에 어떻게 들리는지. 수치로만 확인했다.
 - 없는 것: 희귀도, 온라인 대전, 카드 모으기, 나머지 세 세력.
 
 ## 라이선스
