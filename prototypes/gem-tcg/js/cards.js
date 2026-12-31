@@ -1,112 +1,147 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
-// Date: 2026-12-27
-// 카드와 영웅 데이터. 영웅의 text와 ab는 유닛 줄 앞에서, back은 뒤에서 켜진다. ab: [{on: 발동 시점, do: [효과]}]. 효과의 kn은 지식 발동 시 더해지는 값, know:true는 지식일 때만.
+// Question: 영웅 2명의 자리를 바꿔 가며 상대 영웅 2명을 쓰러뜨리는 카드 대전이 재미있는가?
+// Date: 2026-12-31
+// 카드와 영웅 데이터. 효과는 카드마다 한 문장, 글은 데이터에서 만들어 서로 어긋나지 않는다.
+//   유닛('c05', '산골 약초꾼', 3, 2, 4, 출현(회복('ally', 3)))   번호, 이름, 비용, 공격력, 체력, 그다음은 키워드나 효과
+//   주문('c11', '빛살 한 줄기', 1, 피해('enemy', 2))             번호, 이름, 비용, 효과
+// 대상: ally allyUnit enemy enemyUnit(내가 고른다) / self allyUnits allies heroes enemyUnits enemyHeroes enemies / randAllyUnit randEnemy randEnemyUnit randEnemyHero strongEnemy
 {
 const D = globalThis.DEFS = {}, HEROES = globalThis.HEROES = {};
 /** 테마 3개. 덱 하나에는 한 테마의 카드만 넣는다. nat은 카드 재질(색과 무늬)만 정한다. */
 globalThis.THEMES = { east: '대천경', west: '임페라토르', sand: '카이반' };
 /** 키워드 설명: 카드 상세에서 그대로 보여 준다. */
 globalThis.KEYWORDS = {
-  기습: '소환한 라운드에도 공격할 수 있다. 기습이 없는 유닛은 다음 라운드부터 공격한다.',
-  출현: '필드에 소환됐을 때 발동한다.', 의지: '제거됐을 때 발동한다.', 공격: '공격했을 때 발동한다.', 앞: '이 영웅의 능력은 유닛 줄에 나와 있을 때만 켜진다. 진화도 앞에 있을 때 일어난다.', 뒤: '이 영웅의 능력은 유닛 줄 뒤 영웅 자리에 있을 때만 켜진다. 진화도 뒤에 있을 때 일어난다.',
-  습득: '필드에 있을 때 내가 주문을 쓰면 발동한다.', 수비: '상대가 공격할 때 공격자 하나를 지정해 먼저 타격한다. 라운드마다 1번, 반격은 받지 않는다.',
-  치명: '두 번 타격한다. 반격은 한 번만 받는다.', 회복: '라운드가 시작될 때 체력을 모두 회복한다.',
-  무적: '이번 라운드에 피해를 받지 않는다. 제거 효과는 통한다.', 저항: '주문으로 피해를 받지 않는다.',
-  대비: '1~6라운드에 소환하면 발동한다.', 결심: '7라운드부터 소환하면 발동한다.',
-  장착: '소환하는 대신 아군 하나에게 능력치와 키워드를 더한다.', 일출: '라운드가 시작될 때 발동한다.', 일몰: '라운드가 끝날 때 발동한다.',
-  각성: '공격력이 적힌 수만큼 올랐을 때 발동한다.', 지식: '이번 라운드에 다른 주문을 이미 2번 이상 썼으면 발동한다.',
-  하나: '대천경의 작은 꽃 유닛들이 가진 특징이다.', 하루: '무작위 하나 유닛 1장을 패에 만들고 비용을 0으로 만든다.',
+  출현: '필드에 소환됐을 때 발동한다.', 일출: '라운드가 시작될 때 발동한다.', 일몰: '라운드가 끝날 때 발동한다.', 습득: '필드에 있을 때 내가 주문을 쓰면 발동한다.',
+  대비: `1~${tune.early_rounds}라운드에 소환하면 발동한다.`, 지식: '이번 라운드에 다른 주문을 이미 2번 이상 썼으면 발동한다.',
+  치명: '공격권이 있는 라운드에 두 번 공격할 수 있다. 같은 대상도, 다른 대상도 된다.', 저항: '주문으로 피해를 받지 않는다.',
+  무자비: '공격할 때 반격을 받지 않는다.', 회피: '처음 받는 피해 한 번을 무효로 한다. 공격, 반격, 주문, 효과를 가리지 않는다.',
+  앞: '이 영웅의 능력은 유닛 줄에 나와 있을 때만 켜진다.', 뒤: '이 영웅의 능력은 뒤의 영웅 자리에 있을 때만 켜진다.',
+  포인트: `최대 ${tune.point_max}까지 모인다. ${tune.right_cost}을 쓰면 다음 라운드에 공격권이 생긴다.`,
 };
-const U = (id, nat, name, cost, atk, hp, text, x = {}) => D[id] = { id, nat, type: 'unit', name, cost, atk, hp, text, kw: [], ab: [], ...x };
-const S = (id, nat, name, cost, text, target, ops, x = {}) => D[id] = { id, nat, type: 'spell', name, cost, text, target, kw: [], ab: [{ on: 'cast', do: ops }], ...x };
-const on = (w, ...ops) => ({ on: w, do: ops });
-const dmg = (to, n, x) => ({ op: 'dmg', to, n, ...x }), buff = (to, a, h, x) => ({ op: 'buff', to, a, h, ...x });
-const heal = (to, n) => ({ op: 'heal', to, n }), draw = (n, x) => ({ op: 'draw', n, ...x }), haru = n => ({ op: 'haru', n });
-const give = (to, k, x) => ({ op: 'kw', to, k, ...x });
-
-// 대천경 54종. 재질별로: 초록 14
-U('c01', 'c', '견습 술사', 1, 1, 1, '습득: 이 유닛에게 +1/+0', { ab: [on('learn', buff('self', 1, 0))] });
-U('c02', 'c', '성문지기', 2, 1, 3, '수비', { kw: ['수비'] });
-U('c03', 'c', '그림자 칼날', 2, 3, 2, '기습', { kw: ['기습'] });
-U('c04', 'c', '구름갈기', 3, 3, 4, '');
-U('c05', 'c', '산골 약초꾼', 3, 2, 3, '출현: 아군 하나의 체력을 3 회복', { target: 'ally', ab: [on('appear', heal('target', 3))] });
-U('c06', 'c', '밤안개 도적', 4, 4, 3, '기습. 의지: 카드 1장 뽑기', { kw: ['기습'], ab: [on('will', draw(1))] });
-U('c07', 'c', '바위 거북', 4, 2, 5, '수비, 회복', { kw: ['수비', '회복'] });
-U('c08', 'c', '불깃 사도', 5, 4, 4, '의지: 모든 적 유닛에게 피해 2', { ab: [on('will', dmg('enemyUnits', 2))] });
-U('c09', 'c', '천둥뿔', 6, 4, 6, '치명', { kw: ['치명'] });
-U('c10', 'c', '폭풍을 삼킨 용', 8, 7, 7, '저항. 출현: 모든 적 유닛에게 피해 2', { kw: ['저항'], ab: [on('appear', dmg('enemyUnits', 2))] });
-S('c11', 'c', '빛살 한 줄기', 1, '적 유닛 또는 영웅 하나에게 피해 2', 'enemy', [dmg('target', 2)]);
-S('c12', 'c', '포개진 방패', 2, '아군 하나에게 무적', 'ally', [give('target', '무적')]);
-S('c13', 'c', '하늘의 심판', 5, '적 유닛 하나를 제거', 'enemyUnit', [{ op: 'destroy', to: 'target' }]);
-S('c14', 'c', '깊은 명상', 3, '카드 2장 뽑기', null, [draw(2)]);
-// 상대 유닛을 직접 노리는 주문 4
-S('c15', 'c', '솔잎 바늘', 1, '적 유닛 하나에게 피해 1과 -1/-0', 'enemyUnit', [dmg('target', 1), buff('target', -1, 0)]);
-S('c16', 'b', '먹물 한 방울', 2, '적 유닛 하나에게 피해 2. 지식: 카드 1장 뽑기', 'enemyUnit', [dmg('target', 2), draw(1, { know: true })], { know: true });
-S('c17', 'a', '꺼지는 촛불', 3, '체력이 3 이하인 적 유닛 하나를 제거', 'enemyUnit', [{ op: 'destroy', to: 'target', if: { hp: 3 } }]);
-S('c18', 'c', '마지막 한 획', 6, '적 유닛 하나를 제거. 카드 1장 뽑기', 'enemyUnit', [{ op: 'destroy', to: 'target' }, draw(1)]);
-// 빨강 11: 각성
-U('a1', 'a', '새벽 수련생', 1, 1, 2, '각성 2: 이 유닛에게 +1/+1', { ab: [{ ...on('awaken', buff('self', 1, 1)), n: 2 }] });
-U('a2', 'a', '창술 교관', 2, 1, 3, '출현: 아군 하나에게 +1/+0', { target: 'ally', ab: [on('appear', buff('target', 1, 0))] });
-U('a3', 'a', '붉은갈기 기병', 3, 3, 3, '기습. 공격: 이 유닛에게 +1/+0', { kw: ['기습'], ab: [on('attack', buff('self', 1, 0))] });
-U('a4', 'a', '철벽 방패병', 3, 2, 3, '수비. 각성 2: 카드 1장 뽑기', { kw: ['수비'], ab: [{ ...on('awaken', draw(1)), n: 2 }] });
-U('a5', 'a', '떠오르는 검객', 4, 3, 4, '각성 3: 치명을 얻는다', { ab: [{ ...on('awaken', give('self', '치명')), n: 3 }] });
-U('a6', 'a', '불씨 연금술사', 5, 3, 5, '일출: 무작위 아군 유닛 하나에게 +1/+1', { ab: [on('sunrise', buff('randAllyUnit', 1, 1))] });
-U('a7', 'a', '무쇠 거인', 6, 5, 6, '각성 4: 모든 적 유닛에게 피해 3', { ab: [{ ...on('awaken', dmg('enemyUnits', 3)), n: 4 }] });
-S('a8', 'a', '기합', 1, '아군 하나에게 +1/+0', 'ally', [buff('target', 1, 0)]);
-S('a9', 'a', '화염 숨결', 2, '아군 하나에게 +3/+0', 'ally', [buff('target', 3, 0)]);
-S('a10', 'a', '진군 깃발', 3, '모든 아군에게 +1/+0', null, [buff('allies', 1, 0)]);
-S('a11', 'a', '무너지지 않는 벽', 4, '아군 유닛 하나에게 +2/+4와 수비', 'allyUnit', [buff('target', 2, 4), give('target', '수비')]);
-// 파랑 11: 지식
-U('b1', 'b', '별빛 민병', 1, 1, 1, '대비: 이 유닛에게 +1/+1', { ab: [on('prep', buff('self', 1, 1))] });
-U('b2', 'b', '밤샘 필사생', 2, 2, 3, '습득: 무작위 적 유닛 또는 영웅에게 피해 1', { ab: [on('learn', dmg('randEnemy', 1))] });
-U('b3', 'b', '잠행 조사관', 3, 3, 3, '출현: 카드 1장 뽑기', { ab: [on('appear', draw(1))] });
-U('b4', 'b', '이끼 투구 문지기', 4, 4, 5, '수비, 저항', { kw: ['수비', '저항'] });
-U('b5', 'b', '별지기', 4, 3, 5, '일출: 패의 무작위 주문 비용 -1', { ab: [on('sunrise', { op: 'cheapSpell', n: 1 })] });
-S('b6', 'b', '먹물 번개', 2, '적 유닛 또는 영웅 하나에게 피해 3. 지식: 피해 +2', 'enemy', [dmg('target', 3, { kn: 2 })], { know: true });
-S('b7', 'b', '펼친 책장', 1, '카드 1장 뽑기. 지식: 1장 더 뽑기', null, [draw(1, { kn: 1 })], { know: true });
-S('b8', 'b', '맞바람', 1, '적 유닛 또는 영웅 하나에게 -2/-0', 'enemy', [buff('target', -2, 0)]);
-S('b9', 'b', '불화살 세례', 3, '모든 적 유닛에게 피해 2. 지식: 모든 적 영웅에게도 피해 2', null, [dmg('enemyUnits', 2), dmg('enemyHeroes', 2, { know: true })], { know: true });
-S('b10', 'b', '별똥별 무리', 3, '무작위 적 유닛 또는 영웅에게 피해 2를 3번. 지식: 2번 더', null, [dmg('randEnemy', 2, { times: 3, kt: 2 })], { know: true });
-S('b11', 'b', '굳은 맹세', 2, '아군 하나에게 +0/+3. 지식: 무적', 'ally', [buff('target', 0, 3), give('target', '무적', { know: true })], { know: true });
-// 분홍 14: 하나 8 + 하루
-const H = { trait: '하나' };
-U('h1', 'f', '꽃잎 요정', 1, 2, 2, '', H);
-U('h2', 'f', '등불 여우', 1, 2, 1, '의지: 무작위 적 유닛 또는 영웅에게 피해 1', { ...H, ab: [on('will', dmg('randEnemy', 1))] });
-U('h3', 'f', '종이새 전령', 1, 1, 3, '출현: 모든 아군 영웅의 체력을 1 회복', { ...H, ab: [on('appear', heal('heroes', 1))] });
-U('h4', 'f', '가시 검객', 2, 3, 3, '결심: 이 유닛에게 +1/+0', { ...H, ab: [on('resolve', buff('self', 1, 0))] });
-U('h5', 'f', '달맞이 토끼', 2, 2, 4, '일몰: 이 유닛에게 +1/+0', { ...H, ab: [on('sunset', buff('self', 1, 0))] });
-U('h6', 'f', '연못 쌍둥이', 2, 2, 3, '출현: 다른 아군 하나 유닛 모두에게 +1/+0', { ...H, ab: [on('appear', buff('otherHana', 1, 0))] });
-U('h7', 'f', '덩굴 무사', 3, 3, 4, '공격: 이 유닛에게 +1/+1', { ...H, ab: [on('attack', buff('self', 1, 1))] });
-U('h8', 'f', '서리꽃', 3, 3, 5, '출현: 무작위 적 유닛 하나에게 -2/-0', { ...H, ab: [on('appear', buff('randEnemyUnit', -2, 0))] });
-S('f1', 'f', '꽃잎 부르기', 1, '하루를 1번 발동', null, [haru(1)], { haru: true });
-S('f2', 'f', '봄 잔치', 3, '하루를 2번 발동', null, [haru(2)], { haru: true });
-S('f3', 'f', '만개', 2, '모든 아군 하나 유닛에게 +2/+2', null, [buff('hana', 2, 2)]);
-S('f4', 'f', '흩날리는 칼날', 2, '적 유닛 하나에게 피해 2. 내 하나 유닛마다 피해 +1', 'enemyUnit', [dmg('target', 2, { perHana: 1 })]);
-U('f5', 'f', '정원지기', 3, 2, 4, '출현: 하루를 1번 발동', { haru: true, ab: [on('appear', haru(1))] });
-U('f6', 'f', '천년 고목', 4, 3, 7, '수비. 일출: 하루를 1번 발동', { haru: true, kw: ['수비'], ab: [on('sunrise', haru(1))] });
-
-// 영웅 8명. need: 진화 조건값 이름, evo: 진화 후 변화량. evo.now: 진화한 뒤 실제로 이어지는 효과. 없으면 처음 효과에 evo.text가 더해진다(Status.text)
-const hero = (id, nat, name, atk, hp, x) => HEROES[id] = D[id] = { id, nat, type: 'hero', name, atk, hp, kw: [], ab: [], ...x };
-hero('guardian', 'a', '수호신', 2, 22, { kw: ['회복'], need: 'evo_guardian', text: '회복', cond: '각성 {n}', evo: { a: 0, h: 3, text: '회복. 다음 라운드부터 내 보석이 받는 피해를 대신 받는다', now: '회복. 다음 라운드부터 내 보석이 받는 피해를 대신 받는다' } });
-hero('dawn', 'a', '여명의 기수', 2, 15, { side: 'back', need: 'evo_dawn', text: '라운드마다 처음 소환한 유닛에게 +1/+1', ab: [{ on: 'aSummon', once: true, do: [buff('it', 1, 1)] }], cond: '이 영웅이 유닛의 능력치를 {n}번 증가', evo: { a: 3, h: 2, text: '일출: 무작위 아군 유닛 둘에게 +1/+1' } });
-hero('war', 'a', '무신', 4, 16, { need: 'evo_war', text: '라운드마다 처음 공격력이 오를 때 +1 더 오른다', cond: '각성 {n}', evo: { a: 1, h: 2, text: '공격: 모든 적 유닛에게 공격력의 절반만큼 피해. 내 필드에 유닛이 없으면 공격할 때 반격을 받지 않는다' } });
-hero('scholar', 'b', '학자 군주', 2, 16, { side: 'back', need: 'evo_scholar', text: '라운드마다 처음 주문을 쓰면 카드 1장 뽑기', ab: [{ on: 'learn', once: true, do: [draw(1)] }], cond: '지식 {n}번 발동', evo: { a: 1, h: 2, text: '그 주문의 복사본을 패에 넣고 비용을 1 줄인다. 복사본은 다시 복사되지 않는다' } });
-hero('admiral', 'b', '불굴의 명장', 3, 18, { kw: ['수비'], need: 'evo_admiral', text: '수비', cond: '적이 준 피해를 {n}번 버티기, 또는 {r}라운드가 끝나기', evo: { a: 2, h: 3, text: '수비. 진화할 때: 적 유닛 하나를 선택해 제거. 없으면 무작위 적 영웅 하나에게 피해 10', now: '수비' } });
-hero('taoist', 'b', '떠돌이 술사', 2, 18, { need: 'evo_taoist', text: '라운드마다 첫 피해 주문의 피해 +1', cond: '주문으로 피해 총 {n} 주기', evo: { a: 1, h: 2, text: '주문을 쓸 때마다 무작위 적 보석 또는 영웅에게 피해 1' } });
-hero('hana', 'f', '꽃바람 무희', 2, 15, { side: 'back', need: 'evo_hana', text: '라운드마다 처음 소환한 하나 유닛에게 +0/+1', ab: [{ on: 'aSummon', trait: '하나', once: true, do: [buff('it', 0, 1)] }], cond: '하나 유닛 {n}번 소환', evo: { a: 2, h: 2, text: '진화할 때 필드의 모든 아군 하나 유닛에게 +2/+0. 하나 유닛을 소환할 때마다 그 유닛에게 +2/+0', now: '라운드마다 처음 소환한 하나 유닛에게 +0/+1. 하나 유닛을 소환할 때마다 그 유닛에게 +2/+0' } });
-hero('haru', 'f', '하루살이 공주', 2, 16, { need: 'evo_haru', text: '하루를 발동할 때마다 이 영웅에게 +0/+1', cond: '하루 {n}번 발동', evo: { a: 1, h: 0, text: '하루가 적힌 카드의 비용 -1. 하나 유닛을 낼 때 소환과 장착 중 선택한다' } });
-globalThis.condText = d => d.cond.replace('{n}', tune[d.need]).replace('{r}', tune.evo_admiral_round);
-for (const d of Object.values(D)) d.theme = 'east';
+/* ---------- 효과를 적는 말 ---------- */
+const at = on => (...x) => ({ on, do: x });
+const W = globalThis.Words = {
+  출현: at('appear'), 일출: at('sunrise'), 일몰: at('sunset'), 습득: at('learn'), 대비: at('prep'),
+  /** 영웅만: 내가 유닛을 소환하면, 이 영웅이 공격하면 */ 소환하면: at('aSummon'), 공격하면: at('strike'),
+  피해: (to, n, times = 1) => ({ op: 'dmg', to, n, times }), 회복: (to, n) => ({ op: 'heal', to, n }), 강화: (to, a, h) => ({ op: 'buff', to, a, h }), 부여: (to, k) => ({ op: 'kw', to, k }),
+  뽑기: n => ({ op: 'draw', n }), 포인트: n => ({ op: 'point', n }), 할인: n => ({ op: 'cheap', n }), 부르기: n => ({ op: 'spawn', n }), 되돌리기: to => ({ op: 'recall', to }),
+  /** 제거. 조건 hp: 체력이 그 이하, atk: 공격력이 그 이상, hurt: 체력이 깎여 있음 */ 제거: (to, x) => ({ op: 'destroy', to, ...x }),
+  /** 지식일 때만 더해지는 효과 */ 지식: o => ({ ...o, know: true }),
+};
+const WHEN = { appear: '출현: ', sunrise: '일출: ', sunset: '일몰: ', learn: '습득: ', prep: '대비: ', aSummon: '유닛을 소환하면 ', strike: '이 영웅이 공격하면 ', cast: '' };
+const PICK = { ally: '아군 하나', allyUnit: '아군 유닛 하나', enemy: '적 유닛 또는 영웅 하나', enemyUnit: '적 유닛 하나' };
+const TO = { it: '그 유닛', allyUnits: '모든 아군 유닛', allies: '모든 아군', heroes: '모든 아군 영웅', enemyUnits: '모든 적 유닛', enemyHeroes: '모든 적 영웅', enemies: '모든 적 유닛과 영웅', randAllyUnit: '무작위 아군 유닛 하나', randEnemy: '무작위 적 유닛 또는 영웅', randEnemyUnit: '무작위 적 유닛 하나', randEnemyHero: '무작위 적 영웅', strongEnemy: '공격력이 가장 높은 적 유닛' };
+const IF = o => o.hp !== undefined ? `체력이 ${o.hp} 이하인 ` : o.atk !== undefined ? `공격력이 ${o.atk} 이상인 ` : o.hurt ? '체력이 깎인 ' : '';
+const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? a : b), sg = n => (n < 0 ? '-' : '+') + Math.abs(n), many = n => n > 1 ? `${n}번` : '';
+const say = (o, d) => {
+  const to = o.to === 'target' ? PICK[d.target] : o.to === 'self' ? d.type === 'hero' ? '이 영웅' : '이 유닛' : TO[o.to];
+  switch (o.op) {
+    case 'dmg': return `${to}에게 피해 ${o.n}${o.times > 1 ? `씩 ${many(o.times)}` : ''}`;
+    case 'heal': return `${to}의 체력을 ${o.n} 회복`;
+    case 'buff': return `${to}에게 ${sg(o.a)}/${o.a < 0 && !o.h ? '-0' : sg(o.h)}`;
+    case 'kw': return `${to}에게 ${o.k}`;
+    case 'draw': return `카드 ${o.n}장 뽑기`;
+    case 'point': return `포인트 +${o.n}`;
+    case 'cheap': return `패의 무작위 카드 비용 -${o.n}`;
+    case 'spawn': return `비용이 1인 무작위 ${THEMES[d.theme]} 유닛 ${o.n}명 소환`;
+    case 'recall': return `${josa(to, '을', '를')} 상대 패로 되돌리기`;
+    case 'destroy': return o.times > 1 ? '무작위 적 유닛 둘을 제거' : `${IF(o)}${josa(to, '을', '를')} 제거`;
+  }
+};
+/** 카드 글. 같은 대상을 이어서 강화하면 한 문장으로 잇는다 */
+const write = (d, x = d) => [x.kw.join(', '), ...x.ab.map(a => WHEN[a.on] + a.do.reduce((r, o, i) => { const q = a.do[i - 1]; if (o.op === 'kw' && q && q.to === o.to && !o.know) r[r.length - 1] += `, ${o.k}`; else r.push((o.know ? '지식: ' : '') + say(o, d)); return r; }, []).join('. '))].filter(Boolean).join('. ');
+/** 고르는 대상('enemy' 같은 말)은 카드의 target에 한 번만 적고, 효과에서는 'target'으로 가리킨다 */
+const aim = (d, ab) => ab.map(a => ({ ...a, do: a.do.map(o => PICK[o.to] ? (d.target = o.to, { ...o, to: 'target' }) : o) }));
+const put = d => { d.ab = aim(d, d.ab); d.text = write(d); return D[d.id] = d; };
+const split = x => ({ kw: x.filter(v => typeof v === 'string'), ab: x.filter(v => v.on) });
+/** 세력과 재질을 정하고 카드를 적는 함수를 돌려준다 */
+globalThis.cardMaker = theme => ({
+  유닛: nat => (id, name, cost, atk, hp, ...x) => put({ id, nat, theme, type: 'unit', name, cost, atk, hp, target: null, ...split(x) }),
+  주문: nat => (id, name, cost, ...x) => { const d = put({ id, nat, theme, type: 'spell', name, cost, target: null, kw: [], ab: [{ on: 'cast', do: x }] }); d.know = x.some(o => o.know); return d; },
+  /** 영웅. side: 능력이 켜지는 자리. now: 처음 능력, evo: 진화한 뒤의 능력(처음 능력을 대신한다). a, h: 진화할 때 오르는 능력치 */
+  영웅: (id, nat, name, side, atk, hp, now, evo, a, h) => { const d = put({ id, nat, theme, type: 'hero', name, side, atk, hp, target: null, ...split(now) }), e = split(evo); d.evo = { a, h, ...e }; d.evo.text = write(d, d.evo); HEROES[id] = d; },
+});
+/** 진화 조건 한 줄 */
+globalThis.condText = d => `${d.side === 'back' ? '뒤' : '앞'}에서 ${tune['evo_' + d.side]}라운드 보내기`;
 globalThis.POOL = () => Object.values(D).filter(d => d.type !== 'hero');
 
-/** 대천경 기본 덱 4개. 새 직접 타격 주문을 쓰는 덱 3개는 themes.js 맨 끝에 있다. 나머지 테마의 덱은 themes.js. 카드 id 뒤 숫자는 장수. */
-const deck = (name, heroes, str) => ({ name, heroes, cards: Object.fromEntries(str.split(' ').map(x => { const [i, n] = x.split(':'); return [i, +n]; })) });
-globalThis.STARTERS = [
-  deck('천하무쌍', ['war', 'dawn'], 'a1:3 a2:3 a3:3 a4:3 a5:3 a6:3 a7:3 a8:3 a9:3 a10:3 a11:2 c02:2 c03:3 c06:3'),
-  deck('먹과 번개', ['scholar', 'taoist'], 'b1:2 b2:3 b3:3 b4:3 b5:3 b6:3 b7:3 b9:3 b10:3 b11:2 c11:3 c02:3 c09:3 c13:3'),
-  deck('꽃 피는 날', ['hana', 'haru'], 'h3:3 h4:3 h5:2 h7:3 h8:3 f1:3 f2:3 f3:2 f4:3 f5:3 f6:3 c09:3 c13:3 c07:3'),
-  deck('굳건한 성문', ['guardian', 'dawn'], 'a1:3 a2:3 a4:3 a5:2 a6:2 a7:2 a8:3 a9:1 a10:3 a11:2 c01:1 c02:3 c04:3 c05:3 c07:1 c12:2 c14:3'),
-];
+const { 출현, 일출, 일몰, 습득, 대비, 지식, 소환하면, 피해, 회복, 강화, 부여, 제거, 뽑기, 포인트 } = W, { 유닛, 주문, 영웅 } = cardMaker('east');
+
+/* ---------- 대천경 54: 강화와 주문 ---------- */
+let U = 유닛('c'), S = 주문('c');
+U('c01', '견습 술사', 1, 1, 3, 습득(강화('self', 1, 0)));
+U('c02', '성문지기', 2, 2, 4, 출현(포인트(1)));
+U('c03', '그림자 칼날', 2, 3, 1, '무자비');
+U('c04', '구름갈기', 3, 4, 4);
+U('c05', '산골 약초꾼', 3, 2, 3, 출현(회복('ally', 3)));
+U('c06', '밤안개 도적', 4, 4, 3, '회피');
+U('c07', '바위 거북', 4, 2, 5, 일몰(포인트(1)));
+U('c08', '불깃 사도', 5, 4, 5, 출현(피해('randEnemyUnit', 3)));
+U('c09', '천둥뿔', 6, 4, 6, '치명');
+U('c10', '폭풍을 삼킨 용', 8, 7, 8, 출현(피해('enemyUnits', 2)));
+S('c11', '빛살 한 줄기', 1, 피해('enemy', 2));
+S('c12', '포개진 방패', 2, 강화('ally', 0, 2), 부여('ally', '회피'));
+S('c13', '하늘의 심판', 5, 제거('enemyUnit'));
+S('c14', '깊은 명상', 3, 뽑기(2));
+S('c15', '솔잎 바늘', 1, 피해('enemyUnit', 2), 포인트(1));
+S('c18', '마지막 한 획', 6, 제거('enemyUnit'), 뽑기(1));
+U = 유닛('a'); S = 주문('a');
+S('c17', '꺼지는 촛불', 3, 제거('enemyUnit', { hp: 4 }));
+U('a1', '새벽 수련생', 1, 1, 1, 출현(포인트(2)));
+U('a2', '창술 교관', 2, 2, 2, 출현(강화('ally', 1, 1)));
+U('a3', '붉은갈기 기병', 3, 3, 3, 출현(포인트(3)));
+U('a4', '철벽 방패병', 3, 2, 5, '저항');
+U('a5', '떠오르는 검객', 4, 3, 4, '치명');
+U('a6', '불씨 연금술사', 5, 3, 5, 일출(강화('randAllyUnit', 1, 1)));
+U('a7', '무쇠 거인', 6, 6, 7);
+S('a8', '기합', 1, 강화('ally', 2, 0));
+S('a9', '화염 숨결', 2, 강화('ally', 2, 0), 포인트(3));
+S('a10', '진군 깃발', 3, 강화('allyUnits', 1, 0), 포인트(4));
+S('a11', '무너지지 않는 벽', 4, 강화('allyUnit', 2, 4), 부여('allyUnit', '저항'));
+U = 유닛('b'); S = 주문('b');
+S('c16', '먹물 한 방울', 2, 피해('enemyUnit', 2), 지식(뽑기(1)));
+U('b1', '별빛 민병', 1, 1, 1, 대비(강화('self', 1, 1)));
+U('b2', '밤샘 필사생', 2, 2, 4, 습득(피해('randEnemy', 1)));
+U('b3', '잠행 조사관', 3, 2, 3, 출현(뽑기(1)));
+U('b4', '이끼 투구 문지기', 4, 4, 6, '저항');
+U('b5', '별지기', 4, 3, 5, 습득(포인트(1)));
+S('b6', '먹물 번개', 2, 피해('enemy', 3), 지식(뽑기(1)));
+S('b7', '펼친 책장', 1, 뽑기(1), 지식(포인트(3)));
+S('b8', '맞바람', 1, 강화('enemy', -2, 0));
+S('b9', '불화살 세례', 3, 피해('enemyUnits', 2), 지식(피해('enemyHeroes', 2)));
+S('b10', '별똥별 무리', 3, 피해('randEnemy', 2, 3));
+S('b11', '굳은 맹세', 2, 강화('ally', 0, 3), 지식(부여('ally', '회피')));
+U = 유닛('f'); S = 주문('f');
+U('h1', '꽃잎 요정', 1, 2, 3);
+U('h2', '등불 여우', 1, 1, 1, 출현(피해('randEnemy', 1)));
+U('h3', '종이새 전령', 1, 1, 2, 출현(포인트(1)));
+U('h4', '가시 검객', 2, 3, 2, '무자비');
+U('h5', '달맞이 토끼', 2, 1, 4, 일몰(강화('self', 1, 0)));
+U('h6', '연못 쌍둥이', 2, 2, 2, 출현(포인트(3)));
+U('h7', '덩굴 무사', 3, 2, 4, 일출(강화('self', 1, 1)));
+U('h8', '서리꽃', 3, 3, 4, 출현(강화('randEnemyUnit', -2, 0)));
+S('f1', '꽃잎 부르기', 1, 포인트(3));
+S('f2', '봄 잔치', 3, 뽑기(1), 포인트(4));
+S('f3', '만개', 2, 강화('allyUnits', 1, 1));
+S('f4', '흩날리는 칼날', 2, 피해('enemyUnit', 3));
+U('f5', '정원지기', 3, 2, 4, 일몰(포인트(1)));
+U('f6', '천년 고목', 4, 2, 7, 일출(회복('heroes', 1)));
+
+영웅('guardian', 'a', '수호신', 'front', 2, 19, [일몰(회복('self', 2))], [일몰(회복('self', 3))], 1, 2);
+영웅('dawn', 'a', '여명의 기수', 'back', 2, 12, [일출(강화('randAllyUnit', 1, 1))], [일출(강화('randAllyUnit', 2, 1))], 1, 2);
+영웅('war', 'a', '무신', 'front', 4, 17, ['무자비'], ['무자비', '치명'], 1, 2);
+영웅('scholar', 'b', '학자 군주', 'back', 3, 15, [습득(포인트(1))], [습득(포인트(1), 강화('self', 0, 1))], 1, 2);
+영웅('admiral', 'b', '불굴의 명장', 'front', 2, 13, [일출(강화('self', 0, 1))], [일출(강화('self', 1, 1))], 0, 1);
+영웅('taoist', 'b', '떠돌이 술사', 'front', 3, 19, [습득(피해('randEnemy', 1))], [습득(피해('randEnemy', 2))], 1, 3);
+영웅('hana', 'f', '꽃바람 무희', 'back', 2, 13, [소환하면(강화('it', 0, 1))], [소환하면(강화('it', 1, 2))], 1, 2);
+영웅('haru', 'f', '하루살이 공주', 'front', 3, 15, [일출(포인트(1))], [일출(포인트(2))], 1, 2);
+
+/** 기본 덱. 대천경 넷과 다섯 번째 덱은 여기, 나머지 세력은 themes.js. 카드 번호 뒤 숫자는 장수. */
+globalThis.STARTERS = [];
+globalThis.deck = (name, heroes, str) => STARTERS.push({ name, heroes, cards: Object.fromEntries(str.split(' ').map(x => { const [i, n] = x.split(':'); return [i, +n]; })) });
 globalThis.deckCount = d => Object.values(d.cards).reduce((a, b) => a + b, 0);
+deck('천하무쌍', ['war', 'dawn'], 'a1:3 a2:3 a3:3 a4:1 a5:3 a6:3 a7:2 a8:2 a9:3 a10:3 a11:3 c03:3 c04:3 c06:3 c09:2');
+deck('먹과 번개', ['scholar', 'taoist'], 'a1:3 c01:3 c11:3 c15:3 b7:3 a3:3 h6:3 b2:3 b6:3 b3:2 b5:3 b10:3 c10:2 a10:3');
+deck('꽃 피는 날', ['hana', 'haru'], 'h1:3 h2:1 h3:3 f1:3 h4:3 h6:3 f3:3 f4:3 h7:3 h8:3 f2:3 f5:2 f6:1 c08:3 a10:3');
+deck('굳건한 성문', ['guardian', 'dawn'], 'a1:3 a2:3 a3:3 a4:2 c02:3 c04:3 c05:3 c07:3 a6:3 a7:3 a10:3 a11:1 b11:2 c13:1 a8:2 a5:2');
 }

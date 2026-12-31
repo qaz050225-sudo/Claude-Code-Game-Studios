@@ -1,95 +1,61 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
-// Date: 2026-12-27
+// Question: 영웅 2명의 자리를 바꿔 가며 상대 영웅 2명을 쓰러뜨리는 카드 대전이 재미있는가?
+// Date: 2026-12-31
 // 상대 AI. 가능한 행동을 복사본에 적용해 보고 점수가 가장 높은 것을 고른다.
 {
-const E = Engine;
-const entVal = (e) => (e.atk * 1.15 + e.hp * 0.8) * (e.kind === 'hero' ? 0.75 : 1) + (e.kw['치명'] ? e.atk * 0.8 : 0) + (e.kw['수비'] ? 1 : 0) + (e.kw['저항'] ? 0.7 : 0) + (e.kw['무적'] ? 0.3 : 0);
+const HW = globalThis.HW ??= [1.6, 2.4], E = Engine, KW = { 치명: e => e.atk * .7, 무자비: e => 1 + e.atk * .25, 회피: e => 1 + e.hp * .15, 저항: () => .7 };
+const extra = e => Object.keys(e.kw).reduce((v, k) => v + (KW[k]?.(e) || 0), 0);
+/** 유닛 하나의 값. 라운드마다 되풀이되는 능력은 더 쳐준다 */
+const unitVal = e => .8 + e.atk * 1.1 + e.hp * .85 + extra(e) + (E.abil(e).some(a => a.on === 'sunrise' || a.on === 'sunset' || a.on === 'learn') ? 1.6 : 0);
+/** 영웅 하나의 값. 둘 다 쓰러지면 지므로 체력을 무겁게 본다. 능력은 제자리에 있을 때만 값이 있다 */
+const heroVal = (e, last) => 8 + Math.min(e.hp, 24) * (last ? HW[1] : HW[0]) + e.atk * .4 + extra(e) * .4 + (E.awake(e) ? e.evolved ? 6 : 3.2 : 0) + (e.evolved ? 3 : Math.min(1, e.cnt / tune['evo_' + DEFS[e.id].side]) * 3);
 const side = (s, p) => {
-  const P = s.P[p]; let v = P.gem * 1.6 - (P.gem < 8 ? (8 - P.gem) * 1.5 : 0) + Math.min(P.hand.length, 9) * 1.4 + P.mind * 0.05;
-  for (const e of P.field) v += 0.8 + entVal(e);
-  for (const h of P.heroes) if (!h.dead) v += 9 + entVal(h) + (h.evolved ? 6 : 7 * Math.min(1, h.cnt / tune[DEFS[h.id].need])) + (E.awake(h) ? h.evolved ? 9 : 5 : 0) /* 능력이 켜지는 자리에 있는 값 */;
-  for (const c of P.hand) v += (c.a + c.h) * 0.5 - c.dc * 0.6 + (c.zero ? 1 : 0);
+  const P = s.P[p], H = P.heroes.filter(h => !h.dead); let v = Math.min(P.hand.length, 9) * 1.4 + P.mind * .05 + Math.min(P.point, tune.right_cost) * .75 + Math.max(0, P.point - tune.right_cost) * .4;
+  for (const e of P.field) v += unitVal(e);
+  for (const h of H) v += heroVal(h, H.length === 1);
+  for (const c of P.hand) v -= c.dc * .6;
   return v;
 };
-/** p가 다음에 공격할 때 칸마다 얻는 것. 맞은편이 비면 보석, 서 있으면 주고받는 셈. 이번 라운드에 바로 칠 수 있으면 더 크게 본다 */
+/** p가 때릴 수 있는 만큼. now: 이번 라운드에 남은 공격, 아니면 다음 라운드에 줄에 선 모두 */
+const force = (s, p, now) => E.line(s, p).reduce((v, e) => v + (now ? E.swings(s, e) : e.kw['치명'] ? 2 : 1) * e.atk, 0);
+/** 공격권의 값. 때릴 힘이 클수록, 노릴 영웅이 드러나 있을수록 크다 */
 const reach = (s, p) => {
-  const soon = s.token === p && !s.attacked, k = soon ? 0.95 : s.token === p ? 0.45 : 0.6; let v = 0;
-  for (const e of E.line(s, p)) {
-    if (e.atk <= 0) continue; const now = !soon || e.kind === 'hero' || e.born !== s.round || e.kw['기습'], n = e.atk * (e.kw['치명'] ? 2 : 1), x = E.at(s, 1 - p, e.lane), w = now ? k : 0.45;
-    if (!x) { const G = s.P[1 - p].gem; v += w * (n * 1.6 + (n >= G ? 40 : 0)); continue; }
-    const kill = n >= x.hp ? entVal(x) + (x.kind === 'hero' ? 9 : 1) : n * 0.5, lose = x.atk >= e.hp ? entVal(e) + (e.kind === 'hero' ? 9 : 1) : x.atk * 0.5; v += w * Math.max(0, kill - lose * 0.8) * 0.7;
-  }
+  const P = s.P[p], open = E.prey(s, p).filter(e => e.kind === 'hero'); let v = 0;
+  for (const [on, now, k] of [[P.right, true, .55], [P.next, false, .6]]) if (on) { const f = force(s, p, now), low = Math.min(...open.map(h => h.hp), 99); v += (now ? 0 : 7) + f * k + Math.min(f, 14) * (open.length ? .25 : 0) + (f >= low ? 8 : 0); }
   return v;
 };
 const score = (s, p) => s.winner !== null ? (s.winner === p ? 1e4 : -1e4) : side(s, p) - side(s, 1 - p) + reach(s, p) - reach(s, 1 - p);
-/** 복사본에 행동을 적용하고, 대응 단계가 남으면 서로 넘긴 것으로 보고 점수를 낸다 */
-const trySim = (s, p, a) => {
-  const c = E.clone(s); c.seed = (c.seed ^ 0x5bd1e995) | 0;
-  try { E.act(c, p, a); } catch { return null; }
-  for (let i = 0; i < 4 && c.phase === 'response' && c.winner === null; i++) E.act(c, c.turn, { type: 'respond' });
-  if (c.phase === 'choice' && c.winner === null) { const t = [...c.P[1 - c.turn].field].sort((x, y) => entVal(y) - entVal(x))[0]; E.act(c, c.turn, { type: 'choose', target: t.uid }); }
-  return score(c, p);
-};
-/** 되풀이를 가려내기 위한 판의 모습. uid는 빼고 보이는 것만 담는다 */
-const look = s => JSON.stringify(s.P.map((P, p) => [P.gem, P.mind, P.deck.length, P.hand.map(c => c.id + E.cost(s, p, c) + '/' + c.a + '/' + c.h).sort(), E.ents(s, p).map(e => e.id + e.atk + '/' + e.hp + (e.evolved || '')).sort()]));
-/** 공짜로 내고 나서 판이 그대로면 헛수고다. 이것을 고르면 같은 행동을 끝없이 되풀이한다 */
-const idles = (s, p, c, a) => { if (E.cost(s, p, c)) return false; const t = E.clone(s); try { E.act(t, p, a); } catch { return false; } return look(t) === look(s); };
+/** 복사본에 행동을 적용한 뒤의 점수 */
+const trySim = (s, p, a) => { const c = E.clone(s); c.seed = (c.seed ^ 0x5bd1e995) | 0; try { E.act(c, p, a); } catch { return null; } return score(c, p); };
 const cardActions = (s, p, c) => {
-  const out = [], P = s.P[p];
-  for (const mode of E.modes(s, p, c)) {
-    if (s.phase === 'response' && mode !== 'spell') continue;
-    const T = E.targets(s, p, c, mode), ts = T && T.length ? T : T && mode !== 'summon' ? [] : [undefined];
-    const full = mode === 'summon' && !E.room(s, p), reps = full ? P.field.map(u => u.uid) : [undefined], lanes = mode === 'summon' && !full ? E.freeLanes(s, p) : [undefined];
-    for (const target of ts) for (const replace of reps) for (const lane of lanes) out.push({ type: 'play', uid: c.uid, mode, target, replace, lane });
-  }
-  return out;
-};
-const attackPlan = (s, p) => {
-  const as = E.attackers(s, p); if (!as.length) return null;
-  let best = { v: -Infinity, list: [] };
-  const test = as => { const v = trySim(s, p, { type: 'attack', list: as.map(a => ({ a: a.uid })) }); if (v !== null && v > best.v) best = { v, list: as.map(a => ({ a: a.uid })) }; return v ?? -Infinity; };
-  test(as); let list = [], cur = -Infinity; // 하나씩 더해 가며 이득이 있을 때만 붙인다
-  for (const a of [...as].sort((x, y) => y.atk - x.atk)) { const v = test([...list, a]); if (v > cur) { cur = v; list.push(a); } }
-  return best;
+  const P = s.P[p], T = E.targets(s, p, c), ts = T && T.length ? T : [undefined], reps = DEFS[c.id].type === 'unit' && !E.room(s, p) ? P.field.map(u => u.uid) : [undefined];
+  return ts.flatMap(target => reps.map(replace => ({ type: 'play', uid: c.uid, target, replace })));
 };
 /** p의 다음 행동을 고른다. level: 0 쉬움, 1 보통, 2 어려움 */
 globalThis.aiAct = (s, p, level = 2) => {
-  const noise = () => level === 2 ? 0 : (Math.sin((s.uid * 91 + s.round * 17 + n++ * 53) * 12.9898) * 43758.5453 % 1) * (level === 0 ? 7 : 2.2); let n = 0;
+  let n = 0; const noise = () => level === 2 ? 0 : (Math.sin((s.uid * 91 + s.round * 17 + n++ * 53) * 12.9898) * 43758.5453 % 1) * (level === 0 ? 7 : 2.2);
   if (s.phase === 'mulligan') return { type: 'mulligan', uids: s.P[p].hand.filter(c => DEFS[c.id].cost >= 5).map(c => c.uid) };
-  if (s.phase === 'choice') return { type: 'choose', target: [...s.P[1 - p].field].sort((x, y) => entVal(y) - entVal(x))[0].uid };
   const P = s.P[p];
-  if (s.phase === 'main' && E.canFree(s, p)) { // 정신 1이 더 있어야 낼 수 있는 카드가 있을 때 받는다
-    const cs = P.hand.map(c => E.cost(s, p, c)); if (cs.includes(P.mind + 1) && (s.round >= 2 || cs.filter(c => c === 1).length > 1)) return { type: 'free' };
-  }
-  let best = null, bv = -Infinity;
+  if (E.canFree(s, p)) { const cs = P.hand.map(c => E.cost(s, p, c)); if (cs.includes(P.mind + 1) && (s.round >= 2 || cs.filter(c => c === 1).length > 1)) return { type: 'free' }; } // 정신 1이 더 있어야 낼 수 있는 카드가 있을 때 받는다
+  let best = { type: 'pass' }, bv = score(s, p) + .15;
   const consider = (a, bonus = 0) => { const v = trySim(s, p, a); if (v === null) return; const w = v + bonus + noise(); if (w > bv) { bv = w; best = a; } };
-  /** 영웅을 옮기는 일은 차례를 쓰지 않는다. 옮길 만한 값이 있을 때만 옮긴다 */
-  const heroes = cost => { for (const m of E.heroMoves(s, p)) consider({ type: 'hero', uid: m.uid, lane: m.lane }, -cost - m.cost * 0.5); };
-  if (s.phase === 'response') {
-    consider({ type: 'respond' }, 0.4);
-    let gs = [], gv = trySim(s, p, { type: 'respond' });
-    for (const g of E.guards(s, p)) { let b = null; for (const x of s.atk.list) { const l = [...gs, { g: g.uid, a: x.a }], v = trySim(s, p, { type: 'respond', guards: l }); if (v !== null && v > gv + 0.01) { gv = v; b = l; } } if (b) gs = b; }
-    if (gs.length) consider({ type: 'respond', guards: gs }, 0.2);
-    for (const c of P.hand) if (E.playable(s, p, c)) for (const a of cardActions(s, p, c)) consider({ type: 'respond', guards: gs, uid: a.uid, target: a.target }, -0.8);
-    heroes(0.3);
-    return best || { type: 'respond' };
-  }
-  const now = score(s, p); bv = now + 0.15; best = { type: 'pass' };
+  /* 공격. 남은 힘을 모으면 쓰러뜨릴 수 있는 영웅은 함께 노린다. 때리는 일은 차례를 쓰지 않으니 먼저 살핀다 */
+  const can = E.attackers(s, p);
+  if (can.length) { const f = force(s, p, true); for (const t of E.prey(s, p)) { const kill = t.kind === 'hero' && !t.kw['회피'] && f >= t.hp ? 9 : 0; for (const a of can) consider({ type: 'attack', a: a.uid, t: t.uid }, .8 + kill); } }
+  if (E.canRight(s, p)) consider({ type: 'right' }, P.right ? 0 : .5);
   const seen = new Set();
-  for (const c of P.hand) {
-    if (!E.playable(s, p, c)) continue; const k = c.id + c.a + '/' + c.h + '/' + E.cost(s, p, c); if (seen.has(k)) continue; seen.add(k);
-    for (const a of cardActions(s, p, c)) if (!idles(s, p, c, a)) consider(a, 0.5); // 정신은 다음 라운드로 넘어가지 않으니 쓰는 쪽을 조금 선호
-  }
-  heroes(1.2);
-  const at = attackPlan(s, p); if (at && at.list.length && at.v + noise() > bv) return { type: 'attack', list: at.list };
+  for (const c of P.hand) { if (!E.playable(s, p, c)) continue; const k = c.id + '/' + c.dc; if (seen.has(k)) continue; seen.add(k); for (const a of cardActions(s, p, c)) consider(a, .5); } // 정신은 다음 라운드로 넘어가지 않으니 쓰는 쪽을 조금 선호
+  for (const m of E.heroMoves(s, p)) consider({ type: 'hero', uid: m.uid }, -.6 - m.cost * .5);
   return best;
 };
 /** AI끼리 한 판. {winner, rounds, evo} */
 globalThis.aiMatch = (decks, seed, level = 2) => {
-  const s = E.create({ decks, seed }); s.quiet = true; let n = 0; const evo = {};
-  while (s.winner === null && n++ < 1500) { const p = s.phase === 'mulligan' ? (s.mull[0] ? 1 : 0) : s.turn; E.act(s, p, aiAct(s, p, level)); }
+  const s = E.create({ decks, seed }); s.quiet = true; let n = 0; const evo = {}, log = { hit: [0, 0], first: null, front: 0, turns: 0 };
+  while (s.winner === null && n++ < 1500) {
+    const p = s.phase === 'mulligan' ? (s.mull[0] ? 1 : 0) : s.turn, a = aiAct(s, p, level), r = s.round; E.act(s, p, a);
+    if (a.type === 'right') { log.hit[p]++; log.first ??= [p, r + 1]; } if (s.round !== r && r) for (const q of [0, 1]) { log.turns++; if (E.lead(s, q)) log.front++; }
+  }
   s.P.forEach((P, p) => P.heroes.forEach(h => { if (h.evolved) evo[p + h.id] = h.evoRound; }));
-  return { winner: s.winner, first: s.first, rounds: s.round, evo, steps: n, state: s };
+  return { winner: s.winner, first: s.first, rounds: s.round, evo, steps: n, state: s, log };
 };
 }

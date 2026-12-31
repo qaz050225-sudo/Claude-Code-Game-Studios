@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
+// Question: 영웅 2명의 자리를 바꿔 가며 상대 영웅 2명을 쓰러뜨리는 카드 대전이 재미있는가?
 // Date: 2026-12-27
 // 로비, 덱, 카드, 대전 준비 화면과 설정. 전투는 battle.js.
 {
