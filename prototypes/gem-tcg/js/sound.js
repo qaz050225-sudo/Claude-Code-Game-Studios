@@ -49,7 +49,7 @@ S.play = (name, o = {}) => {
 S.hit = n => S.play(n <= 2 ? 'hit_s' : n <= 5 ? 'hit_m' : 'hit_l');
 /** 비용에 맞는 유닛 놓는 소리 */
 S.place = cost => S.play(cost <= 3 ? 'place_s' : cost <= 6 ? 'place_m' : 'place_l');
-const SPELL = S.SPELL = { bolt: 'b6 c13 u35 p54', fire: 'a9 b9 p14 p15 p35 p32 p52', blade: 'c11 b10 f4 c15 c18', cannon: 'u17 u49 u51 u52', shield: 'c12 a11 b11 u16 u33 u50 p50', rally: 'a8 a10 u32 u34 p34', muster: 'u31 p33 u15 u18', book: 'c14 b7 u19 p16 c16', craft: 'u45 u46 u47 u48', wind: 'b8 p47 p48 p49 c17 p51 p53', bloom: 'f1 f2 f3', bell: 'u36 p17 p18 p19 u53 u54' }, OF = {};
+const SPELL = S.SPELL = { bolt: 'b6 c13 u35 p54', fire: 'a9 b9 p14 p15 p35 p32 p52 x1', blade: 'c11 b10 f4 c15 c18', cannon: 'u17 u49 u51 u52', shield: 'c12 a11 b11 u16 u33 u50 p50', rally: 'a8 a10 u32 u34 p34 x4', muster: 'u31 p33 u15 u18', book: 'c14 b7 u19 p16 c16', craft: 'u45 u46 u47 u48', wind: 'b8 p47 p48 p49 c17 p51 p53', bloom: 'f1 f2 f3', bell: 'u36 p17 p18 p19 u53 u54' }, OF = {};
 for (const [k, ids] of Object.entries(SPELL)) for (const id of ids.split(' ')) OF[id] = 'sp_' + k;
 /** 주문 카드의 소리 이름 */
 S.spell = id => OF[id] ?? 'sp_book';

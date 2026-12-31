@@ -42,6 +42,9 @@ S.right = (s, p) => {
   return { look: 'need', label: `${need} 더 모으기`, sub: '공격권까지' };
 };
 
+/** 정신을 포인트로 바꾸는 단추: {label, sub, on}. 못 누를 때는 까닭을 적는다 */
+S.trade = (s, p) => { const P = s.P[p], full = P.point >= tune.point_max, poor = P.mind < tune.trade_mind; return { label: '포인트 +1', sub: full ? '포인트가 가득해요' : poor ? '정신이 모자라요' : `정신 ${tune.trade_mind} 쓰기`, on: !full && !poor }; };
+
 /* ---------- 할 수 없는 까닭 ---------- */
 /** p의 유닛이나 영웅 e가 지금 공격할 수 없는 까닭. 할 수 있으면 빈 글 */
 S.whyAct = (s, p, e) => {
@@ -91,19 +94,25 @@ S.mark = (s, e) => { if (e.dead) return 'down'; if (s.phase !== 'main' || !s.P[e
 /** 상세 화면에 적을 상태 문장. 키워드가 아니라 지금만 그런 것 */
 S.notes = (s, e) => {
   if (e.dead) return ['쓰러졌어요. 다시 일어나지 않아요']; const L = [];
-  if (e.kind === 'hero') { const k = DEFS[e.id].side === 'back'; L.push(E.awake(e) ? `${k ? '뒤' : '앞'}에 있어서 능력이 켜졌어요` : k ? '앞에 나와서 능력이 꺼졌어요. 뒤로 물러나면 켜져요' : '뒤에 있어서 능력이 꺼졌어요. 앞으로 나서면 켜져요'); if (!E.isFront(e) && E.lead(s, e.p)) L.push('앞의 영웅이 지켜 주어 공격받지 않아요'); }
+  if (e.kind === 'hero') { const k = DEFS[e.id].side === 'back'; if (e.met && !e.evolved) L.push(`조건을 다 채웠어요. ${k ? '뒤로 물러나면' : '앞으로 나서면'} 진화해요`);
+    if (!e.evolved && !e.met) { const k = DEFS[e.id].cond.k; if (k === 'hit') L.push('공격과 반격을 모두 세요'); if (k === 'shipkill') L.push('공격, 반격, 효과로 처치한 적을 모두 세요'); }
+    if (E.locked(e) && E.awake(e)) { const t = E.weakest(s, e.p); if (t) L.push(`일몰에 ${DEFS[t.id].name}에게 피해 ${e.atk}`); } if (!E.isFront(e) && E.lead(s, e.p)) L.push('앞의 영웅이 지켜 주어 공격받지 않아요'); }
   if (s.round > 0 && e.kind === 'unit' && e.born === s.round) L.push('이번 라운드에 나와서 다음 라운드부터 공격해요');
   if (s.phase === 'main' && s.P[e.p].right && e.hits) L.push(E.swings(s, e) ? `공격이 ${E.swings(s, e)}번 남았어요` : '이번 라운드 공격을 마쳤어요');
   return L;
 };
 /** 영웅의 능력이 켜지는 자리. 영웅마다 앞이나 뒤 하나뿐이다 */
 S.side = id => DEFS[id].type !== 'hero' ? null : DEFS[id].side === 'back' ? '뒤' : '앞';
+/** 진화하면 새로 생기는 것만. 처음부터 지닌 키워드는 그대로 남으므로 다시 적지 않는다 */
+S.fresh = id => { const d = DEFS[id], held = d.kw, t = S.text(id, true), kw = [...new Set([...d.kw, ...d.evo.kw])]; return [kw.filter(k => !held.includes(k)).join(', '), t.replace(/^(?:(?:치명|저항|무자비|회피)(?:, |\. |$))+/, '')].filter(Boolean).join('. '); };
 /** 지금 이 카드에 실제로 이어지는 효과 글. 진화한 영웅은 처음 능력 대신 진화한 능력을 쓰고, 처음부터 지닌 키워드는 남는다 */
 S.text = (id, evolved) => { const d = DEFS[id]; return evolved && d.evo ? [[...new Set([...d.kw, ...d.evo.kw])].join(', '), d.evo.text.replace(/^(?:(?:치명|저항|무자비|회피)(?:, |\. |$))+/, '')].filter(Boolean).join('. ') : d.text; };
 /** 비용 한 줄. 카드에 적힌 지금 비용과 같은 값을 쓰고, 달라졌으면 처음 비용과 차이를 함께 적는다 */
 S.costText = (id, cost) => { const b = DEFS[id].cost, n = cost ?? b; return `비용 ${n}` + (n < b ? ` (기본 ${b}, 할인 ${b - n})` : n > b ? ` (기본 ${b}, 추가 ${n - b})` : ''); };
 /** 진화까지 온 만큼: [{t: 할 일, n, of}]. 이미 진화했거나 쓰러졌으면 빈 목록 */
-S.growth = (s, e) => { const d = DEFS[e.id]; if (!d.evo || e.evolved || e.dead) return []; const of = tune['evo_' + d.side]; return [{ t: condText(d), n: Math.min(e.cnt, of), of }]; };
+S.growth = (s, e) => { const d = DEFS[e.id]; if (!d.evo || e.evolved || e.dead) return []; return [{ t: condText(d), ...E.prog(s, e) }]; };
+/** 판 위 영웅의 앞/뒤 표찰에 덧붙이는 말. 진화 전에는 온 만큼, 진화한 뒤에는 진화 */
+S.badge = (s, e) => { if (e.kind !== 'hero' || e.dead) return ''; if (e.evolved) return '진화'; const g = E.prog(s, e); return `${g.n}/${g.of}`; };
 /** 덱이 모자란 까닭을 하나씩. at: hero 영웅 칸에서, card 카드 칸에서 고친다. 판정은 Engine.checkDeck과 같다 */
 S.deckIssues = d => {
   const L = [], n = Object.values(d.cards).reduce((a, b) => a + b, 0), h = new Set(d.heroes).size, th = DEFS[d.heroes[0]]?.theme, off = th ? Object.entries(d.cards).filter(([id]) => DEFS[id].theme !== th).reduce((a, [, k]) => a + k, 0) : 0, many = Object.entries(d.cards).find(([, k]) => k > tune.copies);

@@ -3,7 +3,7 @@
 // Date: 2026-12-29
 // 전투 기록. 엔진이 남긴 사건을 순서대로 읽어 한 줄씩 적는다. 화면에 보이지 않는 카드(상대가 뽑은 카드, 상대 패)는 이름을 적지 않는다.
 {
-const C = globalThis.Chronicle = {}, nm = id => DEFS[id].name, W = { appear: '출현', prep: '대비', learn: '습득', sunrise: '일출', sunset: '일몰', aSummon: '능력', strike: '능력' };
+const C = globalThis.Chronicle = {}, nm = id => DEFS[id].name, W = { appear: '출현', prep: '대비', learn: '습득', sunrise: '일출', sunset: '일몰', aSummon: '능력', every: '능력', evolve: '진화' };
 /** 새 기록. 지금 판에 있는 것들의 이름을 먼저 적어 둔다 */
 C.make = s => { const L = { lines: [], names: {}, why: {}, open: [], round: s?.round ?? 0, cut: false }; if (s) for (const P of s.P) for (const e of [...P.heroes, ...P.field]) L.names[e.uid] = [e.id, e.p]; return L; };
 /** 되돌리기용 사본 */
@@ -29,6 +29,10 @@ C.read = (L, evs, o = {}) => {
       case 'pass': L.open = []; add(e.p, 'pass', '넘김'); break;
       case 'free': add(e.p, 'mind', '무료 정신 +1'); break;
       case 'point': add(e.p, 'point', e.n ? `포인트 +${e.n}, 지금 ${e.now}` : '포인트가 가득 참', true); break;
+      case 'trade': add(e.p, 'mind', `정신 ${tune.trade_mind}를 포인트로 바꿈`); break;
+      case 'max': add(e.p, 'mind', `최대 정신 ${e.now}`, true); break;
+      case 'seed': add(e.p, 'draw', `덱에 ${nm(e.id)} ${e.n}장 섞음`, true); break;
+      case 'revert': L.why[e.uid] = (L.why[e.uid] || []).filter(w => w.h && w.by !== '진화').map(w => ({ ...w, a: 0 })); add(e.e.p, 'act', `${nm(e.e.id)}, 진화 전으로 돌아감`); break;
       case 'right': add(e.p, 'right', '공격권 얻음, 다음 라운드에 공격'); break;
       case 'play': L.open = []; add(e.p, 'play', `${nm(e.c.id)} ${e.mode === 'spell' ? '사용' : '소환'}${e.target ? `, 대상 ${who(L, e.target)}` : ''}`); break;
       case 'cast': L.open.push({ how: 'cast', id: e.c.id }); if (e.know) add(e.p, 'play', `지식 효과 발동`, true); break;
@@ -44,7 +48,7 @@ C.read = (L, evs, o = {}) => {
       case 'evolve': { const x = DEFS[e.e.id].evo; (L.why[e.uid] ??= []).push({ r: L.round, a: x.a, h: x.h, by: '진화' }); add(e.e.p, 'evolve', `${nm(e.e.id)} 진화`); break; }
       case 'recall': add(e.e.p, 'act', `${nm(e.e.id)}, 패로 돌아감`, true); delete L.why[e.uid]; break;
       case 'die': if (e.e.kind === 'hero') (L.fell ??= []).push({ r: L.round, p: e.e.p, id: e.e.id }); add(e.e.p, 'die', e.e.kind === 'hero' ? `${nm(e.e.id)} 쓰러짐` : `${nm(e.e.id)} 제거`); break;
-      case 'hand': { const open = e.p === 0 || o.seen; add(e.p, 'draw', open ? `${nm(e.c.id)} ${e.how === 'draw' ? '뽑음' : '패에 들어옴'}` : e.how === 'draw' ? '카드 1장 뽑음' : '패에 카드 1장 들어옴', true); break; }
+      case 'hand': { const open = e.p === 0 || o.seen; add(e.p, 'draw', open ? `${nm(e.c.id)} ${{ draw: '뽑음', fetch: '덱에서 가져옴', make: '패에 만듦' }[e.how] || '패에 들어옴'}` : e.how === 'draw' ? '카드 1장 뽑음' : '패에 카드 1장 들어옴', true); break; }
       case 'burn': add(e.p, 'die', `패가 가득 차 ${nm(e.c.id)} 사라짐`, true); break;
       case 'handBuff': add(e.p, 'buff', '패의 카드 비용이 줄어듦', true); break;
       case 'win': add(e.p, 'round', e.p === 0 ? '승리' : '패배'); break;

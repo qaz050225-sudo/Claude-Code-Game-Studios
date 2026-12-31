@@ -8,11 +8,12 @@ const extra = e => Object.keys(e.kw).reduce((v, k) => v + (KW[k]?.(e) || 0), 0);
 /** 유닛 하나의 값. 라운드마다 되풀이되는 능력은 더 쳐준다 */
 const unitVal = e => .8 + e.atk * 1.1 + e.hp * .85 + extra(e) + (E.abil(e).some(a => a.on === 'sunrise' || a.on === 'sunset' || a.on === 'learn') ? 1.6 : 0);
 /** 영웅 하나의 값. 둘 다 쓰러지면 지므로 체력을 무겁게 본다. 능력은 제자리에 있을 때만 값이 있다 */
-const heroVal = (e, last) => 8 + Math.min(e.hp, 24) * (last ? HW[1] : HW[0]) + e.atk * .4 + extra(e) * .4 + (E.awake(e) ? e.evolved ? 6 : 3.2 : 0) + (e.evolved ? 3 : Math.min(1, e.cnt / tune['evo_' + DEFS[e.id].side]) * 3);
+const grown = (s, e) => { const g = E.prog(s, e); return g.n / g.of; };
+const heroVal = (s, e, last) => 8 + Math.min(e.hp, 24) * (last ? HW[1] : HW[0]) + e.atk * .4 + extra(e) * .4 + (e.kw['치명'] && !e.evolved && DEFS[e.id].cond.k === 'hit' ? 3 : 0) + (E.awake(e) ? e.evolved ? 6 : 3.2 : 0) + (e.evolved ? 3 : grown(s, e) * 3);
 const side = (s, p) => {
   const P = s.P[p], H = P.heroes.filter(h => !h.dead); let v = Math.min(P.hand.length, 9) * 1.4 + P.mind * .05 + Math.min(P.point, tune.right_cost) * .75 + Math.max(0, P.point - tune.right_cost) * .4;
   for (const e of P.field) v += unitVal(e);
-  for (const h of H) v += heroVal(h, H.length === 1);
+  for (const h of H) v += heroVal(s, h, H.length === 1);
   for (const c of P.hand) v -= c.dc * .6;
   return v;
 };
@@ -46,6 +47,11 @@ globalThis.aiAct = (s, p, level = 2) => {
   const seen = new Set();
   for (const c of P.hand) { if (!E.playable(s, p, c)) continue; const k = c.id + '/' + c.dc; if (seen.has(k)) continue; seen.add(k); for (const a of cardActions(s, p, c)) consider(a, .5); } // 정신은 다음 라운드로 넘어가지 않으니 쓰는 쪽을 조금 선호
   for (const m of E.heroMoves(s, p)) consider({ type: 'hero', uid: m.uid }, -.6 - m.cost * .5);
+  /* 정신을 포인트로 바꾸기. 이번 라운드에 공격권까지 닿으면 바로 바꾸고, 아니면 할 일이 없을 때 남은 정신을 바꾼다 */
+  if (E.canTrade(s, p)) {
+    const need = tune.right_cost - P.point; if (!P.next && need > 0 && need * tune.trade_mind <= P.mind) { const c = E.clone(s); for (let i = 0; i < need; i++) E.act(c, p, { type: 'trade' }); if (E.canRight(c, p)) { E.act(c, p, { type: 'right' }); if (score(c, p) - .05 * P.mind + noise() > bv) best = { type: 'trade' }; } }
+    if (best.type === 'pass') return { type: 'trade' };
+  }
   return best;
 };
 /** AI끼리 한 판. {winner, rounds, evo} */
