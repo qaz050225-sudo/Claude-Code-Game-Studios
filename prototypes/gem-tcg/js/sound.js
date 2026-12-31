@@ -10,7 +10,7 @@ const LIFT = 2.3, MOST = 10;
 const PEAK = { evolve_east: 1, evolve_west: 1, evolve_sand: 1, card_draw: .118, round_war: .24 };
 /** 자리가 모자랄 때 먼저 물러나는 순서 */
 const MEEK = ['card_touch', 'aim', 'trigger', 'mind', 'card_draw', 'card_out', 'buff_up', 'dash'];
-const SIZE = { hit_s: 1, hit_m: 2, hit_l: 3, gem_hit: 3 }, BIG = /^(gem_break|evolve_|hero_fall)/, FIXED = /^(my_turn|evolve_|win|lose|round|ui_next|sp_bell)/;
+const SIZE = { hit_s: 1, hit_m: 2, hit_l: 3 }, BIG = /^(finish|evolve_|hero_fall)/, FIXED = /^(my_turn|evolve_|win|lose|round|ui_next|sp_bell)/;
 let hitAt = -9, hitSize = 0, bigTill = -9;
 const start = () => {
   if (!ac) { try { ac = new (window.AudioContext || webkitAudioContext)({ sampleRate: 48000 }); } catch { return; }
@@ -57,7 +57,7 @@ S.spell = id => OF[id] ?? 'sp_book';
 const tone = (f, d, type = 'sine', v = .3, to, at = 0) => { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d + .02); };
 const noise = (d, v = .3, f = 1200, to) => { const t = ac.currentTime, n = ac.sampleRate * d | 0, b = ac.createBuffer(1, n, ac.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), k = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); if (to) k.frequency.exponentialRampToValueAtTime(to, t + d); k.Q.value = .8; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(k).connect(g).connect(out); s.start(); };
 const FALL = { tap: () => tone(620, .06, 'triangle', .18, 480), card: () => noise(.13, .35, 2600, 900), thud: () => { tone(150, .2, 'sine', .6, 60); noise(.12, .45, 800, 240); }, magic: () => [523, 784].forEach((f, i) => tone(f, .3, 'triangle', .16, null, i * .06)), low: () => tone(170, .14, 'triangle', .2, 130) };
-const LIKE = n => /^(ui_|commit|my_)/.test(n) ? 'tap' : /^(card|hand|reveal|settle|stack|dash|recall|fade|burn)/.test(n) ? 'card' : /^(place|hit|gem|unit|hero|crit|guard|equip|heavy|round)/.test(n) ? 'thud' : /^(denied|buff_down|lose)/.test(n) ? 'low' : 'magic';
+const LIKE = n => /^(ui_|commit|my_)/.test(n) ? 'tap' : /^(card|hand|reveal|settle|stack|dash|recall|fade|burn)/.test(n) ? 'card' : /^(place|hit|unit|hero|crit|guard|equip|heavy|round|finish|dodge)/.test(n) ? 'thud' : /^(denied|buff_down|lose)/.test(n) ? 'low' : 'magic';
 /* ---------- 켜고 끄기 ---------- */
 addEventListener('pointerdown', start, true); addEventListener('keydown', start, true);
 /** 화면이 가려지면 쉬고 돌아오면 다시 켠다. 아이폰은 전화가 오면 interrupted로 멈춘다 */

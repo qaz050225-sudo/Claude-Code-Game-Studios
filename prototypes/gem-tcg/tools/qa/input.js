@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
+// Question: 영웅 2명의 자리를 바꿔 가며 상대 영웅 2명을 쓰러뜨리는 카드 대전이 재미있는가?
 // Date: 2026-12-29
 // 쓰는 법: node tools/qa/input.js [게임 폴더]. 같은 판에서 카드를 집어 대상 위로 끌 때 입력 처리에 드는 시간, 화면 요소 수, JS 메모리
 const {chromium}=require('playwright');const dir=require('path').resolve(process.argv[2] ?? require('path').join(__dirname,'..','..'));(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--js-flags=--expose-gc','--enable-precise-memory-info']}),p=await b.newPage({viewport:{width:1536,height:710}});p.on('pageerror',e=>console.log('ERR',e.message));

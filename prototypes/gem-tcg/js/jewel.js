@@ -1,12 +1,11 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 // Question: 영웅 2명의 자리를 바꿔 가며 상대 영웅 2명을 쓰러뜨리는 카드 대전이 재미있는가?
 // Date: 2026-12-29
-// 판 위에 떠서 도는 보석과, 턴을 넘기는 원반. 둘 다 바깥 그림 없이 셰이더 하나의 같은 빛 안에 있다.
-// 보석은 볼록한 다면체라 면 하나가 평면 하나다. 픽셀마다 시선을 안으로 꺾어 넣고 평면들 사이에서 몇 번 되비친 뒤 나가는 쪽의 빛을 읽는다. 돌면 면이 번갈아 밝아진다.
+// 판에 놓인 두 기구: 턴을 넘기는 원반과, 공격 포인트를 세는 판. 바깥 그림 없이 셰이더 하나의 같은 빛 안에 있다.
 {
 const T3 = THREE, J = globalThis.Jewel = {}, v3 = (x, y, z) => new T3.Vector3(x, y, z), RAD = Math.PI / 180;
 
-/** 보석과 황동이 함께 비추는 방: 왼쪽 위의 따뜻한 큰 창, 오른쪽의 좁고 차가운 창, 등불 빛 지평선, 어두운 탁자 */
+/** 황동과 옻칠이 함께 비추는 방: 왼쪽 위의 따뜻한 큰 창, 오른쪽의 좁고 차가운 창, 등불 빛 지평선, 어두운 탁자 */
 const ROOM = `
   float pane(vec3 d, vec3 c, vec3 u, vec2 s, float e){ vec3 r=cross(c,u); float z=dot(d,c); if(z<.05) return 0.; vec2 q=abs(vec2(dot(d,r),dot(d,u))/z)-s; return smoothstep(e,-e,max(q.x,q.y)); }
   vec3 room(vec3 d){
@@ -16,42 +15,11 @@ const ROOM = `
     c+=vec3(1.5,1.1,.7)*pane(d,normalize(vec3(.15,.5,-.85)),normalize(vec3(0.,.86,.5)),vec2(.7,.11),.05);
     return c; }`;
 
-/* ---------- 보석 ---------- */
-/** 여섯 모로 깎은 수정의 평면들 [법선, 중심에서의 거리]. 윗면, 어깨, 허리, 허리 아래, 끝으로 모이는 긴 아랫면. 어깨 사이 면은 반 칸 돌려 깎아 빛이 잘게 갈린다 */
-const PLANES = (() => { const L = [[v3(0, 1, 0), .98]], add = (el, d, off) => { for (let i = 0; i < 6; i++) { const a = (i * 60 + off) * RAD, e = el * RAD; L.push([v3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)), d]); } }; add(40, 1.02, 0); add(18, .87, 30); add(0, .74, 0); add(-16, .83, 30); add(-33, .92, 0); return L; })();
-/** 평면들로 둘러싸인 볼록한 몸을 면마다 다각형으로 만든다 */
-const hull = L => {
-  const P = [], N = [], m = new T3.Matrix3(), at = [];
-  for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) for (let k = 0; k < j; k++) { const [a, b, c] = [L[i], L[j], L[k]]; m.set(a[0].x, a[0].y, a[0].z, b[0].x, b[0].y, b[0].z, c[0].x, c[0].y, c[0].z); if (Math.abs(m.determinant()) < 1e-5) continue; const p = v3(a[1], b[1], c[1]).applyMatrix3(m.invert()); if (L.every(([n, d]) => n.dot(p) <= d + 1e-5) && !at.some(q => q.distanceTo(p) < 1e-4)) at.push(p); }
-  for (const [n, d] of L) { const f = at.filter(p => Math.abs(n.dot(p) - d) < 1e-4); if (f.length < 3) continue; const o = f.reduce((a, p) => a.add(p), v3(0, 0, 0)).divideScalar(f.length), u = f[0].clone().sub(o).normalize(), w = n.clone().cross(u), g = p => Math.atan2(p.clone().sub(o).dot(w), p.clone().sub(o).dot(u)); f.sort((a, b) => g(a) - g(b)); for (let i = 1; i < f.length - 1; i++) for (const p of [f[0], f[i], f[i + 1]]) { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); } }
-  const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T3.Float32BufferAttribute(N, 3)); return g;
-};
-const gemMat = tint => new T3.ShaderMaterial({
-  uniforms: { uK: { value: 1 }, uP: { value: PLANES.map(([n, d]) => new T3.Vector4(n.x, n.y, n.z, d)) }, uC: { value: new T3.Vector3(...tint) } },
-  vertexShader: 'varying vec3 p, n, e; varying mat3 M; void main(){ p=position; n=normal; mat4 m=modelMatrix; e=(inverse(m)*vec4(cameraPosition,1.)).xyz; float s=length(m[0].xyz); M=mat3(m)/s; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `precision highp float; uniform float uK; uniform vec4 uP[${PLANES.length}]; uniform vec3 uC; varying vec3 p, n, e; varying mat3 M; ${ROOM}
-    void main(){ vec3 rd=normalize(p-e), N=normalize(n), o=p, w=refract(rd,N,1./1.9); float f=.09+.91*pow(1.-max(0.,-dot(rd,N)),5.), len=0.; vec3 r1=w, r2=w; vec3 c=vec3(0.); float left=1.;
-      for(int b=0;b<4;b++){ float t=9.; vec3 h=vec3(0.,1.,0.); for(int i=0;i<${PLANES.length};i++){ float z=dot(uP[i].xyz,w); if(z>1e-4){ float q=(uP[i].w-dot(uP[i].xyz,o))/z; if(q>1e-4&&q<t){ t=q; h=uP[i].xyz; } } }
-        len+=t; o+=w*t; vec3 g=refract(w,-h,1.9); float z=dot(w,h), T=dot(g,g)>.1?1.-pow(1.-z,3.):0.;
-        if(T>0.){ /* 색마다 조금 다르게 꺾여 가장자리에 빛깔이 갈린다 */ vec3 gr=refract(w,-h,1.84), gb=refract(w,-h,1.95); if(dot(gr,gr)<.1) gr=g; if(dot(gb,gb)<.1) gb=g; vec3 x=vec3(room(M*gr).r,room(M*g).g,room(M*gb).b); c+=left*T*x*exp(-uC*len*.62); left*=1.-T; } if(left<.04) break; w=reflect(w,h); }
-      c+=left*exp(-uC*len*.62)*.35; float lum=dot(c,vec3(.3,.55,.15)); c=mix(c,exp(-uC*1.15)*lum*2.7,.72)*1.55+exp(-uC*1.35)*.13; /* 바탕의 갈색이 비쳐 탁해지지 않게 제 빛깔로 당긴다 */ c=mix(c,room(M*reflect(rd,N)),f); c*=uK; c=c/(1.+max(max(c.r,c.g),c.b)*.28); gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }` });
-/** 아래 판에 앉는 그림자와, 보석을 지난 빛 한 점 */
+/** 아래 판에 앉는 그림자 */
 const pool = c => new T3.Mesh(new T3.PlaneGeometry(2, 2), new T3.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new T3.Color(c) }, uA: { value: 1 }, uH: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `uniform vec3 uC; uniform float uA,uH; varying vec2 v; void main(){ float d=length(v-vec2(.1,-.1)), s=smoothstep(.62+uH*.2,.06,d)*(.74-uH*.25), l=smoothstep(.5,0.,length(v-vec2(.2,-.16)))*.8*uA; vec3 c=mix(vec3(.004,.006,.012),uC,l); gl_FragColor=vec4(c,max(s,l*.75)); if(gl_FragColor.a<.004) discard;
   #include <colorspace_fragment>
   }` }));
 /** 황동과 옻칠: 같은 방을 비추는 매끈한 면. aM: 색과 금속인 정도 */
-const HULL = hull(PLANES), HEX = i => [Math.sin(i / 6 * Math.PI * 2), Math.cos(i / 6 * Math.PI * 2)];
-/** 떠 있는 보석 하나. userData: {spin 도는 몸, face 보는 사람을 향한 표시, m 재질} */
-J.gem = (c, tint, down) => {
-  const g = new T3.Group(), lean = new T3.Group(), b = new T3.Mesh(HULL, gemMat(tint)), sh = pool(c); lean.rotation.x = -down * .42; lean.add(b); sh.rotation.x = -Math.PI / 2; sh.renderOrder = -3;
-  /* 고를 수 있는 보석: 여섯 모서리 밖의 쐐기 여섯 개 */ const ag = new T3.BufferGeometry(), ap = []; for (let i = 0; i < 6; i++) { const [x, y] = HEX(i + .5), n = [-y, x]; for (const [r, s] of [[1.2, 0], [1.5, -.2], [1.5, .2]]) ap.push(x * r + n[0] * s, y * r + n[1] * s, 0); } ag.setAttribute('position', new T3.Float32BufferAttribute(ap, 3)); const aim = new T3.Mesh(ag, new T3.MeshBasicMaterial({ color: '#ff6a50', side: T3.DoubleSide, toneMapped: false })), face = new T3.Group(); aim.visible = false; face.rotation.x = -down; face.add(aim);
-  g.add(sh, lean, face); g.userData = { body: b, lean, sh, aim, face, m: b.material, c, s: .5, pulse: 0, life: 1, hot: 0, y: .3 }; return g;
-};
-/** 한 프레임. still이면 돌지도 떠다니지도 않는다 */
-J.turn = (g, time, dt, still) => { const u = g.userData, k = still ? .35 : time, h = still ? 0 : Math.sin(time * 1.5 + (u.c.length + u.c.charCodeAt(1))) * .5 + .5; u.pulse *= Math.exp(-dt * 5); u.body.rotation.y = k * .8 + u.pulse * 1.1; u.lean.position.y = (h - .5) * .2; u.lean.scale.setScalar(1 + u.pulse * .1); u.m.uniforms.uK.value = .6 + .42 * u.life + u.pulse * .9; u.sh.position.y = (.012 - g.position.y) / g.scale.y; u.sh.material.uniforms.uH.value = h * .5; u.sh.material.uniforms.uA.value = .35 + .65 * u.life; u.aim.visible = !!u.hot; };
-
 /* ---------- 턴 원반: 가운데는 누르는 알, 둘레는 정신 스무 칸(위 상대, 아래 나), 맨 바깥은 황동 테 ---------- */
 const LATHE = (pts, n = 72) => { const g = new T3.LatheGeometry(pts.map(([r, z]) => new T3.Vector2(r, z)), n); g.rotateX(Math.PI / 2); return g; };
 const metal = u => new T3.ShaderMaterial({ side: T3.DoubleSide, uniforms: { uT: { value: 0 }, uGo: { value: 0 }, uBusy: { value: 0 }, uTeam: { value: new T3.Color('#6fb6f2') }, ...u }, vertexShader: 'attribute vec3 aC; attribute float aM; varying vec3 c, n, w, l; varying float m; void main(){ c=aC; m=aM; l=position; n=normalize(mat3(modelMatrix)*normal); vec4 q=modelMatrix*vec4(position,1.); w=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }',
@@ -87,6 +55,26 @@ J.dial = down => {
   g.mind = L => { L.forEach(([n, max], p) => { for (let i = 0; i < 10; i++) { to[p * 10 + i] = i < n ? 1 : 0; A.array[(p * 10 + i) * 3 + 2] = i < max ? 1 : 0; } }); A.needsUpdate = true; }; g.lit = p => to.slice(p * 10, p * 10 + 10).reduce((a, b) => a + b, 0); g.got = p => [...A.array].filter((x, i) => i % 3 === 2 && (i / 30 | 0) === p && x).length;
   let now = 0; const ease = (a, b, k) => Math.abs(b - a) < .002 ? b : a + (b - a) * k;
   g.tick = (time, dt, still) => { const k = 1 - Math.exp(-dt * 11); for (let i = 0; i < 20; i++) { const x = A.array[i * 3]; if (x !== to[i]) { A.array[i * 3] = ease(x, to[i], k); A.needsUpdate = true; } } egg.uniforms.uFace.value.lerp(st.tone, k); M.uniforms.uT.value = still ? 0 : time; M.uniforms.uGo.value = ease(M.uniforms.uGo.value, st.go, k); M.uniforms.uBusy.value = ease(M.uniforms.uBusy.value, still ? 0 : st.busy, k); now = ease(now, st.press, 1 - Math.exp(-dt * 26)); top.position.z = -.075 * now; const b = blade.visible ? blade.scale.x : .8, q = ease(b, st.blade ? 1 : .8, k); blade.visible = st.blade || q > .81; blade.scale.set(q, q, 1); };
+  return g;
+};
+
+/* ---------- 포인트 판: 한 줄에 날 다섯 개씩 세 줄. 아래 두 줄(10)이 차면 굵은 금까지 닿아 공격권을 얻을 수 있다 ---------- */
+/** 네 귀를 친 얇은 판. w, h는 반 폭과 반 높이, c는 귀, z0~z1은 두께 */
+const SLAB = (w, h, c, z0, z1) => { const s = new T3.Shape([[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]].map(p => new T3.Vector2(...p))), g = new T3.ExtrudeGeometry(s, { depth: z1 - z0 - .02, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 1, bevelOffset: -.02 }); g.translate(0, 0, z0); return g; };
+const ROWS = [-.33, -.045, .335], PAD = .62;
+/** side: 테의 색. 반 폭이 1이다. set(포인트, {can 살 수 있음, blade 공격권을 얻었거나 쓰는 중}) */
+J.tally = (down, side) => {
+  const g = new T3.Group(), face = new T3.Group(), brass = '#c9a056', M = metal({}), base = new T3.Mesh(join([paint(SLAB(1, PAD, .17, -.07, .03), brass, 1), paint(SLAB(.955, PAD - .045, .15, .02, .045), side, .12), paint(SLAB(.885, PAD - .115, .12, .035, .06), brass, 1), paint(SLAB(.862, PAD - .138, .11, .045, .066), '#0b131d', .05), paint(SLAB(.80, .021, .012, .055, .10).translate(0, .145, 0), brass, 1)]), M);
+  const cg = (() => { const P = [], a = [v3(0, .125, 0), v3(.1, -.02, 0), v3(.062, -.115, 0), v3(-.062, -.115, 0), v3(-.1, -.02, 0)], t = v3(0, -.01, .06); a.forEach((p, i) => P.push(a[(i + 1) % 5], p, t)); const q = new T3.BufferGeometry().setFromPoints(P); q.computeVertexNormals(); return q; })();
+  const cm = new T3.ShaderMaterial({ side: T3.DoubleSide, uniforms: { uCan: { value: 0 }, uT: { value: 0 } }, vertexShader: 'attribute vec2 aV; varying vec2 v; varying vec3 n, w; void main(){ v=aV; n=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal); vec4 q=modelMatrix*instanceMatrix*vec4(position,1.); w=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }',
+    /* v.x 찬 정도, v.y 1이면 아래 두 줄. 살 수 있게 되면 아래 두 줄이 밝아지고 빛이 왼쪽에서 오른쪽으로 천천히 지난다 */
+    fragmentShader: `precision highp float; uniform float uCan,uT; varying vec2 v; varying vec3 n,w; ${ROOM} void main(){ vec3 N=normalize(n), V=normalize(w-cameraPosition); if(dot(N,V)>0.) N=-N; float d=max(0.,dot(N,normalize(vec3(-.5,.75,.45)))); float hot=uCan*v.y; vec3 c=mix(vec3(.93,.52,.16),vec3(1.,.78,.36),hot); vec3 on=c*(.42+1.05*d)+room(reflect(V,N))*.14+c*hot*.35*pow(max(0.,sin(uT*1.6-w.x*2.2)),8.); vec3 off=vec3(.075,.095,.125)*(.5+1.1*d); gl_FragColor=vec4(mix(off,on,v.x),1.);
+    #include <colorspace_fragment>
+    }` }), I = new T3.InstancedMesh(cg, cm, 15), A = new T3.InstancedBufferAttribute(new Float32Array(30), 2), O = new T3.Object3D(), to = Array(15).fill(0); cg.setAttribute('aV', A); for (let i = 0; i < 15; i++) { O.position.set((i % 5 - 2) * .325, ROWS[i / 5 | 0], .066); O.updateMatrix(); I.setMatrixAt(i, O.matrix); A.setY(i, i < 10 ? 1 : 0); } I.frustumCulled = false;
+  /* 공격권: 판 양옆으로 칼끝이 둘씩 나온다. 색을 못 가려도 모양으로 안다 */ const bl = []; for (const s of [-1, 1]) for (const y of [-.24, .24]) { const a = v3(s * .93, y - .15, 0), b = v3(s * .93, y + .15, 0), c = v3(s * 1.27, y * .8, 0), k = v3(s * .97, y, .08); bl.push(a, c, k, b, k, c); } const bg = new T3.BufferGeometry().setFromPoints(bl); bg.computeVertexNormals(); const blade = new T3.Mesh(paint(bg, '#f0c98a', 1), M);
+  const sh = pool('#000000'); sh.material.uniforms.uA.value = 0; sh.rotation.x = -Math.PI / 2; sh.position.y = -.1; sh.scale.set(1.8, 1.4, 1); sh.renderOrder = -3; face.rotation.x = -down; for (const m of [M, cm]) m.transparent = true; for (const m of [base, blade, I]) m.renderOrder = -2; face.add(blade, base, I); g.add(sh, face); blade.visible = false; const st = { can: 0, blade: 0 }, ease = (a, b, k) => Math.abs(b - a) < .002 ? b : a + (b - a) * k;
+  g.set = (n, o = {}) => { for (let i = 0; i < 15; i++) to[i] = i < n ? 1 : 0; Object.assign(st, o); }; g.lit = () => to.reduce((a, b) => a + b, 0); g.armed = () => !!st.blade;
+  g.tick = (time, dt, still) => { const k = 1 - Math.exp(-dt * 9); for (let i = 0; i < 15; i++) { const x = A.getX(i); if (x !== to[i]) { A.setX(i, ease(x, to[i], k)); A.needsUpdate = true; } } cm.uniforms.uT.value = still ? 0 : time; cm.uniforms.uCan.value = ease(cm.uniforms.uCan.value, st.can ? 1 : 0, k); const q = ease(blade.visible ? blade.scale.x : .74, st.blade ? 1 : .74, k); blade.visible = !!st.blade || q > .75; blade.scale.set(q, 1, 1); };
   return g;
 };
 }

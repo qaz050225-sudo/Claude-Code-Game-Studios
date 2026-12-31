@@ -20,7 +20,7 @@ const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, int =
 A.read = raw => {
   let x = {}; try { x = obj(JSON.parse(raw)); } catch { try { localStorage.setItem(KEY + '-broken', raw); } catch {} }
   const S = { decks: copy(STARTERS), deck: 0, foe: 1, level: 1, mute: false, quiet: false, autoNext: false, sfx: 1, bgm: 1, dev: false, fx: 1, cards: {}, tune: {}, guide: !('decks' in x), ...x }; /* 안내는 처음 켠 사람에게만 저절로 나온다 */
-  if (!Array.isArray(S.decks)) S.decks = copy(STARTERS); S.decks = S.decks.filter(d => d && typeof d === 'object').map(d => ({ ...d, name: String(d.name ?? '').trim().slice(0, 12) || '이름 없는 덱', heroes: [...new Set(Array.isArray(d.heroes) ? d.heroes : [])].filter(h => DEFS[h]?.type === 'hero').slice(0, 2), cards: Object.fromEntries(Object.entries(obj(d.cards)).filter(([id, n]) => DEFS[id] && DEFS[id].type !== 'hero' && !DEFS[id].token && Number.isInteger(n) && n > 0)) }));
+  if (!Array.isArray(S.decks)) S.decks = copy(STARTERS); S.decks = S.decks.filter(d => d && typeof d === 'object').map(d => ({ ...d, name: String(d.name ?? '').trim().slice(0, 12) || '이름 없는 덱', heroes: [...new Set(Array.isArray(d.heroes) ? d.heroes : [])].filter(h => DEFS[h]?.type === 'hero').slice(0, 2), cards: Object.fromEntries(Object.entries(obj(d.cards)).filter(([id, n]) => DEFS[id] && DEFS[id].type !== 'hero' && Number.isInteger(n) && n > 0)) }));
   if (!S.decks.length) S.decks = copy(STARTERS); S.deck = Math.min(int(S.deck, 0), S.decks.length - 1); S.foe = int(S.foe, 1); S.level = Math.min(2, int(S.level, 1)); if (!(S.fx > 0)) S.fx = 1; for (const k of ['sfx', 'bgm']) if (!(S[k] > 0 && S[k] <= 2)) S[k] = 1; S.cards = obj(S.cards); S.tune = Object.fromEntries(Object.entries(obj(S.tune)).filter(([, v]) => Number.isFinite(v))); return S;
 };
 const S = A.save = A.read((() => { try { return localStorage.getItem(KEY) ?? '{}'; } catch { return '{}'; } })());
@@ -34,19 +34,19 @@ A.patchCards(); for (const [k, v] of Object.entries(S.tune)) if (CONFIG[k]) tune
 const deck = A.deck = () => S.decks[S.deck];
 
 /* ---------- 카드 문구 ---------- */
-const KW = Object.keys(KEYWORDS), kwRe = new RegExp(`(${['무적', '저항', '기습', '출현', '의지', '습득', '수비', '치명', '회복(?=[.]|$)', '대비', '결심', '장착', '일출', '일몰', '각성', '지식', '집결', '생산(?!품)', '부흥', '순풍', '함선', '정령'].join('|')})`, 'g');
+const KW = Object.keys(KEYWORDS), kwRe = new RegExp(`(${['출현', '일출', '일몰', '습득', '대비', '지식', '치명', '저항', '무자비', '회피', '포인트'].join('|')})`, 'g');
 Relief.kw = new RegExp(kwRe.source);
 A.rich = t => { const p = el('p'); String(t).split(kwRe).forEach((x, i) => p.append(i % 2 ? el('b', {}, x) : x)); return p; };
 /** 효과 글을 한 문장에 한 줄씩. 낱말은 그대로 두고 자리만 나눈다 */
 const effects = t => el('div.eff', {}, String(t).split(/\. (?=\S)/).map(x => A.rich(x)));
 /** 영웅의 능력과 그것이 켜지는 자리. 대전 중에는 지금 켜졌는지도 적는다. on은 참, 거짓, 대전 밖이면 null */
-const sides = (id, evolved, on) => { const back = DEFS[id].side === 'back'; return el('div.side' + (on == null ? '' : on ? '.on' : '.off'), {}, el('h3', {}, el('i.seat' + (back ? '.back' : ''), { 'aria-hidden': true }), Status.side(id), el('em', {}, on == null ? back ? '영웅 자리에 있을 때 켜져요' : '유닛 줄에 있을 때 켜져요' : on ? '켜짐' : back ? '꺼짐, 물러나면 켜져요' : '꺼짐, 나서면 켜져요')), effects(Status.text(id, evolved))); };
-const words = (d, kw = d.kw, more = '') => { const t = [d.text, d.evo?.text, d.cond, more].join(' '); return KW.filter(k => kw.includes(k) || (k === '하나' ? d.trait === '하나' || /하나 유닛/.test(t) : k === '공격' ? /공격:/.test(t) : k === '회복' ? false : k === '앞' || k === '뒤' ? Status.side(d.id) === k : new RegExp(k).test(t))); };
+const sides = (id, evolved, on) => { const back = DEFS[id].side === 'back'; return el('div.side' + (on == null ? '' : on ? '.on' : '.off'), {}, el('h3', {}, el('i.seat' + (back ? '.back' : ''), { 'aria-hidden': true }), Status.side(id), el('em', {}, on == null ? back ? '뒤에 있을 때 켜져요' : '앞에 나와 있을 때 켜져요' : on ? '켜짐' : back ? '꺼짐, 물러나면 켜져요' : '꺼짐, 나서면 켜져요')), effects(Status.text(id, evolved))); };
+const words = (d, kw = d.kw) => { const t = [d.text, d.evo?.text].join(' '); return KW.filter(k => kw.includes(k) || (k === '앞' || k === '뒤' ? Status.side(d.id) === k : new RegExp(k).test(t))); };
 const TYPE = { unit: '유닛', spell: '주문', hero: '영웅' };
 
 /* ---------- 카드 상세: 카드를 손에 들고 기울여 본다 ---------- */
 let big = null, bigTilt = [0, 0], onclose;
-/** o: {live(전투 중 상태), acts:[[이름, 함수, 클래스]], growth(Status.growth), gear(장착한 카드 id 목록)}. 왼쪽 카드와 오른쪽 글은 같은 live 값과 Status의 같은 함수를 읽는다 */
+/** o: {live(전투 중 상태), acts:[[이름, 함수, 클래스]], growth(Status.growth)}. 왼쪽 카드와 오른쪽 글은 같은 live 값과 Status의 같은 함수를 읽는다 */
 A.detail = (id, o = {}) => {
   A.closeDetail(true); const d = DEFS[id], L = o.live, D = $('#detail'); Sound.play('card_touch');
   big = new V.Card(id, { ...(L ? { atk: L.atk, hp: L.hp, max: L.max, cost: L.cost, kw: L.kw, evolved: L.evolved, dead: L.dead } : {}), full: true }); big.body.castShadow = false; V.scene.add(big.root); V.cards.add(big); big.k = 14;
@@ -56,9 +56,9 @@ A.detail = (id, o = {}) => {
   /* 능력치가 달라진 까닭은 기록에서 수치가 맞는 것만 적는다. 판에 있는 동안 이어지는 변화다 */
   const now = o.notes?.length || o.why?.length ? el('ul.now', {}, (o.notes || []).map(x => el('li', {}, x)), (o.why || []).slice(-6).map(w => el('li', {}, `${w.r > 0 ? w.r + '라운드 ' : ''}${w.by || '까닭 모름'}: ${[w.a && `공격력 ${sign(w.a)}`, w.h && `체력 ${sign(w.h)}`].filter(Boolean).join(', ')}, 판에 있는 동안`))) : null;
   /* 지금 이어지는 효과를 먼저 적고, 진화로 무엇이 달라졌는지는 그 아래에 둔다 */
-  const text = Status.text(id, L?.evolved), gear = (o.gear || []).filter(x => DEFS[x].text), gain = d.evo && `공격력 +${d.evo.a}, 체력 +${d.evo.h}`, bar = g => el('div.grow', {}, el('p', {}, g.t, el('b', {}, `${g.n}/${g.of}`)), el('i', { 'aria-hidden': true }, el('i', { style: `width:${g.n / g.of * 100}%` })));
-  const evo = d.evo && (L?.evolved ? [el('h3', {}, '진화로 달라진 것'), el('p', {}, gain), d.evo.now === d.evo.text && !d.evo.text.startsWith(d.text) ? A.rich('진화 전, ' + d.text) : text === d.evo.text ? null : effects(d.evo.text)] : [el('h3', {}, o.growth?.length > 1 ? '진화 조건, 하나만 채우면 돼요' : '진화 조건'), ...(o.growth?.length ? o.growth.map(bar) : [el('p', {}, condText(d))]), el('h3', {}, `진화하면 ${gain}`), effects(d.evo.text)]), ws = words(d, L?.kw, gear.map(x => DEFS[x].text).join(' '));
-  D.replaceChildren(el('div.pane.rise', {}, el('div.scroll', {}, el('h2', {}, d.name), el('div.meta', {}, [THEMES[d.theme], TYPE[d.type], d.trait && `특징 ${d.trait}`, d.type !== 'hero' && Status.costText(id, L?.cost), L?.evolved && '진화 완료'].filter(Boolean).join(', ')), d.type === 'hero' ? sides(id, L?.evolved, o.side) : text ? effects(text) : el('p', {}, '능력이 없는 유닛'), gear.map(x => A.rich(`${DEFS[x].name} 장착, ${DEFS[x].text}`)), st || null, now, evo, ws.length ? el('dl', {}, ws.sort((a, b) => !ICONS[a] - !ICONS[b]).map(k => el(ICONS[k] ? 'div' : 'div.plain', {}, ICONS[k] ? ic(k) : null, el('dt', {}, k), el('dd', {}, KEYWORDS[k])))) : null), el('div.acts', {}, (o.acts || []).map(([t, f, c = '']) => btn(t, f, c)))), el('button.x', { 'aria-label': '닫기', onclick: () => { Sound.play('ui_tap'); A.closeDetail(); } }, ic('u-close'))); D.hidden = false; document.body.classList.add('detail-on'); fades(); onclose = o.onclose;
+  const text = Status.text(id, L?.evolved), gain = d.evo && `공격력 +${d.evo.a}, 체력 +${d.evo.h}`, bar = g => el('div.grow', {}, el('p', {}, g.t, el('b', {}, `${g.n}/${g.of}`)), el('i', { 'aria-hidden': true }, el('i', { style: `width:${g.n / g.of * 100}%` })));
+  const evo = d.evo && (L?.evolved ? [el('h3', {}, '진화로 달라진 것'), el('p', {}, gain), A.rich('진화 전, ' + d.text)] : [el('h3', {}, '진화 조건'), ...(o.growth?.length ? o.growth.map(bar) : [el('p', {}, condText(d))]), el('h3', {}, `진화하면 ${gain}`), effects(Status.text(id, true))]), ws = words(d, L?.kw);
+  D.replaceChildren(el('div.pane.rise', {}, el('div.scroll', {}, el('h2', {}, d.name), el('div.meta', {}, [THEMES[d.theme], TYPE[d.type], d.type !== 'hero' && Status.costText(id, L?.cost), L?.evolved && '진화 완료'].filter(Boolean).join(', ')), d.type === 'hero' ? sides(id, L?.evolved, o.side) : text ? effects(text) : el('p', {}, '능력이 없는 유닛'), st || null, now, evo, ws.length ? el('dl', {}, ws.sort((a, b) => !ICONS[a] - !ICONS[b]).map(k => el(ICONS[k] ? 'div' : 'div.plain', {}, ICONS[k] ? ic(k) : null, el('dt', {}, k), el('dd', {}, KEYWORDS[k])))) : null), el('div.acts', {}, (o.acts || []).map(([t, f, c = '']) => btn(t, f, c)))), el('button.x', { 'aria-label': '닫기', onclick: () => { Sound.play('ui_tap'); A.closeDetail(); } }, ic('u-close'))); D.hidden = false; document.body.classList.add('detail-on'); fades(); onclose = o.onclose;
 };
 A.closeDetail = quiet => { if (!big) return; V.removeCard(big); big = null; $('#detail').hidden = true; document.body.classList.remove('detail-on'); V.tray.visible = !Battle.on; if (Battle.on) { if (quiet !== true) Battle.unveil(); } else if (quiet !== true) repaint(); onclose?.(); onclose = null; };
 A.tilt = (x, y) => { bigTilt = [x, y]; big?.pos(); };
@@ -130,18 +130,18 @@ const wall = (host, items, o) => {
 const CHO = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'], JUNG = 'ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ'.split(' '), JONG = ['', ...'ㄱ ㄲ ㄱㅅ ㄴ ㄴㅈ ㄴㅎ ㄷ ㄹ ㄹㄱ ㄹㅁ ㄹㅂ ㄹㅅ ㄹㅌ ㄹㅍ ㄹㅎ ㅁ ㅂ ㅂㅅ ㅅ ㅆ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ'.split(' ')];
 const spread = (t, first) => [...String(t ?? '').toLowerCase().replace(/\s/g, '')].map(c => { const n = c.charCodeAt(0) - 0xAC00; return n < 0 || n > 11171 ? c : first ? CHO[n / 588 | 0] : CHO[n / 588 | 0] + JUNG[(n % 588) / 28 | 0] + JONG[n % 28]; }).join('');
 /** 찾는 말로 시작하는 이름은 3, 이름에 있으면 2, 두 글자가 넘고 효과에 있으면 1, 없으면 0. 첫소리만 쳐도(ㅂㄹ) 이름을 찾는다 */
-A.match = (d, q) => { const w = q.replace(/\s/g, ''); if (!w) return 2; if (/^[ㄱ-ㅎ]+$/.test(w)) return spread(d.name, true).includes(w) ? 2 : 0; const k = spread(w), n = spread(d.name); return n.startsWith(k) ? 3 : n.includes(k) ? 2 : w.length > 1 && spread([...d.kw, d.trait, d.text, d.evo?.text, d.cond].join(' ')).includes(k) ? 1 : 0; };
+A.match = (d, q) => { const w = q.replace(/\s/g, ''); if (!w) return 2; if (/^[ㄱ-ㅎ]+$/.test(w)) return spread(d.name, true).includes(w) ? 2 : 0; const k = spread(w), n = spread(d.name); return n.startsWith(k) ? 3 : n.includes(k) ? 2 : w.length > 1 && spread([...d.kw, d.text, d.evo?.text].join(' ')).includes(k) ? 1 : 0; };
 /** 카드 찾기 조건. 아무것도 고르지 않은 갈래는 가리지 않는다. cost 7은 7 이상 */
 const seek = { q: '', nat: '', cost: 0, type: '' }, blankSeek = { ...seek }, seeking = () => !!(seek.q.trim() || seek.nat || seek.cost || seek.type);
 const found = () => list().filter(d => (!seek.nat || d.theme === seek.nat) && (!seek.type || d.type === seek.type) && (!seek.cost || (seek.cost === 7 ? d.cost >= 7 : d.cost === seek.cost))).map(d => [A.match(d, seek.q), d]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => ({ id: x[1].id }));
 let tab = 'lobby', part = 'add', edit = false, heroes = [];
-const list = () => { const k = d => [{ hero: 0, unit: 1, spell: 1 }[d.type], 'cabfup'.indexOf(d.nat), d.cost ?? 0]; return Object.values(DEFS).filter(d => !d.token).sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }); };
+const list = () => { const k = d => [{ hero: 0, unit: 1, spell: 1 }[d.type], 'cabfup'.indexOf(d.nat), d.cost ?? 0]; return Object.values(DEFS).sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }); };
 let U = 1; /** 글 자리의 너비 */ const col = () => Math.max(250 * U, 236) + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sl')) || 0);
 /** 영웅 두 장을 나란히 세운다. h는 카드 높이 */
 const pair = (d, x, y, h, full = h > 150) => d.heroes.forEach((id, i) => { const k = d.heroes.length < 2 ? 0 : i ? 1 : -1, c = V.addCard(id, { full }, V.tray), at = px2w(x + k * h * .385, y, DEEP); c.k = 10; c.place(at, V.faceQ(), h / 1.4 / V.px(DEEP)); c.root.position.copy(at).y -= .2; c.root.quaternion.copy(c.to.q); c.root.scale.setScalar(c.to.s * .96); c.item = { id }; heroes.push(c); });
 const themeOf = d => DEFS[d.heroes[0]]?.theme;
 /** 기본 덱이 싸우는 방식 한 줄. 영웅 짝을 바꾼 덱에는 맞지 않으므로 적지 않는다 */
-const HOW = { 'dawn,war': '능력치를 키워 한 번에 크게 때려요', 'scholar,taoist': '주문을 이어 써서 영웅을 쓰러뜨려요', 'hana,haru': '하나 유닛을 잇달아 불러 키워요', 'dawn,guardian': '수호신이 막는 사이 유닛을 키워요', 'admiral,guardian': '막고 버티며 보석을 지켜요', 'gunner,navigator': '함선을 잇달아 띄워 몰아붙여요', 'inventor,smith': '장비를 붙이고 생산품을 키워요', 'genielord,magus': '주문으로 습득을 깨우고 정령을 불러요', 'greatbird,sunking': '쓰러진 유닛을 힘으로 바꿔 부흥을 켜요', 'duneprince,windlady': '유닛을 되돌려 순풍을 거듭 써요', 'admiral,taoist': '주문으로 하나씩 걷어 내며 버텨요', 'lionking,orator': '유닛을 모아 집결을 터뜨려요', 'duneprince,magus': '깎고 묻는 주문으로 빈칸을 만들어요' };
+const HOW = { 'dawn,war': '포인트를 빨리 모아 무신으로 때려요', 'scholar,taoist': '주문을 이어 써서 멀리서 쓰러뜨려요', 'hana,haru': '작은 유닛을 잇달아 불러 키워요', 'dawn,guardian': '수호신이 앞에서 버티며 유닛을 키워요', 'admiral,scholar': '주문으로 하나씩 걷어 내며 버텨요', 'gunner,navigator': '싸게 내고 라운드 끝마다 포를 쏴요', 'inventor,smith': '가만히 두어도 포인트와 공격이 쌓여요', 'genielord,magus': '주문을 쓸 때마다 정령이 깨어나요', 'greatbird,sunking': '해가 뜰 때마다 태우고 질 때 회복해요', 'duneprince,windlady': '회피로 한 번 막고 거듭 때려요', 'lionking,orator': '유닛을 소환할수록 포인트가 쌓여요', 'duneprince,magus': '공격과 주문으로 양쪽에서 깎아요' };
 const howOf = d => HOW[[...d.heroes].sort().join()];
 /** 덱 이름 글자 크기. 가장 긴 낱말이 글 자리에 들어가게 줄인다 */
 const fitName = t => Math.max(25, Math.min(47, 203 / Math.max(...t.split(/\s+/).map(w => w.length))));

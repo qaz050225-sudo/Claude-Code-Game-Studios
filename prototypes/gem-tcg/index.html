@@ -6,7 +6,7 @@
 <title>Even after</title>
 <meta name="application-name" content="Even after">
 <meta name="apple-mobile-web-app-title" content="Even after">
-<meta name="claude:search" content="Even after. 영웅 2명을 키워 상대의 보석을 깨는 2.5D 카드 대전 게임. 로비, 덱 편집, 카드 도감, AI 대전, 개발자 모드가 있고 휴대폰 가로 화면과 PC에서 바로 할 수 있다.">
+<meta name="claude:search" content="Even after. 영웅 2명으로 상대 영웅 2명을 쓰러뜨리는 2.5D 카드 대전 게임. 로비, 덱 편집, 카드 도감, AI 대전, 개발자 모드가 있고 휴대폰 가로 화면과 PC에서 바로 할 수 있다.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f1d9da">
 <link rel="stylesheet" href="assets/fonts.css">
@@ -21,7 +21,7 @@
   <section id="ready" class="scr" hidden></section>
   <nav id="tabs" aria-label="메뉴"></nav>
   <section id="hud" hidden>
-    <div id="tags"></div><div id="fore" aria-live="polite"></div>
+    <div id="tags"></div><div id="foe-right" class="right" role="status" hidden></div><button id="right" class="right" hidden></button><div id="fore" aria-live="polite"></div>
     <div id="caption" role="status"></div><div id="why" role="status"></div>
     <div id="tip" role="status"></div><button id="skip" class="btn dark small" hidden>안내 끄기</button>
     <div id="dial">
@@ -30,7 +30,7 @@
       <button id="main"><i aria-hidden="true"></i><span></span></button><div id="step"></div>
       <div id="my-mind" class="mind" role="img"><b></b><i></i></div>
     </div>
-    <button id="free" class="btn dark small" hidden>정신 +1</button><button id="back" class="btn dark small" hidden>공격 되돌리기</button>
+    <button id="free" class="btn dark small" hidden>정신 +1</button>
     <div id="nums" aria-hidden="true"></div><div id="banner"></div>
     <aside id="log" aria-label="전투 기록" hidden><header><h2>전투 기록</h2><button class="x" aria-label="기록 닫기"></button></header><div class="scroll" tabindex="0"></div></aside>
   </section>

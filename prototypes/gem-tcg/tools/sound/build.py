@@ -1,5 +1,5 @@
 # PROTOTYPE - NOT FOR PRODUCTION
-# Question: 영웅 2명을 키워 보석을 깨는 카드 대전이 재미있는가?
+# Question: 영웅 2명의 자리를 바꿔 가며 상대 영웅 2명을 쓰러뜨리는 카드 대전이 재미있는가?
 # Date: 2026-12-30
 """게임 효과음의 설계도. sfx-skill(MIT)의 도우미로 녹음(FSD50K, CC0)과 합성을 겹쳐 project.json을 쓴다.
 쓰기: SFX_SKILL=<sfx-skill/skills/sound-effects> python3 build.py  (빈 작업 폴더에서)
@@ -20,8 +20,8 @@ def bell(t,hz,l,g=0): return modal(t,l,hz,1400,ratios=[1,2.0,2.76,4.1],hardness=
 sl=lambda t,l,lo,hi,g,pk=.5:whoosh(t,l,lo,hi,gain=g,q=.8,color='pink',peak=pk)
 X=[]
 LOW={'commit':170,'denied':150,'dash':260,'card_out':300,'burn':230,'sp_fire':170,'sp_wind':170,'recall':220,'sp_shield':110,'stack_lay':150,'reveal':120,'card_draw':150,'place_l':75,'sp_cannon':70,'heavy':70}
-EQ={'burn':{'high_shelf':{'hz':1500,'gain_db':6}},'sp_fire':{'high_shelf':{'hz':900,'gain_db':10}},'sp_shield':{'high_shelf':{'hz':900,'gain_db':7}},'sp_cannon':{'high_shelf':{'hz':800,'gain_db':7}},'heavy':{'high_shelf':{'hz':500,'gain_db':8}},'sp_muster':{'high_shelf':{'hz':900,'gain_db':5}},'sp_rally':{'peak':{'hz':1100,'gain_db':5,'q':.8}},'place_l':{'high_shelf':{'hz':700,'gain_db':4}},'hit_l':{'high_shelf':{'hz':700,'gain_db':4}},'evolve_east':{'high_shelf':{'hz':700,'gain_db':6}},'fade_out':{'high_shelf':{'hz':6500,'gain_db':-9}},'sp_blade':{'high_shelf':{'hz':6000,'gain_db':-6}},'gem_hit':{'high_shelf':{'hz':6000,'gain_db':-4}},'lose':{'peak':{'hz':700,'gain_db':6,'q':.7}},'gem_break':{'high_shelf':{'hz':900,'gain_db':6}},'crit':{'high_shelf':{'hz':6500,'gain_db':-4}}}
-CUT={'card_draw':10,'card_out':9,'reveal':9,'settle':11,'stack_lay':7,'place_s':14,'place_m':13,'place_l':12,'dash':9,'hit_s':10,'hit_m':10,'hit_l':8,'guard':8,'gem_hit':7,'hero_fall':8,'round':10,'round_war':10,'heavy':9,'recall':5}
+EQ={'burn':{'high_shelf':{'hz':1500,'gain_db':6}},'sp_fire':{'high_shelf':{'hz':900,'gain_db':10}},'sp_shield':{'high_shelf':{'hz':900,'gain_db':7}},'sp_cannon':{'high_shelf':{'hz':800,'gain_db':7}},'heavy':{'high_shelf':{'hz':500,'gain_db':8}},'sp_muster':{'high_shelf':{'hz':900,'gain_db':5}},'sp_rally':{'peak':{'hz':1100,'gain_db':5,'q':.8}},'place_l':{'high_shelf':{'hz':700,'gain_db':4}},'hit_l':{'high_shelf':{'hz':700,'gain_db':4}},'evolve_east':{'high_shelf':{'hz':700,'gain_db':6}},'fade_out':{'high_shelf':{'hz':6500,'gain_db':-9}},'sp_blade':{'high_shelf':{'hz':6000,'gain_db':-6}},'dodge':{'high_shelf':{'hz':6000,'gain_db':-4}},'lose':{'peak':{'hz':700,'gain_db':6,'q':.7}},'finish':{'high_shelf':{'hz':900,'gain_db':6}},'crit':{'high_shelf':{'hz':6500,'gain_db':-4}}}
+CUT={'card_draw':10,'card_out':9,'reveal':9,'settle':11,'stack_lay':7,'place_s':14,'place_m':13,'place_l':12,'dash':9,'hit_s':10,'hit_m':10,'hit_l':8,'guard':8,'dodge':7,'hero_fall':8,'round':10,'round_war':10,'heavy':9,'recall':5}
 def s(i,cat,note,layers,n=3,db=0,chain=None,cents=28,**k):
     for L in layers:
         if L['source']['type']!='sample': L['gain_db']=round(L.get('gain_db',0)-CUT.get(i,0),1)
@@ -50,7 +50,7 @@ def place(i,db,c,l,low,n):
     if l>.4: L+= [rec(V,'369988',.005,l,2.709,-700,-2,env=decay(l,.002)),rumble(.01,420,l,-9)]
     s(i,'impact',n,L,3,db)
 place('place_s',-5,-100,.18,120,'유닛이 놓임: 비용 1~3'); place('place_m',-3,-350,.28,100,'유닛이 놓임: 비용 4~6'); place('place_l',0,-600,.46,82,'유닛이 놓임: 비용 7 이상')
-s('equip','impact','장착: 쇠고리',[rec(D,'386218',0,.2,.003,-100,0,env=decay(.2,.001)),rec(D,'395264',.06,.18,.015,-300,-7,env=decay(.18,.001),filt=lp(7000)),rec(V,W,.06,.08,0,-300,-7,env=decay(.08,.001))],3,-4)
+s('equip','impact','공격권을 얻음: 쇠고리',[rec(D,'386218',0,.2,.003,-100,0,env=decay(.2,.001)),rec(D,'395264',.06,.18,.015,-300,-7,env=decay(.18,.001),filt=lp(7000)),rec(V,W,.06,.08,0,-300,-7,env=decay(.08,.001))],3,-4)
 s('aim','foley','공격선을 놓음: 활줄',[rec(V,[*T('394178',.07),*T('394185',.092)],0,.09,0,-200,0,env=decay(.09,.002),filt=lp(5200))],3,-9)
 s('dash','foley','돌진과 날아감: 천 바람, 끝이 정점',[rec(D,[*T('75536',.02),*T('75543',.05)],0,.17,0,-250,0,env=A(.1,.17)),sl(0,.16,500,2300,-4,.75)],4,-8)
 def hit(i,db,c,l,low,note):
@@ -67,9 +67,9 @@ s('heal','magic','회복: 물방울과 말렛',[rec(V,'364700',0,.2,.046,350,-4,
 s('ward','magic','보호막: 유리그릇',[rec(D,['255652'],0,.5,.0,0,0,env=decay(.5,.002),filt=lp(4200)),modal(0,.12,900,60,modes=3,gain=-12)],2,-6,cents=15)
 s('mind','magic','정신: 유리알',[rec(D,[*T('346696',.139),*T('404477',.133)],0,.1,0,-400,0,env=decay(.1,.001),filt=lp(6500))],3,-10)
 s('trigger','magic','능력 발동: 황동 작은 톡',[bell(0,988,.16,0),rec(D,'242866',0,.05,.131,-100,-6,env=decay(.05,.001),filt=lp(6000))],3,-10)
-# ---- 보석, 쓰러짐
-s('gem_hit','impact','보석이 맞음: 두꺼운 유리 금',[rec(D,'380273',0,.32,.249,-250,0,env=decay(.32,.001),filt=lp(8000)),rec(V,'206153',0,.12,.138,300,-1,env=decay(.12,.001)),rec(D,'104815',.012,.2,.44,-500,-9,env=decay(.2,.001),filt=lp(6500)),thump(0,300,150,.18,-5)],4,0)
-s('gem_break','impact','보석이 깨짐: 승부가 난 순간',[rec(D,'276938',0,1.35,1.871,-300,0,env=decay(1.35,.001),filt=lp(8500)),rec(D,'233605',.02,.5,.447,-500,-4,env=decay(.5,.001),filt=lp(8000)),rec(D,'378848',.09,.6,.04,-200,-8,env=decay(.6,.002),filt=lp(7500)),rec(D,'94185',0,1.1,0,-300,-5,env=decay(1.1,.003)),thump(0,220,64,.6,-2),bell(0,392,1.4,-12)],1,3,crackle=True)
+# ---- 회피와 마지막 타격, 쓰러짐
+s('dodge','impact','회피: 유리 막이 한 번 막고 깨짐',[rec(D,'380273',0,.32,.249,-250,0,env=decay(.32,.001),filt=lp(8000)),rec(V,'206153',0,.12,.138,300,-1,env=decay(.12,.001)),rec(D,'104815',.012,.2,.44,-500,-9,env=decay(.2,.001),filt=lp(6500)),thump(0,300,150,.18,-5)],4,0)
+s('finish','impact','마지막 영웅이 쓰러져 승부가 난 순간',[rec(D,'276938',0,1.35,1.871,-300,0,env=decay(1.35,.001),filt=lp(8500)),rec(D,'233605',.02,.5,.447,-500,-4,env=decay(.5,.001),filt=lp(8000)),rec(D,'378848',.09,.6,.04,-200,-8,env=decay(.6,.002),filt=lp(7500)),rec(D,'94185',0,1.1,0,-300,-5,env=decay(1.1,.003)),thump(0,220,64,.6,-2),bell(0,392,1.4,-12)],1,3,crackle=True)
 s('unit_die','impact','유닛 제거: 얇은 판이 부스러짐',[rec(V,'177045',0,.36,.061,250,0,env=decay(.36,.001)),rec(V,'343098',.02,.25,.234,-200,-5,env=decay(.25,.002)),rec(V,T('423767',1.05,.66,.86),.06,.28,0,-150,-6,env=decay(.28,.002))],4,-5,crackle=True)
 s('fade_out','foley','주문이 조각나 흩어짐',[rec(V,T('250842',1.3,1.42,1.68),0,.32,0,500,-1,env=[[0,.8],[.1,1],[.32,0]],filt=hp(900)),rec(V,T('423767',1.05,.6),.0,.2,0,300,-4,env=decay(.2,.002))],3,-8,crackle=True)
 s('hero_fall','impact','영웅이 쓰러짐: 무거운 쇠가 내려앉음',[rec(D,'386111',0,.9,.0,-1500,-3,env=decay(.9,.001),filt=lp(3600)),rec(V,'369988',0,.35,2.709,-900,0,env=decay(.35,.001)),rec(V,'369988',.21,.4,.151,-1000,-4,env=decay(.4,.001)),thump(0,190,62,.7,-2),rec(V,'121800',0,.95,.3,-200,-8,env=decay(.95,.01)),rumble(.02,500,.8,-8)],1,1)
