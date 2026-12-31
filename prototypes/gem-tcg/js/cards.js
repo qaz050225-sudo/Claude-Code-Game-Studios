@@ -71,7 +71,7 @@ const { 출현, 일출, 일몰, 습득, 대비, 지식, 소환하면, 피해, �
 let U = 유닛('c'), S = 주문('c');
 U('c01', '견습 술사', 1, 1, 3, 습득(강화('self', 1, 0)));
 U('c02', '성문지기', 2, 2, 4, 출현(포인트(1)));
-U('c03', '그림자 칼날', 2, 3, 1, '무자비');
+U('c03', '그림자 칼날', 2, 4, 1, '무자비');
 U('c04', '구름갈기', 3, 4, 4);
 U('c05', '산골 약초꾼', 3, 2, 3, 출현(회복('ally', 3)));
 U('c06', '밤안개 도적', 4, 4, 3, '회피');
@@ -123,7 +123,7 @@ U('h8', '서리꽃', 3, 3, 4, 출현(강화('randEnemyUnit', -2, 0)));
 S('f1', '꽃잎 부르기', 1, 포인트(3));
 S('f2', '봄 잔치', 3, 뽑기(1), 포인트(4));
 S('f3', '만개', 2, 강화('allyUnits', 1, 1));
-S('f4', '흩날리는 칼날', 2, 피해('enemyUnit', 3));
+S('f4', '흩날리는 칼날', 2, 피해('enemyUnit', 4));
 U('f5', '정원지기', 3, 2, 4, 일몰(포인트(1)));
 U('f6', '천년 고목', 4, 2, 7, 일출(회복('heroes', 1)));
 
@@ -141,7 +141,7 @@ globalThis.STARTERS = [];
 globalThis.deck = (name, heroes, str) => STARTERS.push({ name, heroes, cards: Object.fromEntries(str.split(' ').map(x => { const [i, n] = x.split(':'); return [i, +n]; })) });
 globalThis.deckCount = d => Object.values(d.cards).reduce((a, b) => a + b, 0);
 deck('천하무쌍', ['war', 'dawn'], 'a1:3 a2:3 a3:3 a4:1 a5:3 a6:3 a7:2 a8:2 a9:3 a10:3 a11:3 c03:3 c04:3 c06:3 c09:2');
-deck('먹과 번개', ['scholar', 'taoist'], 'a1:3 c01:3 c11:3 c15:3 b7:3 a3:3 h6:3 b2:3 b6:3 b3:2 b5:3 b10:3 c10:2 a10:3');
+deck('먹과 번개', ['scholar', 'taoist'], 'a1:3 c01:3 c11:3 c15:3 b7:3 a3:3 h6:3 b2:3 b6:2 b3:2 b5:3 b10:2 c10:2 a10:3 b4:2');
 deck('꽃 피는 날', ['hana', 'haru'], 'h1:3 h2:1 h3:3 f1:3 h4:3 h6:3 f3:3 f4:3 h7:3 h8:3 f2:3 f5:2 f6:1 c08:3 a10:3');
 deck('굳건한 성문', ['guardian', 'dawn'], 'a1:3 a2:3 a3:3 a4:2 c02:3 c04:3 c05:3 c07:3 a6:3 a7:3 a10:3 a11:1 b11:2 c13:1 a8:2 a5:2');
 }

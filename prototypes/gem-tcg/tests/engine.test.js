@@ -57,7 +57,7 @@ test('공격권이 없어도 주문과 유닛과 영웅의 효과로 쓰러뜨�
 test('치명: 같은 대상이든 다른 대상이든 두 번 때리고, 때릴 때마다 반격받는다', () => {
   const s = armed(game()), a = put(s, 0, 'c09'), t = put(s, 1, 'a7'); t.atk = 1; hit(s, a, t); hit(s, a, t); A.deepEqual([t.dead, a.hp], [true, 4]); A.throws(() => hit(s, a, hero(s, 1))); const r = armed(game()), b = put(r, 0, 'c09'), x = put(r, 1, 'c01'), y = put(r, 1, 'c01'); hit(r, b, x); hit(r, b, y); A.deepEqual([x.dead, y.dead, b.hp], [true, true, 4]);
 });
-test('무자비: 공격할 때 반격받지 않지만, 맞을 때는 똑같이 다친다', () => { const s = armed(game()), a = put(s, 0, 'c03'), t = put(s, 1, 'a7'); hit(s, a, t); A.deepEqual([a.hp, t.hp], [1, 4]); armed(s, 1); hit(s, t, a); A.deepEqual([a.dead, t.hp], [true, 1], '맞은 쪽의 반격은 그대로다'); });
+test('무자비: 공격할 때 반격받지 않지만, 맞을 때는 똑같이 다친다', () => { const s = armed(game()), a = put(s, 0, 'c03'), t = put(s, 1, 'a7'), full = t.hp; hit(s, a, t); A.deepEqual([a.hp, t.hp], [1, full - a.atk]); armed(s, 1); hit(s, t, a); A.deepEqual([a.dead, t.hp], [true, Math.max(0, full - 2 * a.atk)], '맞은 쪽의 반격은 그대로다'); });
 test('저항: 주문 피해만 막는다. 회피: 어떤 피해든 한 번 막고 사라진다', () => {
   const s = armed(game()), r = put(s, 1, 'a4'), d = put(s, 1, 'c06'), a = put(s, 0, 'c02'); play(s, 0, 'c15', { target: r.uid }); A.equal(r.hp, 5); play(s, 0, 'c15', { target: r.uid }); A.equal(r.hp, 5, '저항은 닳지 않는다'); s.turn = 0; hit(s, a, r); A.equal(r.hp, 3);
   play(s, 0, 'c15', { target: d.uid }); A.deepEqual([d.hp, d.kw['회피']], [3, undefined]); A.equal(s.ev.filter(e => e.t === 'block').at(-1).by, '회피'); play(s, 0, 'c15', { target: d.uid }); A.equal(d.hp, 1);

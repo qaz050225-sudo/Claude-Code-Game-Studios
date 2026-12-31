@@ -80,7 +80,7 @@ const points = (p, n = s.P[p].point, armed = s.P[p].next || s.P[p].right) => {
 /** 공격권의 상태. 내 것은 누르는 단추이고, 상대 것은 얻었을 때만 뜨는 경고다 */
 const rights = (o = {}) => {
   const q = who(), x = S.right(s, q), b = $('#right'), on = mine() && !asking && E.canRight(s, q), key = [x.look, x.label, x.sub, on].join(); if (b._k !== key) { b._k = key; b.className = 'right ' + x.look; b.disabled = !on; b.replaceChildren(...x.look === 'need' ? [] : [A.ic('u-swords')], el('b', {}, x.label), el('small', {}, x.sub)); b.setAttribute('aria-label', x.look === 'can' ? `공격권 얻기. 포인트 ${tune.right_cost}을 쓰면 다음 라운드에 공격할 수 있습니다` : `${x.label} ${x.sub}`); }
-  const f = $('#foe-right'), P = s.P[1 - q], w = P.next ? '다음 라운드 공격' : P.right ? '이번 라운드 공격' : ''; f.hidden = !w; if (w && f._k !== w) { f._k = w; f.replaceChildren(A.ic('u-swords'), el('b', {}, w)); f.classList.toggle('now', !P.next); }
+  const f = $('#foe-right'), P = s.P[1 - q], w = P.next ? '상대 다음 라운드 공격' : P.right ? '상대 이번 라운드 공격' : ''; f.hidden = !w; if (w && f._k !== w) { f._k = w; f.replaceChildren(el('b', {}, w)); f.classList.toggle('now', !P.next); }
 };
 const place = (n, q, cx = .5) => { n.style.transform = `translate(${q.x}px, ${q.y}px) translate(${-cx * 100}%, -50%)`; };
 const tagsAt = () => {
@@ -108,7 +108,7 @@ const banner = async (t, sub, dur = 1, cls = '') => {
   await V.tween(.26, k => { a.style.clipPath = `inset(0 0 0 ${100 * k}%)`; c.style.clipPath = `inset(0 0 0 ${100 * Math.min(1, k * 1.15)}%)`; h.style.opacity = 1 - k * 2; if (p) p.style.opacity = 1 - k * 2; }, V.ease.in); b.style.opacity = 0; };
 /** 원반 가운데 알의 상태. 색과 함께 그림표와 둘레의 날도 달라져 색을 못 가려도 안다. go: 내가 누를 차례라 테가 밝다 */
 const FACES = {
-  go: { tone: '#1f5f9f', go: 1, team: '#6fb6f2' }, strike: { tone: '#8a4413', go: 1, team: '#ffb45e', blade: 1 },
+  go: { tone: '#1f5f9f', go: 1, team: '#6fb6f2' }, strike: { tone: '#1f5f9f', go: 1, team: '#6fb6f2' } /* 때릴 카드가 남아도 이 단추는 넘기기다. 공격 단추로 보이지 않게 색을 그대로 둔다 */,
   next: { tone: '#dcc48c', go: 1, team: '#ffdf9a' }, ask: { tone: '#33475c' }, wait: { tone: '#33191a' }, busy: { tone: '#141e2a', busy: 1 },
 };
 /** 화면만 아는 것을 모아 상태 문구에 건넨다 */
@@ -164,11 +164,11 @@ const tentative = () => {
 const foresee = () => {
   if (pending) { if (foreKey !== pending) { foreKey = pending; fore = pending.hits.map(sayHit).filter(Boolean); $('#fore').replaceChildren(...fore); foreAt(); } return; }
   const L = s?.winner === null ? tentative() : [], key = L.length ? JSON.stringify(L) + s.turn + s.round + past.length : ''; if (key === foreKey) return; foreKey = key; const n = $('#fore'), many = L.length > 1;
-  /* 여럿을 함께 보일 때는 대상마다 제 결과만 적고, 되받아 쓰러지는 대상에는 그 사실을 덧붙인다 */
-  fore = L.flatMap(a => { const r = S.preview(s, who(), a); if (!r) return []; const dies = many && r.list.some(x => x.t === a.a && x.dead), Q = many ? r.list.filter(x => x.t === a.t) : r.list; return (Q.length || !dies ? Q : [{ t: a.t, none: true }]).map(x => sayFore(x, dies)); });
+  /* 여럿을 함께 보일 때는 대상마다 제 결과만 적고, 때린 내 카드가 반격을 받고 어떻게 되는지를 덧붙인다 */
+  fore = L.flatMap(a => { const r = S.preview(s, who(), a); if (!r) return []; const dies = many && r.list.find(x => x.t === a.a && (x.dead || x.lo !== null && x.lo < x.from)), Q = many ? r.list.filter(x => x.t === a.t) : r.list; return (Q.length || !dies ? Q : [{ t: a.t, none: true }]).map(x => sayFore(x, dies, many)); });
   n.replaceChildren(...fore); foreAt();
 };
-const sayFore = (x, dies) => { const end = x.dead ? ent(x.t)?.kind === 'hero' ? '쓰러짐' : '제거' : x.gone ? '떠남' : x.block ? '막음' : null, now = x.lo === null ? '떠남' : x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`, d = el('span', { className: (x.dead ? 'end ' : x.sure && x.lo > x.from ? 'up ' : '') + (x.sure || x.none ? '' : 'maybe') }, x.none || x.block ? null : el('i', {}, x.from), x.none ? null : el('b', {}, end ?? `${now}${x.sure ? '' : '?'}`), dies ? el('em', {}, '나도 쓰러짐') : null); d.at = x.t; return d; };
+const sayFore = (x, dies, many) => { const end = x.dead ? ent(x.t)?.kind === 'hero' ? '쓰러짐' : '제거' : x.gone ? '떠남' : x.block ? '막음' : null, now = x.lo === null ? '떠남' : x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`, d = el('span', { className: (x.dead ? 'end ' : x.sure && x.lo > x.from ? 'up ' : '') + (x.sure || x.none ? '' : 'maybe') }, x.none || x.block || many && end ? null : el('i', {}, many ? '' : x.from), x.none ? null : el('b', {}, end ?? `${now}${x.sure ? '' : '?'}`), dies ? el('em', {}, dies.dead ? ent(dies.t)?.kind === 'hero' ? '나도 쓰러짐' : '나도 제거' : `나 ${dies.from}`, dies.dead ? null : el('u', {}, dies.lo)) : null); d.at = x.t; return d; };
 /** 상대 주문이 한 대상에게 하는 일을 한 조각으로. 지금 체력 ▸ 뒤의 체력, 또는 막음과 제거 */
 const sayHit = x => { const u = ent(x.t); if (!u) return null; const from = u.e.hp, end = x.dead ? u.kind === 'hero' ? '쓰러짐' : '제거' : x.gone ? '패로' : null, t = x.block ? '막음' : end ?? (x.hp !== undefined && x.hp !== from ? x.hp : x.a ? `공격 ${x.a > 0 ? '+' : ''}${x.a}` : x.kw ?? null); if (t === null) return null; const d = el('span', { className: end && !x.gone ? 'end' : !end && x.hp > from ? 'up' : '' }, x.block || (x.hp === from && x.a) || x.kw && x.hp === undefined ? null : el('i', {}, from), el('b', {}, t)); d.at = x.t; return d; };
 const foreAt = () => { for (const d of fore) { const u = ent(d.at); d.hidden = !u; if (u) place(d, V.project(u.c.root.position.clone())); } };
