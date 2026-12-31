@@ -84,7 +84,7 @@ const rights = (o = {}) => {
 };
 const place = (n, q, cx = .5) => { n.style.transform = `translate(${q.x}px, ${q.y}px) translate(${-cx * 100}%, -50%)`; };
 const tagsAt = () => {
-  if (fore.length) foreAt(); for (const p of [0, 1]) { const [x, y, w] = R.tally[p]; place(tags['g' + p], { x, y: y - w * .36 }); const st = $(p ? '#foe-right' : '#right'); if (!st.hidden) { st.style.left = Math.max(x, st.offsetWidth / 2 + 4) + 'px'; st.style.top = y + w * .345 + 'px'; } const d = V.decks[p], q = V.project(V3(d.root.position.x, d.h(), d.root.position.z)); tags['d' + p].firstChild.textContent = d.n; tags['d' + p].setAttribute('aria-label', `${p ? '상대' : '내'} 덱 ${d.n}장`); place(tags['d' + p], q); }
+  if (fore.length) foreAt(); for (const p of [0, 1]) { const [x, y, w] = R.tally[p]; place(tags['g' + p], { x, y: y - w * .36 }); const st = $(p ? '#foe-right' : '#right'); if (!st.hidden) { /* 상대 공격권 표지가 내 첫 칸 카드의 수치를 덮지 않게 왼쪽으로 물린다 */ const m = V.project(V.slotAt(0, 0).setX(V.slotAt(0, 0).x - R.size[0] / 2)).x - st.offsetWidth / 2 - 6; st.style.left = Math.max(p ? Math.min(x, m) : x, st.offsetWidth / 2 + 4) + 'px'; st.style.top = (p ? Math.min(y + w * .345, R.tally[0][1] - w * .36 - tags.g0.offsetHeight / 2 - st.offsetHeight - 2) : y + w * .345) + 'px'; } const d = V.decks[p], q = V.project(V3(d.root.position.x, d.h(), d.root.position.z)); tags['d' + p].firstChild.textContent = d.n; tags['d' + p].setAttribute('aria-label', `${p ? '상대' : '내'} 덱 ${d.n}장`); place(tags['d' + p], q); }
   const n = H[1].length; tags.h1.hidden = !n; if (n) { tags.h1.firstChild.textContent = n; place(tags.h1, { x: R.mid, y: handH(1) * .2 });  } seatLights();
   /* 원반의 한가운데가 기준이다. 글자와 단추는 3D 원반 위의 제자리에 얹힌다 */ const D = $('#dial'), k = R.dialW / 100; D.style.transform = `translate(${R.dial[0]}px, ${R.dial[1]}px)`; D.style.setProperty('--d', k + 'px');
   { const f = $('#free'); if (!f.hidden) { const y = R.dial[1] + k * 57; f.style.left = Math.min(R.dial[0], innerWidth - f.offsetWidth / 2 - 6) + 'px'; f.style.top = y + 'px'; const d = tags.d0, u = V.decks[0], v = V.project(V3(u.root.position.x, u.h(), u.root.position.z)); place(d, { x: v.x, y: Math.max(v.y, y + 6 + f.offsetHeight + d.offsetHeight / 2) }); /* 작은 화면에서는 단추 아래로 덱 숫자를 내린다 */ } }
@@ -338,14 +338,14 @@ B.leave = () => { if (hover) { hover = null; for (const p of [0, 1]) fan(p); lig
 /** 되돌아가기(ESC, 손가락이 끊김, 취소). 묻는 중이면 그만두고, 끄는 중이면 제자리로. 상태는 건드리지 않는다 */
 B.cancel = (soft) => {
   if (asking) { if (!soft) asking.ok(null); else drag = null; return; }
-  if (drag) { drag.arrow?.remove(); const u = drag.seats && drag.u; drag = null; sel = null; if (u) putBack(u); if (s && H) { for (const p of [0, 1]) fan(p); hud(); } return; }
+  if (drag) { drag.arrow?.remove(); const { u, seats, act } = drag; drag = null; sel = null; if (seats) putBack(u); else if (act) stand(u.uid, false); if (s && H) { for (const p of [0, 1]) fan(p); hud(); } return; }
 };
 /** 카드를 낸다. 끌어다 놓은 곳(drop)에서 알 수 있는 것은 묻지 않는다. */
 const useCard = async (h, drop) => {
   const p = h.p, c = h.d, d = DEFS[c.id], no = t => { Sound.play('denied'); note(t); sel = null; fan(p); hud(); };
   if (!mine() || p !== who()) return no(B.busy ? '효과를 처리하는 중이에요' : '지금은 낼 수 없어요'); const why = S.whyCard(s, p, c); if (why || !E.playable(s, p, c)) return no(why || '지금은 낼 수 없어요');
   sel = h; fan(p); const F = s.P[p].field, a = { type: 'play', uid: c.uid }, stop = () => { sel = null; fan(p); hud(); };
-  if (d.type === 'unit' && !E.room(s, p)) { a.replace = F.some(u => u.uid === drop) ? drop : await ask(F.map(u => u.uid), '유닛 줄이 가득 찼어요. 물러날 유닛을 고르세요', { from: h, why: { how: 'replace' } }); if (!a.replace) return stop(); }
+  if (d.type === 'unit' && !E.room(s, p)) { a.replace = await ask(F.map(u => u.uid), '유닛 줄이 가득 찼어요. 제거할 유닛을 고르세요', { from: h, why: { how: 'replace' } }); if (!a.replace) return stop(); }
   const T = E.targets(s, p, c)?.filter(t => t !== a.replace); if (T?.length) { const good = d.target.startsWith('ally'); a.target = d.type === 'spell' && T.includes(drop) ? drop : await ask(T, `${d.name}: ${good ? '아군' : '적'} 하나를 고르세요`, { good, from: h, why: { how: 'card', want: d.target, id: c.id }, put: x => ({ ...a, target: x }) }); if (!a.target) return stop(); }
   if (drag) drag = null; await apply(p, a);
 };

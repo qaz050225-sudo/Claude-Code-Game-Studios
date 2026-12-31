@@ -142,9 +142,9 @@ deck('광장의 깃발', ['lionking', 'orator'], 'u20:3 u21:2 u22:3 u23:1 u14:3 
 deck('톱니 공방', ['smith', 'inventor'], 'u37:3 u38:3 u39:3 u40:3 u41:2 u42:3 u43:3 u44:2 u45:2 u46:3 u47:2 u48:2 u49:3 u50:3 u35:1 u14:2');
 deck('등불의 정령', ['magus', 'genielord'], 'p01:3 p02:2 p04:3 p05:2 p07:3 p08:3 p09:2 p10:3 p11:2 p12:2 p14:3 p15:2 p18:2 p19:3 p20:3 p51:2');
 deck('다시 선 왕국', ['sunking', 'greatbird'], 'p20:3 p21:3 p22:3 p23:3 p24:3 p25:3 p26:3 p27:3 p28:2 p29:2 p30:2 p03:3 p35:2 p39:2 p14:3');
-deck('바람의 기수', ['windlady', 'duneprince'], 'p36:3 p37:2 p38:3 p39:3 p25:3 p41:3 p42:3 p44:3 p43:3 p40:3 p47:1 p48:3 p34:2 p14:3 p46:2');
+deck('바람의 기수', ['windlady', 'duneprince'], 'p36:3 p37:1 p38:3 p39:3 p25:3 p41:3 p42:3 p44:3 p43:3 p40:3 p48:3 p14:3 p46:2 p29:2 p28:2');
 // 직접 타격과 제거 주문을 쓰는 덱, 세력마다 하나
-deck('붓끝의 심판', ['admiral', 'scholar'], 'a1:3 c11:3 h6:3 b2:3 a3:2 b3:3 b4:3 b5:3 b6:3 c08:3 c15:3 c17:3 c18:2 c13:2 c09:1');
+deck('붓끝의 심판', ['admiral', 'scholar'], 'a1:3 c11:3 h6:3 b2:3 a3:3 b3:3 b4:3 b5:3 b6:3 c08:3 c15:3 c17:2 c18:1 c13:2 c09:2');
 deck('저울과 포성', ['lionking', 'orator'], 'u20:3 u14:3 u22:3 u25:3 u24:3 u27:3 u26:3 u28:3 u30:2 u32:3 u51:2 u52:3 u53:2 u54:2 u17:2');
 deck('모래의 눈', ['magus', 'duneprince'], 'p01:2 p23:3 p21:3 p39:3 p04:3 p40:2 p07:2 p43:3 p44:3 p48:3 p51:1 p52:3 p53:3 p34:1 p14:3 p54:2');
 /** 카드 번호와 game-icons 이름. 덱 목록의 작은 그림표에 쓴다. tools/icons.py가 읽어 js/icons.js를 만든다 */
