@@ -54,7 +54,7 @@ U('u03', '정찰선', 2, 2, 2, 'sailboat', V(A(on('prep', buff('self', 1, 1)))))
 U('u04', '돌격선', 3, 3, 2, 'drakkar-dragon', V(W(['기습'])));
 U('u05', '쌍돛 상선', 3, 2, 3, 'caravel', V(A(on('appear', draw(1)))));
 U('u06', '포격선', 4, 3, 4, 'galley', V(A(on('attack', dmg('randEnemyUnit', 2)))));
-U('u07', '보급선', 4, 2, 5, 'cargo-ship', V(A(on('sunrise', team(SHIP, 1, 0, 'otherTribe')))));
+U('u07', '보급선', 4, 2, 4, 'cargo-ship', V(A(on('sunrise', team(SHIP, 1, 0, 'otherTribe')))));
 U('u08', '철갑선', 5, 3, 5, 'iron-hulled-warship', V(W(['수비', '저항'])));
 U('u09', '잠수정', 5, 4, 3, 'mini-submarine', V(W(['치명'])));
 U('u10', '유령선', 6, 5, 5, 'ship-wreck', V(A(on('will', dmg('enemyUnits', 2)))));
@@ -65,7 +65,7 @@ U('u14', '노련한 조타수', 2, 2, 2, 'ship-wheel', A(on('appear', team(SHIP,
 S('u15', '돛 올리기', 2, 'sail', null, team(SHIP, 1, 2));
 S('u16', '철판 덧대기', 2, 'metal-plate', 'allyUnit', buff('target', 0, 3), give('target', '저항'));
 S('u17', '일제 포격', 3, 'cannon-shot', 'enemy', { ...dmg('target', 2), per: SHIP });
-S('u18', '출항 신호', 2, 'anchor', null, seek(SHIP, 2));
+S('u18', '출항 신호', 2, 'anchor', null, seek(SHIP, 1));
 S('u19', '항해 지도', 3, 'treasure-map', null, draw(2));
 // 집결 17: 유닛이 충분히 모이면(rally_at) 모두가 강해진다
 U('u20', '견습 기사', 1, 1, 2, 'visored-helm', A(on('rally', buff('self', 1, 0))));
@@ -73,13 +73,13 @@ U('u21', '성문 방패수', 2, 1, 3, 'round-shield', W(['수비'], on('rally', 
 U('u22', '거리의 나팔수', 2, 2, 2, 'trumpet-flag', A(on('rally', draw(1))));
 U('u23', '빵집 주인', 2, 1, 3, 'bread', A(on('rally', heal('heroes', 2))));
 U('u24', '깃발 기사', 3, 2, 2, 'knight-banner', A(on('rally', buff('allyUnits', 1, 0))));
-U('u25', '돌진 창기병', 3, 3, 2, 'spear-hook', W(['기습']));
+U('u25', '돌진 창기병', 3, 3, 3, 'spear-hook', W(['기습']));
 U('u26', '백합 기사', 4, 3, 3, 'fleur-de-lys', W(['회복'], on('rally', buff('self', 1, 0))));
 U('u27', '그리핀 기수', 4, 3, 2, 'griffin-symbol', W(['기습'], on('will', spawn())));
 U('u28', '원탁의 기사', 5, 3, 4, 'round-table', A(on('rally', buff('allyUnits', 1, 0))));
 U('u29', '성채 대장', 6, 4, 6, 'castle', W(['수비'], on('rally', buff('allyUnits', 0, 2))));
 U('u30', '용의 기사', 7, 5, 6, 'crested-helmet', A(on('rally', dmg('enemyUnits', 2))));
-S('u31', '사람들의 행진', 3, 'rally-the-troops', null, spawn(2));
+S('u31', '사람들의 행진', 2, 'rally-the-troops', null, spawn(2));
 S('u32', '돌격 나팔', 4, 'hunting-horn', null, buff('allyUnits', 1, 1));
 S('u33', '성벽 쌓기', 3, 'brick-wall', null, buff('allyUnits', 0, 2), draw(1));
 S('u34', '기사 서임', 2, 'sword-altar', 'allyUnit', buff('target', 1, 1), give('target', '수비'));
@@ -106,12 +106,12 @@ S('u52', '흩어지는 산탄', 2, 'cannon-ball', 'enemyUnit', dmg('target', 2),
 S('u53', '왕관 앞의 저울', 3, 'scales', 'enemyUnit', { ...kill('target'), if: { atk: 4 } });
 S('u54', '바다 밑으로', 5, 'sinking-ship', 'enemyUnit', kill('target'));
 add({ id: 'prod', nat, theme, type: 'unit', token: true, fixed: true, name: '생산품', cost: 2, atk: 1, hp: 1, kw: ['장착'], ab: [], text: '장착. 생산할 때마다 +1/+1. 비용은 언제나 2. 붙은 키워드도 함께 장착된다' }, 'gear-hammer');
-hero('navigator', '폭풍의 항해사', 2, 16, 'compass', { ab: [{ on: 'aSummon', trait: SHIP, once: true, do: [buff('it', 1, 1)] }], count: { on: 'aSummon', trait: SHIP }, text: '라운드마다 처음 소환한 함선에게 +1/+1', cond: '함선 {n}번 소환', back: { text: '일출: 패의 무작위 함선 비용 -1', ab: [on('sunrise', { ...cheap(1), trait: SHIP })] }, evo: { a: 2, h: 2, ab: [{ on: 'aSummon', trait: SHIP, do: [cheap(1), dmg('randEnemy', 2)] }], text: '함선을 소환할 때마다 패의 무작위 카드 비용 -1. 무작위 적 유닛 또는 영웅에게 피해 2' } });
-hero('gunner', '함포 사령관', 3, 16, 'cannon', { ab: [{ on: 'aAttack', trait: SHIP, once: true, do: [buff('it', 1, 0)] }], count: { on: 'aAttack', trait: SHIP }, text: '라운드마다 처음 공격한 함선에게 +1/+0', cond: '함선이 {n}번 공격', back: { text: '라운드마다 처음 함선이 공격하면 무작위 적 유닛 하나에게 피해 1', ab: [{ on: 'aAttack', trait: SHIP, once: true, do: [dmg('randEnemyUnit', 1)] }] }, evo: { a: 2, h: 3, ab: [{ on: 'aAttack', trait: SHIP, do: [dmg('enemies', 1)] }], text: '함선이 공격할 때마다 모든 적 유닛과 영웅에게 피해 1' } });
-hero('lionking', '사자왕', 3, 16, 'lion', { ab: [on('sunrise', buff('randAllyUnit', 1, 0))], count: { on: 'aSummon' }, text: '일출: 무작위 아군 유닛 하나에게 +1/+0', cond: '유닛 {n}번 소환', back: { text: '집결에 필요한 유닛이 하나 줄어든다' }, evo: { a: 2, h: 2, twice: 'rally', text: '아군 유닛의 집결이 한 번 더 발동한다' } });
-hero('orator', '광장의 연설가', 2, 15, 'public-speaker', { ab: [{ on: 'aRally', once: true, do: [draw(1)] }], count: { on: 'aRally' }, text: '라운드마다 처음 집결이 발동하면 카드 1장 뽑기', cond: '집결 {n}번 발동', back: { text: '라운드마다 처음 집결이 발동하면 무작위 아군 유닛 하나에게 +1/+1', ab: [{ on: 'aRally', once: true, do: [buff('randAllyUnit', 1, 1)] }] }, evo: { a: 1, h: 3, ab: [on('sunrise', spawn())], text: '일출: 비용이 1인 무작위 임페라토르 유닛을 소환' } });
-hero('smith', '룬 대장장이', 2, 17, 'hammer-drop', { ab: [{ on: 'aEquip', do: [buff('it', 0, 1)] }], count: { on: 'aEquip' }, text: '장착할 때마다 그 아군에게 +0/+1', cond: '{n}번 장착', back: { text: '라운드마다 처음 장착하면 그 아군에게 +1/+0. 정신 +1', ab: [{ on: 'aEquip', once: true, do: [buff('it', 1, 0), mind(1)] }] }, evo: { a: 2, h: 3, ab: [{ on: 'aEquip', do: [buff('it', 1, 0), draw(1)] }], text: '장착할 때마다 그 아군에게 +1/+0. 카드 1장 뽑기' } });
-hero('inventor', '태엽 발명가', 2, 16, 'clockwork', { ab: [on('sunrise', make(1))], count: { on: 'aMake' }, text: '일출: 생산 1번', cond: '생산 {n}번', back: { text: '라운드마다 처음 생산하면 무작위 아군 유닛 하나에게 +1/+1', ab: [{ on: 'aMake', once: true, do: [buff('randAllyUnit', 1, 1)] }] }, evo: { a: 1, h: 2, ab: [{ on: 'aMake', do: [{ op: 'grow' }] }], text: '생산할 때마다 내 생산품에 +1/+1을 한 번 더' } });
+hero('navigator', '폭풍의 항해사', 2, 16, 'compass', { side: 'back', ab: [on('sunrise', { ...cheap(1), trait: SHIP })], count: { on: 'aSummon', trait: SHIP }, text: '일출: 패의 무작위 함선 비용 -1', cond: '함선 {n}번 소환', evo: { a: 2, h: 2, ab: [{ on: 'aSummon', trait: SHIP, do: [cheap(1), dmg('randEnemy', 1)] }], text: '함선을 소환할 때마다 패의 무작위 카드 비용 -1. 무작위 적 유닛 또는 영웅에게 피해 1' } });
+hero('gunner', '함포 사령관', 3, 16, 'cannon', { ab: [{ on: 'aAttack', trait: SHIP, once: true, do: [buff('it', 1, 0)] }], count: { on: 'aAttack', trait: SHIP }, text: '라운드마다 처음 공격한 함선에게 +1/+0', cond: '함선이 {n}번 공격', evo: { a: 2, h: 3, ab: [{ on: 'aAttack', trait: SHIP, do: [dmg('enemies', 1)] }], text: '함선이 공격할 때마다 모든 적 유닛과 영웅에게 피해 1' } });
+hero('lionking', '사자왕', 3, 16, 'lion', { side: 'back', muster: 1, count: { on: 'aSummon' }, text: '집결에 필요한 유닛이 하나 줄어든다', cond: '유닛 {n}번 소환', evo: { a: 2, h: 2, twice: 'rally', text: '아군 유닛의 집결이 한 번 더 발동한다' } });
+hero('orator', '광장의 연설가', 2, 15, 'public-speaker', { ab: [{ on: 'aRally', once: true, do: [draw(1)] }], count: { on: 'aRally' }, text: '라운드마다 처음 집결이 발동하면 카드 1장 뽑기', cond: '집결 {n}번 발동', evo: { a: 1, h: 3, ab: [on('sunrise', spawn())], text: '일출: 비용이 1인 무작위 임페라토르 유닛을 소환' } });
+hero('smith', '룬 대장장이', 2, 17, 'hammer-drop', { ab: [{ on: 'aEquip', do: [buff('it', 0, 1)] }], count: { on: 'aEquip' }, text: '장착할 때마다 그 아군에게 +0/+1', cond: '{n}번 장착', evo: { a: 2, h: 3, ab: [{ on: 'aEquip', do: [buff('it', 1, 0), draw(1)] }], text: '장착할 때마다 그 아군에게 +1/+0. 카드 1장 뽑기' } });
+hero('inventor', '태엽 발명가', 2, 16, 'clockwork', { side: 'back', ab: [on('sunrise', make(1))], count: { on: 'aMake' }, text: '일출: 생산 1번', cond: '생산 {n}번', evo: { a: 1, h: 2, ab: [{ on: 'aMake', do: [{ op: 'grow' }] }], text: '생산할 때마다 내 생산품에 +1/+1을 한 번 더' } });
 
 /* ---------- 카이반 54 ---------- */
 theme = 'sand'; nat = 'p';
@@ -174,12 +174,12 @@ S('p51', '모래 한 줌', 1, 'powder', 'enemyUnit', dmg('target', 1), heal('her
 S('p52', '햇볕에 달군 유리', 2, 'glass-shot', 'enemyUnit', dmg('target', 2), dmg('randEnemyHero', 1));
 S('p53', '모래에 묻기', 2, 'quicksand', 'enemyUnit', { ...kill('target'), if: { hurt: true } });
 S('p54', '사막의 눈', 7, 'dust-cloud', null, { ...kill('randEnemyUnit'), times: 2 });
-hero('magus', '불의 사제', 3, 17, 'fire-ray', { ab: [{ on: 'learn', once: true, do: [dmg('randEnemy', 1)] }], count: { on: 'aLearn' }, text: '라운드마다 처음 주문을 쓰면 무작위 적 유닛 또는 영웅에게 피해 1', cond: '아군 유닛의 습득 {n}번 발동', back: { text: '라운드마다 처음 주문을 쓰면 무작위 아군 유닛 하나에게 +1/+1', ab: [{ on: 'learn', once: true, do: [buff('randAllyUnit', 1, 1)] }] }, evo: { a: 1, h: 2, twice: 'learn', text: '아군 유닛의 습득이 한 번 더 발동한다' } });
-hero('genielord', '정령의 군주', 2, 18, 'djinn', { ab: [{ on: 'sunrise', maxHand: 4, do: [draw(1)] }], count: { on: 'aSummon', trait: GENIE }, text: '일출: 패가 4장 이하이면 카드 1장 뽑기', cond: '정령 {n}번 소환', back: { text: '라운드마다 처음 정령을 소환하면 무작위 적 유닛 하나에게 피해 2', ab: [{ on: 'aSummon', trait: GENIE, once: true, do: [dmg('randEnemyUnit', 2)] }] }, evo: { a: 1, h: 2, ab: [{ on: 'aSummon', trait: GENIE, do: [buff('it', 2, 2)] }], text: '정령을 소환할 때마다 그 유닛에게 +2/+2' } });
-hero('sunking', '태양의 왕', 3, 16, 'sun', { ab: [{ on: 'aDie', once: true, do: [buff('self', 1, 0)] }], count: { on: 'aRevive' }, text: '라운드마다 처음 아군 유닛이 제거되면 이 영웅에게 +1/+0', cond: '부흥 {n}번 발동', back: { text: '라운드마다 처음 아군 유닛이 제거되면 무작위 아군 유닛 하나에게 +1/+0', ab: [{ on: 'aDie', once: true, do: [buff('randAllyUnit', 1, 0)] }] }, evo: { a: 1, h: 4, twice: 'revive', text: '부흥이 한 번 더 발동한다' } });
-hero('greatbird', '불멸의 신조', 2, 17, 'eagle-head', { kw: ['회복'], count: { on: 'aDie' }, text: '회복', cond: '아군 유닛 {n}번 제거', back: { text: '라운드마다 처음 아군 유닛이 제거되면 모든 아군 영웅의 체력을 1 회복', ab: [{ on: 'aDie', once: true, do: [heal('heroes', 1)] }] }, evo: { a: 2, h: 2, ab: [{ on: 'aDie', once: true, do: [{ op: 'copyIt' }] }], text: '회복. 라운드마다 처음 제거된 아군 유닛의 복사본을 패에 만든다', now: '회복. 라운드마다 처음 제거된 아군 유닛의 복사본을 패에 만든다' } });
-hero('windlady', '바람의 여왕', 2, 18, 'feathered-wing', { ab: [{ on: 'aRecall', do: [{ op: 'cheapIt', n: 1 }] }], count: { on: 'aRecall' }, text: '아군 유닛을 패로 되돌릴 때마다 그 카드 비용 -1', cond: '아군 유닛을 패로 {n}번 되돌리기', back: { text: '라운드마다 처음 아군 유닛을 패로 되돌리면 정신 +1', ab: [{ on: 'aRecall', once: true, do: [mind(1)] }] }, evo: { a: 2, h: 2, twice: 'drift', ab: [{ on: 'aRecall', do: [dmg('randEnemy', 2)] }], text: '순풍이 한 번 더 발동한다. 아군 유닛을 패로 되돌릴 때마다 무작위 적 유닛 또는 영웅에게 피해 2' } });
-hero('duneprince', '모래언덕의 왕자', 3, 17, 'saddle', { ab: [on('attack', dmg('randEnemyHero', 1))], count: { on: 'aAttack' }, text: '공격: 무작위 적 영웅에게 피해 1', cond: '아군이 총 {n}번 공격', back: { text: '라운드마다 처음 공격한 아군에게 +1/+0', ab: [{ on: 'aAttack', once: true, do: [buff('it', 1, 0)] }] }, evo: { a: 1, h: 2, ab: [{ on: 'aAttack', do: [buff('it', 1, 0)] }], text: '아군이 공격할 때마다 그 아군에게 +1/+0' } });
+hero('magus', '불의 사제', 3, 17, 'fire-ray', { side: 'back', ab: [{ on: 'learn', once: true, do: [buff('randAllyUnit', 1, 1)] }], count: { on: 'aLearn' }, text: '라운드마다 처음 주문을 쓰면 무작위 아군 유닛 하나에게 +1/+1', cond: '아군 유닛의 습득 {n}번 발동', evo: { a: 1, h: 2, twice: 'learn', text: '아군 유닛의 습득이 한 번 더 발동한다' } });
+hero('genielord', '정령의 군주', 2, 18, 'djinn', { ab: [{ on: 'sunrise', maxHand: 4, do: [draw(1)] }], count: { on: 'aSummon', trait: GENIE }, text: '일출: 패가 4장 이하이면 카드 1장 뽑기', cond: '정령 {n}번 소환', evo: { a: 1, h: 2, ab: [{ on: 'aSummon', trait: GENIE, do: [buff('it', 2, 2)] }], text: '정령을 소환할 때마다 그 유닛에게 +2/+2' } });
+hero('sunking', '태양의 왕', 3, 16, 'sun', { ab: [{ on: 'aDie', once: true, do: [buff('self', 1, 0)] }], count: { on: 'aRevive' }, text: '라운드마다 처음 아군 유닛이 제거되면 이 영웅에게 +1/+0', cond: '부흥 {n}번 발동', evo: { a: 1, h: 4, twice: 'revive', text: '부흥이 한 번 더 발동한다' } });
+hero('greatbird', '불멸의 신조', 2, 17, 'eagle-head', { side: 'back', ab: [{ on: 'aDie', once: true, do: [heal('heroes', 1)] }], count: { on: 'aDie' }, text: '라운드마다 처음 아군 유닛이 제거되면 모든 아군 영웅의 체력을 1 회복', cond: '아군 유닛 {n}번 제거', evo: { a: 2, h: 2, ab: [{ on: 'aDie', once: true, do: [{ op: 'copyIt' }] }], text: '그 유닛의 복사본을 패에 만든다' } });
+hero('windlady', '바람의 여왕', 2, 18, 'feathered-wing', { side: 'back', ab: [{ on: 'aRecall', once: true, do: [mind(1)] }], count: { on: 'aRecall' }, text: '라운드마다 처음 아군 유닛을 패로 되돌리면 정신 +1', cond: '아군 유닛을 패로 {n}번 되돌리기', evo: { a: 2, h: 2, twice: 'drift', ab: [{ on: 'aRecall', do: [dmg('randEnemy', 1)] }], text: '순풍이 한 번 더 발동한다. 아군 유닛을 패로 되돌릴 때마다 무작위 적 유닛 또는 영웅에게 피해 1' } });
+hero('duneprince', '모래언덕의 왕자', 3, 17, 'saddle', { ab: [on('attack', dmg('randEnemyHero', 2))], count: { on: 'aAttack' }, text: '공격: 무작위 적 영웅에게 피해 2', cond: '아군이 총 {n}번 공격', evo: { a: 1, h: 2, ab: [{ on: 'aAttack', do: [buff('it', 1, 0)] }], text: '아군이 공격할 때마다 그 아군에게 +1/+0' } });
 
 Object.assign(KEYWORDS, {
   함선: '임페라토르 고유 특징. 함선끼리 서로 강하게 만들고, 많이 소환할수록 기함과 포격이 세진다.',
@@ -197,8 +197,8 @@ deck('등불의 정령', ['magus', 'genielord'], 'p01:3 p02:2 p03:3 p04:3 p05:2 
 deck('다시 선 왕국', ['sunking', 'greatbird'], 'p20:3 p21:3 p22:3 p23:3 p24:3 p25:3 p26:3 p27:2 p28:3 p29:1 p30:2 p32:2 p33:3 p34:2 p35:2 p14:2');
 deck('바람의 기수', ['windlady', 'duneprince'], 'p36:3 p37:3 p38:3 p39:3 p25:2 p41:3 p42:3 p44:3 p43:3 p12:2 p47:3 p48:3 p34:2 p14:2 p35:2');
 // 직접 타격과 제거 주문을 쓰는 덱, 지역마다 하나
-deck('붓끝의 심판', ['taoist', 'admiral'], 'a1:3 c02:3 c04:3 b2:3 a5:3 b3:3 a4:3 b4:3 c07:3 c09:3 c15:3 c16:2 c17:3 c18:2');
+deck('붓끝의 심판', ['taoist', 'admiral'], 'a1:3 c02:3 c04:3 b2:3 a5:3 b3:3 a4:3 b4:3 b6:2 c08:3 c09:3 c15:3 c17:3 c18:2');
 deck('저울과 포성', ['lionking', 'orator'], 'u20:3 u21:3 u03:3 u22:3 u24:3 u23:2 u27:3 u26:3 u28:3 u29:2 u30:3 u51:2 u52:3 u53:2 u54:2');
-deck('모래의 눈', ['magus', 'duneprince'], 'p36:3 p02:2 p03:3 p04:3 p39:3 p07:3 p08:3 p41:3 p43:3 p44:2 p12:2 p51:3 p52:3 p53:2 p54:2');
+deck('모래의 눈', ['magus', 'duneprince'], 'p36:3 p02:2 p03:3 p04:3 p39:3 p07:3 p08:1 p16:2 p41:3 p43:3 p44:2 p12:2 p51:3 p52:3 p53:2 p54:2');
 Object.assign(globalThis.CARD_ICONS, { c15: 'pine-tree', c16: 'ink-swirl', c17: 'candle-flame', c18: 'large-paint-brush', u24: 'vertical-banner', u05: 'shooner-sailboat', c08: 'fire-silhouette', p36: 'crow-dive', p27: 'lion', c04: 'unicorn', a3: 'horse-head', p28: 'charging-bull', p08: 'orb-wand', war: 'warlord-helmet', magus: 'fire-spell-cast', duneprince: 'turban', p22: 'fruit-tree', b8: 'swan-breeze', p42: 'crossed-air-flows' }); // 겹치거나 뜻이 안 맞던 도안을 바꾼 것
 }

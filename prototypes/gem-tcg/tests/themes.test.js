@@ -12,8 +12,10 @@ const game = (h0 = ['lionking', 'smith'], round = 1) => {
 const put = (s, p, id) => { E.dev.summon(s, p, id); return s.P[p].field.at(-1); };
 const use = (s, id, x = {}) => { E.dev.add(s, 0, id); s.turn = 0; s.P[0].mind = 10; E.act(s, 0, { type: 'play', uid: s.P[0].hand.at(-1).uid, ...x }); };
 const hero = (s, id) => s.P[0].heroes.find(h => h.id === id);
-/** 영웅을 앞에 세운다 */
-const stand = (s, id) => { E.dev.place(s, hero(s, id).uid, 4); return hero(s, id); };
+/** 영웅을 능력이 켜지는 자리에 둔다 */
+const stand = (s, id) => { E.dev.place(s, hero(s, id).uid, DEFS[id].side === 'back' ? -1 : 4); return hero(s, id); };
+/** 두 영웅을 바꿔 세워 준비된 영웅이 모두 진화하게 한다. 실제 놀이에서는 라운드마다 한 번 */
+const ripe = (s, id) => { const h = hero(s, id); if (h.ready && !h.evolved) { stand(s, id); E.evolve(s, h); } return h.evolved; };
 /** u가 공격하고, 남은 대응은 모두 넘긴다 */
 const hit = (s, u) => { s.token = 0; s.attacked = false; s.turn = 0; E.act(s, 0, { type: 'attack', list: [{ a: u.uid }] }); while (s.phase === 'response') E.act(s, s.turn, { type: 'respond' }); };
 
@@ -53,26 +55,26 @@ test('왕의 심판은 공격력이 가장 높은 적을 제거한다', () => { 
 /** 영웅을 진화시킨 판 */
 const evolved = (id, other, r) => { const s = game([id, other], r); stand(s, id); E.evolve(s, hero(s, id)); s.ev = []; return s; };
 test('임페라토르 영웅 6명의 진화 조건', () => {
-  let s = game(['navigator', 'lionking']); for (let i = 0; i < tune.evo_lionking; i++) { E.dev.kill(s, put(s, 0, 'u05').uid); if (i === tune.evo_navigator - 1) A.ok(hero(s, 'navigator').evolved); } A.ok(hero(s, 'lionking').evolved);
-  s = game(['orator', 'inventor']); for (let i = 0; i < tune.evo_orator; i++) { s.round = i + 1; while (s.P[0].field.length) E.dev.kill(s, s.P[0].field[0].uid); while (s.P[0].field.length < tune.rally_at - 1) put(s, 0, 'c04'); put(s, 0, 'u20'); } A.ok(hero(s, 'orator').evolved);
-  for (let i = 0; i < tune.evo_inventor / 2; i++) { s.P[0].hand = s.P[0].hand.slice(0, 3); use(s, 'u45'); } A.ok(hero(s, 'inventor').evolved);
-  s = game(['smith', 'gunner'], 7); for (let i = 0; i < tune.evo_smith; i++) use(s, 'p46', { mode: 'equip', target: hero(s, 'gunner').uid }); A.ok(hero(s, 'smith').evolved);
-  hero(s, 'gunner').cnt = tune.evo_gunner - 1; const b = put(s, 0, 'u05'); hit(s, b); A.ok(hero(s, 'gunner').evolved);
+  let s = game(['navigator', 'lionking']); for (let i = 0; i < tune.evo_lionking; i++) { E.dev.kill(s, put(s, 0, 'u05').uid); if (i === tune.evo_navigator - 1) A.ok(ripe(s, 'navigator')); } A.ok(ripe(s, 'lionking'));
+  s = game(['orator', 'inventor']); for (let i = 0; i < tune.evo_orator; i++) { s.round = i + 1; while (s.P[0].field.length) E.dev.kill(s, s.P[0].field[0].uid); while (s.P[0].field.length < tune.rally_at - 1) put(s, 0, 'c04'); put(s, 0, 'u20'); } A.ok(ripe(s, 'orator'));
+  for (let i = 0; i < tune.evo_inventor / 2; i++) { s.P[0].hand = s.P[0].hand.slice(0, 3); use(s, 'u45'); } A.ok(ripe(s, 'inventor'));
+  s = game(['smith', 'gunner'], 7); for (let i = 0; i < tune.evo_smith; i++) use(s, 'p46', { mode: 'equip', target: hero(s, 'gunner').uid }); A.ok(ripe(s, 'smith'));
+  hero(s, 'gunner').cnt = tune.evo_gunner - 1; const b = put(s, 0, 'u05'); hit(s, b); A.ok(ripe(s, 'gunner'));
 });
 test('임페라토르 영웅의 진화 효과', () => {
   let s = evolved('lionking', 'smith'), u = put(s, 0, 'u20'); while (s.P[0].field.length < tune.rally_at) put(s, 0, 'c04'); A.equal(u.atk, 3, '집결이 두 번');
   s = evolved('inventor', 'smith'); use(s, 'u45'); A.equal(s.P[0].hand[0].a, 3, '생산마다 한 번 더 커진다');
-  s = evolved('navigator', 'smith'); const f = s.P[1].heroes.map(h => h.hp).reduce((a, b) => a + b); put(s, 0, 'u05'); A.equal(s.P[1].heroes.map(h => h.hp).reduce((a, b) => a + b), f - 2);
+  s = evolved('navigator', 'smith'); const f = s.P[1].heroes.map(h => h.hp).reduce((a, b) => a + b); put(s, 0, 'u05'); A.equal(s.P[1].heroes.map(h => h.hp).reduce((a, b) => a + b), f - 1, '함선 소환마다 피해 1');
 });
 test('카이반 영웅 6명의 진화 조건', () => {
-  let s = game(['sunking', 'greatbird']); kill3(s, 5); A.ok(hero(s, 'greatbird').evolved); for (let i = 0; i < 3; i++) E.dev.kill(s, put(s, 0, 'p23').uid); A.ok(hero(s, 'sunking').evolved);
-  s = game(['magus', 'genielord']); put(s, 0, 'p07'); put(s, 0, 'p07'); for (let i = 0; i < 3; i++) use(s, 'p16'); A.ok(hero(s, 'magus').evolved); s.P[0].field = []; for (let i = 0; i < 4; i++) { E.dev.kill(s, put(s, 0, 'p13').uid); } A.ok(hero(s, 'genielord').evolved);
-  s = game(['windlady', 'duneprince'], 7); for (let i = 0; i < 3; i++) use(s, 'p47', { target: put(s, 0, 'p39').uid }); A.ok(hero(s, 'windlady').evolved);
-  hero(s, 'duneprince').cnt = tune.evo_duneprince - 1; hit(s, stand(s, 'duneprince')); A.ok(hero(s, 'duneprince').evolved);
+  let s = game(['sunking', 'greatbird']); kill3(s, tune.evo_greatbird); A.ok(ripe(s, 'greatbird')); for (let i = 0; i < tune.evo_sunking; i++) E.dev.kill(s, put(s, 0, 'p23').uid); A.ok(ripe(s, 'sunking'));
+  s = game(['magus', 'genielord']); put(s, 0, 'p07'); put(s, 0, 'p07'); for (let i = 0; i < 3; i++) use(s, 'p16'); A.ok(ripe(s, 'magus')); s.P[0].field = []; for (let i = 0; i < 4; i++) { E.dev.kill(s, put(s, 0, 'p13').uid); } A.ok(ripe(s, 'genielord'));
+  s = game(['windlady', 'duneprince'], 7); for (let i = 0; i < 3; i++) use(s, 'p47', { target: put(s, 0, 'p39').uid }); A.ok(ripe(s, 'windlady'));
+  hero(s, 'duneprince').cnt = tune.evo_duneprince - 1; hit(s, stand(s, 'duneprince')); A.ok(ripe(s, 'duneprince'));
 });
 test('카이반 영웅의 진화 효과', () => {
   let s = evolved('sunking', 'magus'); kill3(s, 2); A.equal(put(s, 0, 'p23').atk, 6, '부흥이 두 번');
-  s = evolved('magus', 'sunking'); const u = put(s, 0, 'p07'); use(s, 'p16'); A.equal(u.atk, DEFS.p07.atk + 2, '습득이 두 번');
+  s = evolved('magus', 'sunking'); const u = put(s, 0, 'p07'); use(s, 'p16'); A.equal(u.atk, DEFS.p07.atk + 3, '습득이 두 번, 사제가 +1');
   s = evolved('genielord', 'magus'); A.equal(put(s, 0, 'p11').atk, 7);
   s = evolved('windlady', 'magus'); use(s, 'p47', { target: put(s, 0, 'p37').uid }); A.equal(s.P[0].hand.length, 3, '순풍이 두 번');
 });

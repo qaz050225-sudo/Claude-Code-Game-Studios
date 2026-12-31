@@ -3,7 +3,7 @@
 // Date: 2026-12-29
 // 전투 기록. 엔진이 남긴 사건을 순서대로 읽어 한 줄씩 적는다. 화면에 보이지 않는 카드(상대가 뽑은 카드, 상대 패)는 이름을 적지 않는다.
 {
-const C = globalThis.Chronicle = {}, nm = id => DEFS[id].name, W = { appear: '출현', prep: '대비', resolve: '결심', revive: '부흥', will: '의지', learn: '습득', rally: '집결', awaken: '각성', attack: '공격', sunrise: '일출', sunset: '일몰', drift: '순풍', back: '뒤 능력' };
+const C = globalThis.Chronicle = {}, nm = id => DEFS[id].name, W = { appear: '출현', prep: '대비', resolve: '결심', revive: '부흥', will: '의지', learn: '습득', rally: '집결', awaken: '각성', attack: '공격', sunrise: '일출', sunset: '일몰', drift: '순풍' };
 /** 새 기록. 지금 판에 있는 것들의 이름을 먼저 적어 둔다 */
 C.make = s => { const L = { lines: [], names: {}, why: {}, open: [], round: s?.round ?? 0, cut: false }; if (s) for (const P of s.P) for (const e of [...P.heroes, ...P.field]) L.names[e.uid] = [e.id, e.p]; return L; };
 /** 되돌리기용 사본 */
@@ -12,11 +12,11 @@ const who = (L, t) => t < 0 ? (t === -1 ? '내 보석' : '상대 보석') : L.na
 /** 받침에 맞는 조사를 붙인다 */
 const josa = (a, b) => w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); }, obj = josa('을', '를'), sub = josa('이', '가');
 /** 능력치가 달라진 까닭. 앞서 열린 효과 가운데 수치가 실제로 맞는 것만 까닭으로 적고, 맞는 것이 없으면 모른다고 둔다 */
-const ops = d => [...(d.ab || []), ...(d.evo?.ab || []), ...(d.back?.ab || [])].flatMap(a => a.do || []);
+const ops = d => [...(d.ab || []), ...(d.evo?.ab || [])].flatMap(a => a.do || []);
 const cause = (L, e) => {
   for (let i = L.open.length - 1; i >= 0; i--) {
     const o = L.open[i], d = DEFS[o.id]; if (o.how === 'equip') { if (o.done || o.uid !== e.uid) continue; o.done = true; return `${nm(o.id)} 장착`; }
-    if (o.id === 'haru' && o.w === 'back' && e.a === 1 && !e.h) return `${nm(o.id)}의 ${W.back}`; if (o.id === 'dawn' && o.w === 'sunrise') return `${nm(o.id)}의 ${W.sunrise}`;
+    if (o.id === 'dawn' && o.w === 'sunrise') return `${nm(o.id)}의 ${W.sunrise}`;
     if (ops(d).some(x => x.op === 'buff' && ((x.a || 0) === e.a || (e.e.id === 'war' && (x.a || 0) === e.a - 1)) && (x.h || 0) === e.h)) return o.how === 'cast' ? nm(o.id) : `${nm(o.id)}의 ${W[o.w] || '능력'}`;
   } return null;
 };

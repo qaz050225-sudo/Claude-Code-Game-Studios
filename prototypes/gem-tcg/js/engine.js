@@ -47,8 +47,10 @@ const heroOf = (s, p, id) => s.P[p].heroes.find(h => h.id === id && !h.dead);
 const isFront = E.isFront = e => e.lane >= 0;
 /** 유닛 줄에 나와 있는 영웅. 한 명까지만 나온다 */
 const lead = E.lead = (s, p) => s.P[p].heroes.find(h => !h.dead && h.lane >= 0);
-/** 앞에 나와 있을 때만 그 영웅을 준다. 처음 능력과 진화한 능력은 앞에서 켜진다 */
-const ahead = (s, p, id) => { const h = heroOf(s, p, id); return h && h.lane >= 0 ? h : undefined; }, behind = (s, p, id) => { const h = heroOf(s, p, id); return h && h.lane < 0 ? h : undefined; };
+/** 영웅의 능력이 지금 켜져 있는가. 앞 영웅은 유닛 줄에 있을 때, 뒤 영웅(side가 back)은 뒤에 있을 때 켜진다. 진화한 능력도 같다. 유닛은 언제나 켜져 있다 */
+const awake = E.awake = e => e.kind !== 'hero' || (!e.dead && (def(e.id).side === 'back') === (e.lane < 0));
+/** 능력이 켜져 있을 때만 그 영웅을 준다 */
+const lit = (s, p, id) => { const h = heroOf(s, p, id); return h && awake(h) ? h : undefined; };
 /** 유닛 줄에 선 유닛과 영웅 */
 const line = E.line = (s, p) => { const h = lead(s, p); return h ? [...s.P[p].field, h] : [...s.P[p].field]; };
 E.at = (s, p, i) => line(s, p).find(e => e.lane === i) ?? null;
@@ -78,7 +80,7 @@ E.knows = (s, p) => s.P[p].spells >= 2;
 E.floor = c => def(c.id).floor ?? 0;
 E.cost = (s, p, c) => {
   const d = def(c.id); if (d.fixed) return d.cost; let n = (c.zero ? 0 : d.cost) + c.dc;
-  const h = d.haru && ahead(s, p, 'haru'); if (h?.evolved) n--;
+  const h = d.haru && lit(s, p, 'haru'); if (h?.evolved) n--;
   return Math.max(E.floor(c), n);
 };
 const isEquip = (s, p, c) => { const d = def(c.id); return d.type === 'unit' && d.kw.includes('장착'); };
@@ -86,7 +88,7 @@ const isEquip = (s, p, c) => { const d = def(c.id); return d.type === 'unit' && 
 E.modes = (s, p, c) => {
   const d = def(c.id); if (d.type === 'spell') return ['spell'];
   if (isEquip(s, p, c)) return ['equip'];
-  return d.trait === '하나' && ahead(s, p, 'haru')?.evolved ? ['summon', 'equip'] : ['summon'];
+  return d.trait === '하나' && lit(s, p, 'haru')?.evolved ? ['summon', 'equip'] : ['summon'];
 };
 /** 조건이 붙은 효과의 조건. hp: 체력이 그 이하, atk: 공격력이 그 이상, hurt: 체력이 깎여 있음 */
 const meets = E.meets = (e, w) => !w || ((w.hp === undefined || e.hp <= w.hp) && (w.atk === undefined || e.atk >= w.atk) && (!w.hurt || e.hp < e.max));
@@ -167,13 +169,13 @@ const runOps = (s, p, ops, self, target, ctx = {}) => {
 /** 내 패의 생산품. 한 장만 있고, 생산할 때마다 커진다. */
 const product = (s, p) => s.P[p].hand.find(c => c.id === 'prod');
 const grow = (s, p) => { const c = product(s, p); if (c) { c.a++; c.h++; ev(s, 'handBuff', { p, uid: c.uid }); } else { const c = inst(s, 'prod'); c.made = true; addHand(s, p, c, 'copy'); } };
-/** 진화한 영웅이 이 시점의 능력을 한 번 더 발동시키면 2 */
-const reps = (s, e, w) => { const h = lead(s, e.p); return e.kind === 'unit' && h?.evolved && def(h.id).evo.twice === w ? 2 : 1; };
+/** 진화한 영웅이 이 시점의 능력을 한 번 더 발동시키면 2. evo.first면 라운드마다 처음 한 번만 */
+const reps = (s, e, w) => { const h = e.kind === 'unit' && s.P[e.p].heroes.find(h => !h.dead && h.evolved && awake(h) && def(h.id).evo.twice === w); if (!h) return 1; if (def(h.id).evo.first) { if (h.once.twice === s.round) return 1; h.once.twice = s.round; } return 2; };
 /** e가 가진 능력 중 시점이 w인 것을 모두 발동 */
 const fire = (s, e, w, it) => {
-  /* 영웅의 능력은 서 있는 자리에 따라 켜진다. 앞에서는 처음 능력과 진화한 능력, 뒤에서는 뒤 능력. 장착한 카드의 능력은 어디서든 이어진다 */
-  const d = def(e.id), hero = e.kind === 'hero', on = !hero || isFront(e), all = e.src.flatMap((id, n) => hero && !n && !on ? [] : def(id).ab.map((a, i) => [id + i, a]));
-  if (e.evolved && on) (d.evo.ab || []).forEach((a, i) => all.push(['evo' + i, a])); if (hero && !on) (d.back?.ab || []).forEach((a, i) => all.push(['back' + i, a]));
+  /* 영웅의 능력은 제자리에 있을 때만 켜진다. 장착한 카드의 능력은 어디서든 이어진다. 숨진 유닛의 의지처럼 자리를 떠난 뒤 일어나는 것은 유닛 이야기다 */
+  const d = def(e.id), hero = e.kind === 'hero', on = awake(e), all = e.src.flatMap((id, n) => hero && !n && !on ? [] : def(id).ab.map((a, i) => [id + i, a]));
+  if (e.evolved && on) (d.evo.ab || []).forEach((a, i) => all.push(['evo' + i, a]));
   for (const [k, a] of all) {
     if (a.on !== w || s.winner !== null || (e.dead && w !== 'will' && w !== 'drift')) continue;
     if (w === 'awaken') { if (e.done[k] || e.gained < a.n) continue; e.done[k] = 1; }
@@ -207,7 +209,7 @@ const damage = (s, e, n, src) => {
 const damageGem = (s, q, n, src) => {
   if (n <= 0 || s.winner !== null) return 0;
   let left = n;
-  const g = ahead(s, q, 'guardian');
+  const g = lit(s, q, 'guardian');
   if (g && g.evolved && s.round > g.evoRound) {
     ev(s, 'cover', { uid: g.uid, p: q });
     if (g.kw['무적'] || (src.type === 'spell' && g.kw['저항'])) { ev(s, 'block', { uid: g.uid, e: snap(g) }); return 0; }
@@ -219,7 +221,7 @@ const damageGem = (s, q, n, src) => {
 const heal = (s, e, n) => { const k = Math.min(n, e.max - e.hp); if (k > 0 && !e.dead) { e.hp += k; ev(s, 'heal', { uid: e.uid, n: k, e: snap(e) }); note(s, e.p, 'aHeal', e, k); } };
 const buff = (s, e, a, h) => {
   if (e.dead) return;
-  if (a > 0 && e.id === 'war' && isFront(e) && !s.P[e.p].war) { s.P[e.p].war = true; a++; }
+  if (a > 0 && e.id === 'war' && awake(e) && !s.P[e.p].war) { s.P[e.p].war = true; a++; }
   e.atk = Math.max(0, e.atk + a); if (a > 0) e.gained += a;
   e.max += h; e.hp += h;
   ev(s, 'buff', { uid: e.uid, a, h, e: snap(e) });
@@ -232,7 +234,7 @@ const buff = (s, e, a, h) => {
 const dawned = (s, h) => { h.cnt++; if (h.cnt >= tune.evo_dawn) evolve(s, h); };
 /** 영웅 진화. 진화 전 효과는 그대로 남는다. */
 const evolve = E.evolve = (s, e) => {
-  if (e.evolved || e.dead || e.kind !== 'hero') return;
+  if (e.evolved || e.dead || e.kind !== 'hero') return; if (!awake(e)) { if (!e.ready) { e.ready = true; ev(s, 'ready', { uid: e.uid, e: snap(e) }); } return; } /* 조건을 채워도 제자리에 서야 진화한다 */
   const x = def(e.id).evo; e.evolved = true; e.evoRound = s.round; e.atk += x.a; e.max += x.h; e.hp += x.h; for (const k of x.kw || []) e.kw[k] = 1;
   ev(s, 'evolve', { uid: e.uid, e: snap(e) });
   if (e.id === 'admiral') s.choices.push({ p: e.p, type: 'admiral' });
@@ -264,14 +266,14 @@ const haru = (s, p, n) => {
     const c = inst(s, pick(s, Object.values(DEFS).filter(d => d.trait === '하나' && d.type === 'unit')).id); c.zero = true; c.made = true;
     addHand(s, p, c, 'haru');
     const h = heroOf(s, p, 'haru');
-    if (h) { if (isFront(h)) buff(s, h, 0, 1); else { const u = pick(s, s.P[p].field.filter(e => def(e.id).trait === '하나')); if (u) { ev(s, 'trigger', { uid: h.uid, w: 'back', e: snap(h) }); buff(s, u, 1, 0); } } h.cnt++; if (h.cnt >= tune.evo_haru) evolve(s, h); }
+    if (h) { if (awake(h)) buff(s, h, 0, 1); h.cnt++; if (h.cnt >= tune.evo_haru) evolve(s, h); }
   }
 };
 /** 유닛을 칸에 세운다. 칸을 정하지 않으면 가운데에서 가까운 빈칸 */
 const summon = (s, p, c, lane, target) => {
   const e = makeEnt(s, p, c.id, 'unit', c), F = s.P[p].field; e.lane = lane ?? near(free(s, p), 2); e.born = s.round; F.push(e);
   ev(s, 'summon', { uid: e.uid, p, lane: e.lane, e: snap(e) });
-  if (def(c.id).trait === '하나') { const h = heroOf(s, p, 'hana'); if (h) { if (h.evolved && isFront(h)) buff(s, e, 2, 0); h.cnt++; if (h.cnt >= tune.evo_hana) evolve(s, h); } }
+  if (def(c.id).trait === '하나') { const h = heroOf(s, p, 'hana'); if (h) { if (h.evolved && awake(h)) buff(s, e, 2, 0); h.cnt++; if (h.cnt >= tune.evo_hana) evolve(s, h); } }
   if (def(c.id).trait === '함선') s.P[p].ships++;
   note(s, p, 'aSummon', e);
   for (const w of ['appear', isEarly(s) ? 'prep' : 'resolve', 'revive'])
@@ -279,8 +281,8 @@ const summon = (s, p, c, lane, target) => {
   if (F.length >= E.rallyAt(s, p)) for (const u of [...F]) if (u.rallied !== s.round) { u.rallied = s.round; fire(s, u, 'rally'); }
   reap(s); return e;
 };
-/** 집결에 필요한 유닛 수. 사자왕이 뒤에 있으면 하나 줄어든다 */
-E.rallyAt = (s, p) => tune.rally_at - (behind(s, p, 'lionking') ? 1 : 0);
+/** 집결에 필요한 유닛 수. 능력이 켜진 사자왕이 하나 줄인다 */
+E.rallyAt = (s, p) => tune.rally_at - (s.P[p].heroes.some(h => !h.dead && def(h.id).muster && awake(h)) ? 1 : 0);
 const equip = (s, p, c, target) => {
   const e = E.find(s, target); if (!e || e.dead) return;
   const d = def(c.id); ev(s, 'equip', { uid: target, p, c: { ...c } });
@@ -293,17 +295,13 @@ const castSpell = (s, p, c, target) => {
   ev(s, 'cast', { p, c: { ...c }, target, know: know && d.know });
   const ctx = { spell: true, know, bonus: 0, dealt: 0, id: c.id };
   const dosa = heroOf(s, p, 'taoist');
-  if (dosa && isFront(dosa) && !P.dosa && d.ab.some(a => a.do.some(o => o.op === 'dmg'))) { P.dosa = true; ctx.bonus = 1; }
+  if (dosa && awake(dosa) && !P.dosa && d.ab.some(a => a.do.some(o => o.op === 'dmg'))) { P.dosa = true; ctx.bonus = 1; }
   for (const a of d.ab) if (a.on === 'cast') runOps(s, p, a.do, null, target, ctx);
   if (s.winner !== null) return;
   if (know && d.know) { P.know++; const h = heroOf(s, p, 'scholar'); if (h) { h.cnt++; if (h.cnt >= tune.evo_scholar) evolve(s, h); } }
   if (dosa && !dosa.dead && ctx.dealt) { dosa.cnt += ctx.dealt; if (dosa.cnt >= tune.evo_taoist) evolve(s, dosa); }
-  const sch = heroOf(s, p, 'scholar');
-  if (sch && isFront(sch)) {
-    if (P.spells === 2) { ev(s, 'trigger', { uid: sch.uid, w: 'hero', e: snap(sch) }); drawCards(s, p, 1); }
-    if (sch.evolved && !c.copy) { const k = inst(s, c.id); k.copy = true; k.dc = c.dc - 1; k.made = true; addHand(s, p, k, 'copy'); }
-  }
-  const t = ahead(s, p, 'taoist');
+  if (P.spells === 1 && !c.copy && lit(s, p, 'scholar')?.evolved) { const k = inst(s, c.id); k.copy = true; k.dc = c.dc - 1; k.made = true; addHand(s, p, k, 'copy'); }
+  const t = lit(s, p, 'taoist');
   if (t?.evolved) {
     ev(s, 'trigger', { uid: t.uid, w: 'hero', e: snap(t) });
     const x = pick(s, [gemOf(1 - p), ...s.P[1 - p].heroes.filter(h => !h.dead).map(h => h.uid)]);
@@ -332,14 +330,13 @@ const steps = {
     const o = order(s);
     for (const p of o) drawCards(s, p, 1);
     if (s.winner !== null) return;
-    for (const p of o) for (const e of E.ents(s, p)) if (e.kw['회복']) heal(s, e, 999);
+    for (const p of o) for (const e of E.ents(s, p)) if (e.kw['회복'] && (awake(e) || e.src.some((id, n) => n && DEFS[id].kw.includes('회복')))) heal(s, e, 999); /* 영웅이 타고난 회복은 제자리에서만 */
     for (const p of o) for (const e of E.ents(s, p)) {
       if (e.dead) continue;
-      if (e.id === 'dawn' && isFront(e)) {
-        const F = [...s.P[p].field], n = e.evolved ? 2 : 1; if (F.length) ev(s, 'trigger', { uid: e.uid, w: 'sunrise', e: snap(e) });
-        for (let i = 0; i < n && F.length; i++) { const u = pick(s, F); F.splice(F.indexOf(u), 1); const k = e.evolved && i === 0 ? 2 : 1; buff(s, u, k, k); dawned(s, e); }
+      if (e.id === 'dawn' && e.evolved && awake(e)) {
+        const F = [...s.P[p].field], n = 2; if (F.length) ev(s, 'trigger', { uid: e.uid, w: 'sunrise', e: snap(e) });
+        for (let i = 0; i < n && F.length; i++) { const u = pick(s, F); F.splice(F.indexOf(u), 1); buff(s, u, 1, 1); }
       }
-      if (e.id === 'hana' && isFront(e)) { const c = pick(s, s.P[p].hand.filter(c => def(c.id).trait === '하나')); if (c) { c.a++; ev(s, 'handBuff', { p, uid: c.uid }); } }
       fire(s, e, 'sunrise');
     }
     s.turn = o[0]; s.phase = 'main';
@@ -355,7 +352,7 @@ const run = s => {
       }
       s.phase = 'choice'; s.back = s.back ?? s.turn; s.turn = c.p; return;
     }
-    if (s.back !== undefined) { s.turn = s.back; delete s.back; s.phase = 'main'; }
+    if (s.back !== undefined) { s.turn = s.back; delete s.back; s.phase = s.atk ? 'response' : 'main'; } /* 대응하다가 고를 일이 생기면 고른 뒤 대응으로 돌아온다 */
     if (!s.queue.length) return;
     steps[s.queue.shift()](s);
   }
@@ -413,7 +410,7 @@ E.act = (s, p, a) => {
   if (a.type === 'choose') {
     if (s.phase !== 'choice') bad('고를 것이 없습니다');
     const e = s.P[1 - p].field.find(u => u.uid === a.target); if (!e) bad('적 유닛을 골라야 합니다');
-    s.choices.shift(); s.phase = 'main'; ev(s, 'smite', { uid: e.uid }); destroy(s, e); reap(s); run(s); return s;
+    s.choices.shift(); s.phase = s.atk ? 'response' : 'main'; ev(s, 'smite', { uid: e.uid }); destroy(s, e); reap(s); run(s); return s;
   }
   if (a.type === 'free') { if (!E.canFree(s, p)) bad('무료 정신을 받을 수 없습니다'); P.mind++; P.free++; P.freeRound = s.round; ev(s, 'free', { p }); return s; }
   const takeCard = (uid, target, mode) => {
@@ -430,8 +427,8 @@ E.act = (s, p, a) => {
     const h = E.find(s, a.uid), f = lead(s, p), from = h.lane, u = a.lane >= 0 && P.field.find(u => u.lane === a.lane), shift = [];
     if (m.swap) { P.mind -= m.cost; P.swapped = s.round; f.lane = -1; } else P.moved = s.round; h.lane = -1;
     if (u) { const to = near(free(s, p), u.lane); u.lane = to; shift.push({ uid: u.uid, lane: to }); } /* 서 있던 유닛은 가장 가까운 빈칸으로 비켜 준다 */
-    h.lane = a.lane; s.passes = 0; ev(s, 'move', { p, uid: h.uid, lane: h.lane, from, swap: m.swap ? f.uid : null, shift });
-    if (s.atk) for (const x of s.atk.list) { const e = E.find(s, x.a); if (e && isFront(e)) x.t = E.facing(s, e); } return s;
+    h.lane = a.lane; s.passes = 0; ev(s, 'move', { p, uid: h.uid, lane: h.lane, from, swap: m.swap ? f.uid : null, shift }); for (const x of P.heroes) if (x.ready) evolve(s, x);
+    if (s.atk) for (const x of s.atk.list) { const e = E.find(s, x.a); if (e && isFront(e)) x.t = E.facing(s, e); } run(s); return s;
   }
   const pay = x => { P.mind -= x.cost; P.hand.splice(P.hand.indexOf(x.c), 1); }, paid = x => { note(s, p, 'aSpend', x.c, x.cost); note(s, p, 'aPlay', x.c); };
   if (s.phase === 'main') {

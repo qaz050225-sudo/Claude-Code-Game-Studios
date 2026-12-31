@@ -89,11 +89,11 @@ test('비용 줄은 카드에 적힌 지금 비용과 같다', () => {
   const s = mine(), c = give(s, 0, 'a4'), b = DEFS.a4.cost; A.equal(S.costText('a4', E.cost(s, 0, c)), `비용 ${b}`); c.dc = -1; A.equal(S.costText('a4', E.cost(s, 0, c)), `비용 ${b - 1} (기본 ${b}, 할인 1)`); c.dc = 2; A.equal(S.costText('a4', E.cost(s, 0, c)), `비용 ${b + 2} (기본 ${b}, 추가 2)`); A.equal(S.costText('a4'), `비용 ${b}`);
 });
 test('진화한 영웅 20명의 글: 남는 효과는 남기고, 바뀌거나 끝난 효과는 적지 않는다', () => {
-  const H = Object.values(DEFS).filter(d => d.type === 'hero'); A.equal(H.length, 20); for (const d of H) for (const v of [false, true]) { const t = S.text(d.id, v); A(t.endsWith(`뒤: ${d.back.text}`), d.name); for (const k of d.kw) A(t.startsWith(k), d.name); A(!/앞: *(뒤|\.|$)/.test(t), t); } const plain = (id, v) => { const x = S.parts(id, v); return [x.kw, x.front].filter(Boolean).join('. '); };
-  for (const d of H) { A.equal(plain(d.id, false), d.text); const t = plain(d.id, true); A(!/진화할 때/.test(t), d.name); if (!d.evo.now) { A(t.startsWith(d.text), d.name); A(t.endsWith(d.evo.text), d.name); } }
-  A(!plain('dawn', true).includes('하나에게')); A.match(plain('dawn', true), /\+2\/\+2, \+1\/\+1/); A.equal(plain('admiral', true), '수비'); A.match(plain('taoist', true), /첫 피해 주문의 피해 \+1\. 주문을 쓸 때마다/);
-  /* 글이 엔진과 맞는지: 여명의 기수는 다음 라운드에 둘을 +2/+2, +1/+1 */
-  const s = game(['dawn', 'taoist'], undefined, 7), a = put(s, 0, 'c04'), b = put(s, 0, 'c04'); a.atk = b.atk; const u = a.atk + b.atk; E.dev.evolve(s, s.P[0].heroes[0].uid); E.dev.place(s, s.P[0].heroes[0].uid, 0); E.dev.nextRound(s); A.equal(a.atk + b.atk, u + 3); A.equal(Math.abs(a.atk - b.atk), 1);
+  const H = Object.values(DEFS).filter(d => d.type === 'hero'), plain = (id, v) => S.text(id, v); A.equal(H.length, 20); for (const d of H) for (const v of [false, true]) { for (const k of d.kw) A(plain(d.id, v).startsWith(k), d.name); A(!/undefined|앞:|뒤:/.test(plain(d.id, v)), d.name); }
+  for (const d of H) { A.equal(S.side(d.id), d.side === 'back' ? '뒤' : '앞'); A.equal(plain(d.id, false), d.text); const t = plain(d.id, true); A(!/진화할 때/.test(t), d.name); if (!d.evo.now) { A(t.startsWith(d.text), d.name); A(t.endsWith(d.evo.text), d.name); } }
+  A.match(plain('dawn', true), /유닛 둘에게 \+1\/\+1/); A.equal(plain('admiral', true), '수비'); A.match(plain('taoist', true), /첫 피해 주문의 피해 \+1\. 주문을 쓸 때마다/);
+  /* 글이 엔진과 맞는지: 여명의 기수는 뒤에서 다음 라운드에 둘을 +1/+1 */
+  const s = game(['dawn', 'taoist'], undefined, 7), a = put(s, 0, 'c04'), b = put(s, 0, 'c04'); a.atk = b.atk; const u = a.atk + b.atk; E.dev.evolve(s, s.P[0].heroes[0].uid); E.dev.nextRound(s); A.equal(a.atk + b.atk, u + 2); A.equal(a.atk, b.atk);
 });
 test('진화까지 온 만큼을 조건마다 적는다', () => {
   const s = game(['dawn', 'admiral'], undefined, 7), [d, h] = s.P[0].heroes; d.cnt = 3; h.cnt = 1; A.deepEqual(S.growth(s, d).map(x => [x.n, x.of]), [[3, tune.evo_dawn]]); const g = S.growth(s, h); A.deepEqual(g.map(x => [x.n, x.of]), [[1, 2], [7, 8]]); A(!/\{|또는/.test(g.map(x => x.t).join())); E.dev.evolve(s, d.uid); A.deepEqual(S.growth(s, d), []);

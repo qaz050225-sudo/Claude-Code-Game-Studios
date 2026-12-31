@@ -8,7 +8,7 @@ const entVal = (e) => (e.atk * 1.15 + e.hp * 0.8) * (e.kind === 'hero' ? 0.75 : 
 const side = (s, p) => {
   const P = s.P[p]; let v = P.gem * 1.6 - (P.gem < 8 ? (8 - P.gem) * 1.5 : 0) + Math.min(P.hand.length, 9) * 1.4 + P.mind * 0.05;
   for (const e of P.field) v += 0.8 + entVal(e);
-  for (const h of P.heroes) if (!h.dead) v += 9 + entVal(h) + (h.evolved ? (h.lane >= 0 ? 9 : 6) : 7 * Math.min(1, h.cnt / tune[DEFS[h.id].need]));
+  for (const h of P.heroes) if (!h.dead) v += 9 + entVal(h) + (h.evolved ? 6 : 7 * Math.min(1, h.cnt / tune[DEFS[h.id].need])) + (E.awake(h) ? h.evolved ? 9 : 5 : 0) /* 능력이 켜지는 자리에 있는 값 */;
   for (const c of P.hand) v += (c.a + c.h) * 0.5 - c.dc * 0.6 + (c.zero ? 1 : 0);
   return v;
 };

@@ -34,14 +34,14 @@ A.patchCards(); for (const [k, v] of Object.entries(S.tune)) if (CONFIG[k]) tune
 const deck = A.deck = () => S.decks[S.deck];
 
 /* ---------- 카드 문구 ---------- */
-const KW = Object.keys(KEYWORDS), kwRe = new RegExp(`(${['무적', '저항', '기습', '출현', '의지', '습득', '수비', '치명', '회복(?=[.]|$)', '대비', '결심', '장착', '일출', '일몰', '각성', '지식', '집결', '생산(?!품)', '부흥', '순풍', '함선', '정령', '앞(?=:)', '뒤(?=:)'].join('|')})`, 'g');
+const KW = Object.keys(KEYWORDS), kwRe = new RegExp(`(${['무적', '저항', '기습', '출현', '의지', '습득', '수비', '치명', '회복(?=[.]|$)', '대비', '결심', '장착', '일출', '일몰', '각성', '지식', '집결', '생산(?!품)', '부흥', '순풍', '함선', '정령'].join('|')})`, 'g');
 Relief.kw = new RegExp(kwRe.source);
 A.rich = t => { const p = el('p'); String(t).split(kwRe).forEach((x, i) => p.append(i % 2 ? el('b', {}, x) : x)); return p; };
 /** 효과 글을 한 문장에 한 줄씩. 낱말은 그대로 두고 자리만 나눈다 */
 const effects = t => el('div.eff', {}, String(t).split(/\. (?=\S)/).map(x => A.rich(x)));
-/** 영웅의 능력을 앞과 뒤로 나눈다. 대전 중에는 켜진 쪽에 표시가 붙고 꺼진 쪽은 옅다 */
-const sides = (id, evolved, on) => { const x = Status.parts(id, evolved); return el('div.sides', {}, x.kw && A.rich(x.kw), [['front', '앞', x.front], ['back', '뒤', x.back]].map(([k, t, f]) => f && el('div.side' + (on ? on === k ? '.on' : '.off' : ''), {}, el('h3', {}, t, on === k ? el('em', {}, '켜짐') : null), effects(f)))); };
-const words = (d, kw = d.kw, more = '') => { const t = [d.text, d.evo?.text, d.back?.text, d.cond, more].join(' '); return KW.filter(k => kw.includes(k) || (k === '하나' ? d.trait === '하나' || /하나 유닛/.test(t) : k === '공격' ? /공격:/.test(t) : k === '회복' ? false : k === '앞' || k === '뒤' ? d.type === 'hero' : new RegExp(k).test(t))); };
+/** 영웅의 능력과 그것이 켜지는 자리. 대전 중에는 지금 켜졌는지도 적는다. on은 참, 거짓, 대전 밖이면 null */
+const sides = (id, evolved, on) => { const back = DEFS[id].side === 'back'; return el('div.side' + (on == null ? '' : on ? '.on' : '.off'), {}, el('h3', {}, el('i.seat' + (back ? '.back' : ''), { 'aria-hidden': true }), Status.side(id), el('em', {}, on == null ? back ? '영웅 자리에 있을 때 켜져요' : '유닛 줄에 있을 때 켜져요' : on ? '켜짐' : back ? '꺼짐, 물러나면 켜져요' : '꺼짐, 나서면 켜져요')), effects(Status.text(id, evolved))); };
+const words = (d, kw = d.kw, more = '') => { const t = [d.text, d.evo?.text, d.cond, more].join(' '); return KW.filter(k => kw.includes(k) || (k === '하나' ? d.trait === '하나' || /하나 유닛/.test(t) : k === '공격' ? /공격:/.test(t) : k === '회복' ? false : k === '앞' || k === '뒤' ? Status.side(d.id) === k : new RegExp(k).test(t))); };
 const TYPE = { unit: '유닛', spell: '주문', hero: '영웅' };
 
 /* ---------- 카드 상세: 카드를 손에 들고 기울여 본다 ---------- */
@@ -141,7 +141,7 @@ let U = 1; /** 글 자리의 너비 */ const col = () => Math.max(250 * U, 236) 
 const pair = (d, x, y, h, full = h > 150) => d.heroes.forEach((id, i) => { const k = d.heroes.length < 2 ? 0 : i ? 1 : -1, c = V.addCard(id, { full }, V.tray), at = px2w(x + k * h * .385, y, DEEP); c.k = 10; c.place(at, V.faceQ(), h / 1.4 / V.px(DEEP)); c.root.position.copy(at).y -= .2; c.root.quaternion.copy(c.to.q); c.root.scale.setScalar(c.to.s * .96); c.item = { id }; heroes.push(c); });
 const themeOf = d => DEFS[d.heroes[0]]?.theme;
 /** 기본 덱이 싸우는 방식 한 줄. 영웅 짝을 바꾼 덱에는 맞지 않으므로 적지 않는다 */
-const HOW = { 'dawn,war': '능력치를 키워 한 번에 크게 때려요', 'scholar,taoist': '주문을 이어 써서 영웅을 쓰러뜨려요', 'hana,haru': '하나 유닛을 잇달아 불러 키워요', 'admiral,guardian': '막고 버티며 보석을 지켜요', 'gunner,navigator': '함선을 잇달아 띄워 몰아붙여요', 'inventor,smith': '장비를 붙이고 생산품을 키워요', 'genielord,magus': '주문으로 습득을 깨우고 정령을 불러요', 'greatbird,sunking': '쓰러진 유닛을 힘으로 바꿔 부흥을 켜요', 'duneprince,windlady': '유닛을 되돌려 순풍을 거듭 써요', 'admiral,taoist': '주문으로 하나씩 걷어 내며 버텨요', 'lionking,orator': '유닛을 모아 집결을 터뜨려요', 'duneprince,magus': '깎고 묻는 주문으로 빈칸을 만들어요' };
+const HOW = { 'dawn,war': '능력치를 키워 한 번에 크게 때려요', 'scholar,taoist': '주문을 이어 써서 영웅을 쓰러뜨려요', 'hana,haru': '하나 유닛을 잇달아 불러 키워요', 'dawn,guardian': '수호신이 막는 사이 유닛을 키워요', 'admiral,guardian': '막고 버티며 보석을 지켜요', 'gunner,navigator': '함선을 잇달아 띄워 몰아붙여요', 'inventor,smith': '장비를 붙이고 생산품을 키워요', 'genielord,magus': '주문으로 습득을 깨우고 정령을 불러요', 'greatbird,sunking': '쓰러진 유닛을 힘으로 바꿔 부흥을 켜요', 'duneprince,windlady': '유닛을 되돌려 순풍을 거듭 써요', 'admiral,taoist': '주문으로 하나씩 걷어 내며 버텨요', 'lionking,orator': '유닛을 모아 집결을 터뜨려요', 'duneprince,magus': '깎고 묻는 주문으로 빈칸을 만들어요' };
 const howOf = d => HOW[[...d.heroes].sort().join()];
 /** 덱 이름 글자 크기. 가장 긴 낱말이 글 자리에 들어가게 줄인다 */
 const fitName = t => Math.max(25, Math.min(47, 203 / Math.max(...t.split(/\s+/).map(w => w.length))));

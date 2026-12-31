@@ -59,7 +59,7 @@ S.whyMove = (s, p, e) => {
   return P.moved === s.round ? '이번 라운드에 이미 자리를 옮겼어요' : '유닛 줄이 가득 찼어요';
 };
 /** 고른 이동이 무엇인지 한 줄 */
-S.moveText = (s, m) => m.swap ? `교체, 정신 ${m.cost}` : m.lane < 0 ? '뒤로 물러나기' : E.isFront(E.find(s, m.uid)) ? '칸 옮기기' : '앞으로 나서기';
+S.moveText = (s, m) => { const e = E.find(s, m.uid), was = E.isFront(e), name = m.swap ? `교체, 정신 ${m.cost}` : m.lane < 0 ? '뒤로 물러나기' : was ? '칸 옮기기' : '앞으로 나서기'; if (was === m.lane >= 0) return name; const on = (DEFS[e.id].side === 'back') === (m.lane < 0); return `${name}, ${e.ready && on && !e.evolved ? '진화해요' : `능력이 ${on ? '켜져요' : '꺼져요'}`}`; };
 /** 패의 카드를 지금 낼 수 없는 까닭 */
 S.whyCard = (s, p, c) => {
   if (s.winner !== null || s.phase === 'mulligan') return '';
@@ -91,15 +91,15 @@ S.mark = (s, e) => e.dead ? 'down' : s.atk && (s.atk.list.some(x => x.a === e.ui
 /** 상세 화면에 적을 상태 문장. 키워드가 아니라 지금만 그런 것 */
 S.notes = (s, e) => {
   const L = []; if (e.dead) L.push('쓰러졌어요. 다시 일어나지 않아요');
-  if (e.kind === 'hero' && !e.dead) L.push(E.isFront(e) ? '앞에 나와 있어요. 앞 능력이 켜졌어요' : '뒤에 있어요. 뒤 능력이 켜졌어요');
+  if (e.kind === 'hero' && !e.dead) { const k = DEFS[e.id].side === 'back'; L.push(E.awake(e) ? `${k ? '뒤' : '앞'}에 있어서 능력이 켜졌어요` : k ? '앞에 나와서 능력이 꺼졌어요. 뒤로 물러나면 켜져요' : '뒤에 있어서 능력이 꺼졌어요. 앞으로 나서면 켜져요'); if (e.ready && !e.evolved) L.push(`진화 조건을 채웠어요. ${k ? '뒤로 물러나면' : '앞으로 나서면'} 진화해요`); }
   if (s.round > 0 && !e.dead) { if (e.kind === 'unit' && e.born === s.round && !e.kw['기습']) L.push('이번 라운드에 나와서 다음 라운드부터 공격해요'); if (e.acted === s.round) L.push('이번 라운드에 공격했어요'); if (e.guarded === s.round) L.push('이번 라운드에 막았어요'); }
   if (e.kw?.['무적'] && !e.dead) L.push('무적은 이번 라운드가 끝나면 사라져요');
   return L;
 };
-/** 영웅의 글을 자리로 나눈다: {kw 자리와 상관없는 키워드, front 앞에서, back 뒤에서}. 진화해도 처음 효과는 남으므로 둘을 잇고, 바뀌거나 한 번으로 끝나는 영웅만 데이터의 evo.now를 쓴다 */
-S.parts = (id, evolved) => { const d = DEFS[id], t = evolved && d.evo ? d.evo.now ?? [d.text, d.evo.text].filter(Boolean).join('. ') : d.text, kw = d.kw.join(', '); return { kw, front: kw && t.startsWith(kw) ? t.slice(kw.length).replace(/^\. /, '') : t, back: d.back?.text ?? '' }; };
-/** 지금 이 카드에 실제로 이어지는 효과 글 */
-S.text = (id, evolved) => { const d = DEFS[id]; if (d.type !== 'hero') return d.text; const x = S.parts(id, evolved); return [x.kw, x.front && `앞: ${x.front}`, x.back && `뒤: ${x.back}`].filter(Boolean).join('. '); };
+/** 영웅의 능력이 켜지는 자리. 영웅마다 앞이나 뒤 하나뿐이다 */
+S.side = id => DEFS[id].type !== 'hero' ? null : DEFS[id].side === 'back' ? '뒤' : '앞';
+/** 지금 이 카드에 실제로 이어지는 효과 글. 진화해도 처음 효과는 남으므로 둘을 잇고, 바뀌거나 한 번으로 끝나는 영웅만 데이터의 evo.now를 쓴다 */
+S.text = (id, evolved) => { const d = DEFS[id]; return evolved && d.evo ? d.evo.now ?? [d.text, d.evo.text].filter(Boolean).join('. ') : d.text; };
 /** 비용 한 줄. 카드에 적힌 지금 비용과 같은 값을 쓰고, 달라졌으면 처음 비용과 차이를 함께 적는다 */
 S.costText = (id, cost) => { const b = DEFS[id].cost, n = cost ?? b; return `비용 ${n}` + (n < b ? ` (기본 ${b}, 할인 ${b - n})` : n > b ? ` (기본 ${b}, 추가 ${n - b})` : ''); };
 /** 진화까지의 조건과 지금까지 온 만큼: [{t: 할 일, n, of}]. 이미 진화했거나 쓰러졌으면 빈 목록 */
@@ -129,7 +129,7 @@ S.spell = (c, evs, was, target) => {
   }
   const o = ops.find(o => o.op === 'dmg'), L = []; let why = ''; if (o && first !== null) {
     let rest = first - (o.n || 0); if (o.n) L.push(`카드 ${o.n}`); if (cast.know && o.kn && rest >= o.kn) { L.push(`지식 +${o.kn}`); rest -= o.kn; }
-    const h = was?.P[cast.p].heroes.find(h => h.id === 'taoist' && !h.dead && h.lane >= 0); if (rest > 0 && h && !was.P[cast.p].dosa) { L.push(`${DEFS.taoist.name} +1`); rest--; } if (rest > 0) L.push(`${o.per || (o.perHana ? '하나' : '그 밖')} +${rest}`);
+    const h = was?.P[cast.p].heroes.find(h => h.id === 'taoist' && E.awake(h)); if (rest > 0 && h && !was.P[cast.p].dosa) { L.push(`${DEFS.taoist.name} +1`); rest--; } if (rest > 0) L.push(`${o.per || (o.perHana ? '하나' : '그 밖')} +${rest}`);
     const n = (o.times || 1) + (cast.know && o.kt || 0); if (L.length > 1 || n > 1 || luck) why = `피해 ${first}${n > 1 ? `씩 ${n}번` : ''}${L.length > 1 ? ` (${L.join(', ')})` : ''}`;
   }
   if (luck) { why = ['무작위 대상', why].filter(Boolean).join(', '); for (const t of [...H.keys()]) if (t !== target) H.delete(t); }

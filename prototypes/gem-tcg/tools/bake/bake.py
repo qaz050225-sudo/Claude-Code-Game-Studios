@@ -7,7 +7,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import props
 GEO, OUT, WHICH, WHAT = sys.argv[1:5]; SPP = int(sys.argv[5]) if len(sys.argv) > 5 else 96; K = float(sys.argv[6]) if len(sys.argv) > 6 else 1
 S50 = math.sin(math.radians(50)); C50 = math.cos(math.radians(50)); LEN = 1 / S50
-R = dict(size=1.34, ratio=.96, gap=1.74, unit=2.82, hero=1.0, heroX=1.74, gem=(-5.72, (2.0, -.98)), deck=1.34, deckAt=((5.7, 3.46), (-5.7, -3.0)))
+R = dict(size=1.34, ratio=.96, gap=1.74, unit=1.08, hero=2.88, heroX=1.74, gem=(-5.72, (2.0, -.98)), deck=1.34, deckAt=((5.7, 3.46), (-5.7, -3.0)))
 CW = R['size']; CD = CW * R['ratio'] * LEN
 SUN = Vector((-.55, .42, .72)).normalized()
 
@@ -158,7 +158,7 @@ def board(w, st):
     # 가운데 마당
     tiles(w, st['floor'](rnd), Y)
     f0, f1 = oct8(F[0] - .02, F[1] - .02, F[2] + .02, F[3] + .02, .02), oct8(F[0] + .05, F[1] + .05, F[2] - .05, F[3] - .05, .02); w.ring('rim', f0, f1, Y - .1, Y + .035, .012, -.6)
-    # 가운데 길: 두 편의 영웅이 마주 보는 금. 내 쪽은 푸른 띠, 상대 쪽은 붉은 띠
+    # 가운데 길: 두 편의 유닛이 마주 보는 금. 내 쪽은 푸른 띠, 상대 쪽은 붉은 띠
     L = CD / 2; g0 = h - L; W = 4.52
     w.prism('lane', [[-W, -.1], [W, -.1], [W, .1], [-W, .1]], -.2, Y + .02, .01); w.prism('trim', [[-W, -.018], [W, -.018], [W, .018], [-W, .018]], -.1, Y + .032, .006)
     for sg, m in ((1, 'mine'), (-1, 'foe')): z0, z1 = sorted((sg * .055, sg * .085)); w.prism(m, [[-W, z0], [W, z0], [W, z1], [-W, z1]], -.1, Y + .03, .005)
